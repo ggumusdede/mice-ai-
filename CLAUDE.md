@@ -1,6 +1,7 @@
 # MICE AI Operations OS — çalışma kuralları (Claude / geliştirici ajanlar için)
 
-Bu repo, ürün sahibinin PRD'sine (MICE_AI_Operations_OS, şu an **v0.4**) göre geliştirilir. Yeni PRD sürümleri (v0.5, v0.6 …)
+Bu repo, ürün sahibinin PRD'sine (World MICE Club / MICE_AI_Operations_OS, şu an **v0.5** — `docs/prd/PRD-v0.5.md`) göre geliştirilir.
+PRD v0.5'te Bölüm 20–23 ve Bölüm 21 "Nihai karar" sütunu, eski bölümlerle ve `docs/12` ile çelişkide önceliklidir. Yeni PRD sürümleri (v0.5, v0.6 …)
 geldikçe geliştirme bu sürümlere göre devam eder.
 
 ## Değişmez kural: ana çatıyı sormadan bozma
@@ -13,15 +14,23 @@ geldikçe geliştirme bu sürümlere göre devam eder.
    (Claude + deterministik mock), `apps/api` (Fastify + PostgreSQL), `apps/web` (React + Vite PWA), `apps/mobile` (aynı web kodunu Capacitor ile saran
    iOS/Android mağaza uygulaması — ürün sahibi kararı 23.11.2026; ayrı mobil kod tabanı yok). Sözleşme değişiklikleri **eklemeli**.
 2. Veri: PostgreSQL, her kayıtta `tenant_id`, FORCE RLS (`apply_standard_policies`), kiracı-kapsamlı FK (`apply_tenant_foreign_keys`),
-   uygulama `mice_app` (süper kullanıcı değil) rolüyle `withTenant` içinde çalışır.
+   uygulama `mice_app` (süper kullanıcı değil) rolüyle `withTenant` içinde çalışır. İleride (SaaS açılışı, avukat görüşünden sonra)
+   tedarikçi/tesis veri havuzu bu izolasyonun kontrollü bir istisnası olacak; v0.5'te uygulanmaz (PRD v0.5 §22.6, 29.11.2026).
 3. Silinmez kayıt + append-only `audit_log`; DELETE yok (durum alanları kullanılır).
 4. Tek doğru kaynak: belgeler veriden üretilir; veri değişince bağlı belgeler `stale` olur ve yeniden üretilmeden gönderilemez.
-5. Onay kapıları karar kutusu (`decisions`) üzerinden; para/sözleşme/teklif onayında biyometrik (WebAuthn) step-up.
+5. Onay kapıları karar kutusu (`decisions`) üzerinden; para/sözleşme/müşteri teklifi onayında biyometrik (WebAuthn / cihaz anahtarı)
+   step-up. Müşteri teklifi **her zaman** yönetici/vekil onayında ve **her seferinde** Face ID; kişi bazlı yetki müşteri tekliflerine
+   uygulanmaz. `margin_override` ayrı biyometrik kapı değildir — marj durumu teklif onay kartında renk + gerekçe olarak görünür
+   (PRD v0.5 §22.1, §22.3, 29.11.2026).
 6. AI yetkisi kapalı liste (`packages/shared/src/ai-authority.ts`); yasak işlemler hem kodda hem DB guard'larında engelli;
-   AI yalnız `aiGate` / `createAiService` üzerinden; dışarıya giden her mesaj insan onaylı ve insanın adresinden.
+   AI yalnız `aiGate` / `createAiService` üzerinden; dışarıya giden her mesaj insan onaylı ve insanın adresinden. **Hiçbir dış
+   mesaj otonom gitmez — RFQ hatırlatması dahil** (`supplier_rfq_reminder` istisnası kaldırıldı; worker hızlı onay kartı oluşturur)
+   (PRD v0.5 §22.2, 29.11.2026).
 7. Para birimi: her acenta ana para birimini (TL / EUR / USD) kendisi seçer ve değiştirebilir; değişiklik yeni projelere
    uygulanır, her proje oluşturulduğu andaki ana para birimiyle sabittir, raporlar çevrimle gösterir (ürün sahibi kararı
-   22.11.2026, S-19 — önceki hali: "iç para birimi EUR"). Markup (Kâr÷Alış) ve marj (Kâr÷Satış) her yerde ayrı.
+   22.11.2026, S-19; PRD v0.5 §22.5 ile teyit 29.11.2026). Markup (Kâr÷Alış) ve marj (Kâr÷Satış) her yerde ayrı.
+   Marj kuralı: hedef altı **blok yoktur**; proje toplamında %15 markup hedefi (kural tablosunda) + renkli uyarı + hedef altında
+   zorunlu gerekçe (PRD v0.5 §20.4, §22.4, 29.11.2026).
 8. Kurallar/eşikler kodda değil `rules` tablosunda (yönetici değiştirir); `DEFAULT_RULES` yalnız varsayılan.
 9. KVKK: misafir PII şifreli, rıza bazlı saklama, misafir verisi modele gönderilmez.
 
