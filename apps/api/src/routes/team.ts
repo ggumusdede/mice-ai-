@@ -129,7 +129,7 @@ export async function teamRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/handovers', auth, async (req) => {
     const b = parse(z.object({
       fromUserId: z.string().uuid(), toUserId: z.string().uuid(), mode: z.enum(['planned', 'urgent']), reason: z.string().max(1000),
-      effectiveAt: z.string().datetime({ offset: true }).optional(), biometric: z.object({ method: z.enum(['webauthn', 'dev']) }).passthrough().optional(),
+      effectiveAt: z.string().datetime({ offset: true }).optional(), biometric: z.object({ method: z.enum(['webauthn', 'device_key', 'dev']) }).passthrough().optional(),
     }), req.body);
     return asUser(req, (ctx) => startHandover(ctx, b));
   });

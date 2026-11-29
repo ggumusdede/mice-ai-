@@ -11,6 +11,7 @@ import type { Db } from '../db/pool.js';
 import { loadDeliveryConfig, type DeliveryConfig } from '../delivery-config.js';
 import { badRequest } from '../errors.js';
 import { ConsoleNotificationService, type NotificationService, type PushMessage } from './notifications.js';
+import { createNativeProviders, NativePushNotificationService, type NativePushProvider } from './push-native.js';
 
 export interface PushSubscriptionKeys { endpoint: string; keys: { p256dh: string; auth: string } }
 export interface PushSendOptions {
@@ -74,7 +75,7 @@ export class WebPushNotificationService implements NotificationService {
     if (!db) return;
     let subs: { id: string; endpoint: string; p256dh: string; auth_secret: string; failure_count: number }[] = [];
     await safely(db, async () => {
-      subs = (await db.query('SELECT id, endpoint, p256dh, auth_secret, failure_count FROM push_subscriptions WHERE user_id = $1 AND active', [msg.userId])).rows;
+      subs = (await db.query("SELECT id, endpoint, p256dh, auth_secret, failure_count FROM push_subscriptions WHERE user_id = $1 AND active AND platform = 'web'", [msg.userId])).rows;
     });
     const payload = pushPayload(msg, this.cfg.minimalPayload);
     for (const s of subs) {
@@ -104,11 +105,14 @@ export class WebPushNotificationService implements NotificationService {
   }
 }
 
-/** VAPID keys present → Web Push (with console log in dev); else the console / outbox fallback. */
-export function createNotificationService(cfg: DeliveryConfig = loadDeliveryConfig(), sender?: PushSender): NotificationService {
+/** VAPID keys present → Web Push (with console log in dev); else the console / outbox fallback. APNs / FCM credentials present
+ *  (M-1 store app) → the same service also sends to the user's native tokens (push-native.ts). */
+export function createNotificationService(cfg: DeliveryConfig = loadDeliveryConfig(), sender?: PushSender, native: NativePushProvider[] = createNativeProviders(cfg.push.native)): NotificationService {
   const log = process.env.NODE_ENV === 'development';
-  if (!cfg.push.vapid) return new ConsoleNotificationService({ log });
-  return new WebPushNotificationService({ ...cfg.push, vapid: cfg.push.vapid }, sender, new ConsoleNotificationService({ log }));
+  const web: NotificationService = cfg.push.vapid
+    ? new WebPushNotificationService({ ...cfg.push, vapid: cfg.push.vapid }, sender, new ConsoleNotificationService({ log }))
+    : new ConsoleNotificationService({ log });
+  return native.length ? new NativePushNotificationService(web, native) : web;
 }
 
 // ---------------------------------------------------------------- subscriptions

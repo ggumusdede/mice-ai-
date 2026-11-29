@@ -7,6 +7,7 @@ import { useAuth } from '../auth/AuthContext';
 import { useT } from '../i18n';
 import { relative, dateTime } from '../lib/format';
 import { biometricAssertion, deviceLabel, webauthnSupported } from '../lib/webauthn';
+import { hapticSuccess } from '../lib/platform';
 import { BottomSheet } from '../components/BottomSheet';
 import { DetailView } from '../components/DetailView';
 import { DraftEditor } from '../components/DraftEditor';
@@ -218,6 +219,7 @@ export function DecisionSheet({ decision: d, onClose, onDecided }: { decision: D
         }
       } else if (biometric === 'dev') bio = { method: 'dev' };
       const r = await api.decisions.decide(d.id, { ...input, device: deviceLabel(), biometric: bio });
+      if (input.action !== 'reject') void hapticSuccess(); // store app: short confirmation tap (no-op on web)
       toast(r.effects?.length ? `${t.inbox.decided} · ${[...new Set(r.effects.map(effectLabel))].join(' · ')}` : t.inbox.decided);
       onDecided(d.id);
     } catch (e) {

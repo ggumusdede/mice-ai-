@@ -9,6 +9,7 @@ import { mapDelegation, mapUser } from '../lib/mappers.js';
 import { badRequest, forbidden, unauthorized } from '../errors.js';
 import { asUser, parse, requireAuth } from './_helpers.js';
 import { authenticationOptions, registrationOptions, registrationVerify, verifyAssertion, type RegistrationResponseJSON } from '../auth/webauthn.js';
+import { deviceKeyAuthenticationOptions, deviceKeyRegistrationOptions, deviceKeyRegistrationVerify, listDeviceKeys, revokeDeviceKey } from '../auth/device-key.js';
 
 const loginBody = z.object({ email: z.string().email(), password: z.string().min(1) });
 
@@ -77,5 +78,37 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/auth/webauthn/authenticate/verify', { preHandler: requireAuth }, async (req) => {
     const body = parse(z.object({ response: z.record(z.unknown()) }), req.body);
     return asUser(req, async (ctx) => ({ verified: true, ...(await verifyAssertion(ctx, body.response as never)) }));
+  });
+
+  // M-1 store app (Capacitor): device-bound key unlocked by the OS biometric prompt (auth/device-key.ts, docs/13).
+  // Enrolment re-authenticates with the password for the same reason as WebAuthn registration above.
+  app.post('/api/auth/device-key/register/options', { preHandler: requireAuth }, async (req) => {
+    const { password } = parse(z.object({ password: z.string().min(1).max(500) }), req.body);
+    return asUser(req, async (ctx) => {
+      const { rows } = await ctx.db.query('SELECT password_hash FROM users WHERE id = $1', [ctx.user!.id]);
+      if (!rows[0] || !(await verifyPassword(password, rows[0].password_hash))) throw forbidden('Şifre doğrulanamadı', 'REAUTH_FAILED');
+      return deviceKeyRegistrationOptions(ctx);
+    });
+  });
+  app.post('/api/auth/device-key/register/verify', { preHandler: requireAuth }, async (req) => {
+    const body = parse(z.object({
+      challenge: z.string().min(16).max(100),
+      keyId: z.string().min(16).max(64),
+      publicKey: z.string().min(16).max(400),
+      signature: z.string().min(16).max(200),
+      platform: z.enum(['ios', 'android']),
+      deviceLabel: z.string().max(120).optional(),
+      protection: z.enum(['biometry_current_set', 'biometry_any']),
+    }), req.body);
+    return asUser(req, (ctx) => deviceKeyRegistrationVerify(ctx, body));
+  });
+  app.post('/api/auth/device-key/authenticate/options', { preHandler: requireAuth }, async (req) => {
+    const body = parse(z.object({ decisionId: z.string().uuid().nullish() }), req.body ?? {});
+    return asUser(req, (ctx) => deviceKeyAuthenticationOptions(ctx, body.decisionId ?? null));
+  });
+  app.get('/api/auth/device-keys', { preHandler: requireAuth }, async (req) => asUser(req, (ctx) => listDeviceKeys(ctx)));
+  app.post('/api/auth/device-key/revoke', { preHandler: requireAuth }, async (req) => {
+    const { keyId } = parse(z.object({ keyId: z.string().min(16).max(64) }), req.body);
+    return asUser(req, (ctx) => revokeDeviceKey(ctx, keyId));
   });
 }

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type DependencyList } from 'react';
 import { ApiClientError, errorMessage } from './client';
+import { onNetworkChange } from '../lib/platform';
 
 export interface Resource<T> {
   data: T | undefined;
@@ -99,15 +100,7 @@ export function useMutation<A extends unknown[], R>(fn: (...args: A) => Promise<
 
 export function useOnline(): boolean {
   const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
-  useEffect(() => {
-    const on = () => setOnline(true);
-    const off = () => setOnline(false);
-    window.addEventListener('online', on);
-    window.addEventListener('offline', off);
-    return () => {
-      window.removeEventListener('online', on);
-      window.removeEventListener('offline', off);
-    };
-  }, []);
+  // M-1: @capacitor/network in the store app (WebView navigator.onLine is unreliable on mobile radios), online/offline events on web
+  useEffect(() => onNetworkChange(setOnline), []);
   return online;
 }

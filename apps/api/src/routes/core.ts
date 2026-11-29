@@ -32,7 +32,11 @@ const decisionInput = z.object({
   edits: z.record(z.unknown()).optional(),
   reason: z.string().max(2000).optional(),
   device: z.string().max(200).optional(),
-  biometric: z.union([z.object({ method: z.literal('webauthn'), assertion: z.unknown() }), z.object({ method: z.literal('dev') })]).optional(),
+  biometric: z.union([
+    z.object({ method: z.literal('webauthn'), assertion: z.unknown() }),
+    z.object({ method: z.literal('device_key'), assertion: z.object({ keyId: z.string().max(64), challenge: z.string().max(100), signature: z.string().max(200), decisionId: z.string().uuid().nullish() }) }),
+    z.object({ method: z.literal('dev') }),
+  ]).optional(),
 });
 
 const offerLine = z.object({

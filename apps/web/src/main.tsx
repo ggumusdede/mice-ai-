@@ -6,6 +6,8 @@ import { AuthProvider } from './auth/AuthContext';
 import { I18nProvider } from './i18n';
 import { OfflineQueueProvider } from './lib/OfflineQueueProvider';
 import { ToastProvider } from './components/Toast';
+import { NativeBridge } from './components/NativeBridge';
+import { isNative } from './lib/platform';
 import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
@@ -16,6 +18,7 @@ createRoot(document.getElementById('root')!).render(
           <AuthProvider>
             <OfflineQueueProvider>
               <App />
+              <NativeBridge />
             </OfflineQueueProvider>
           </AuthProvider>
         </ToastProvider>
@@ -25,7 +28,8 @@ createRoot(document.getElementById('root')!).render(
 );
 
 // PWA: installable on iPhone home screen; offline app shell (§18.16). Dev uses Vite HMR, so register only in prod.
-if ('serviceWorker' in navigator && import.meta.env.PROD) {
+// The store app (M-1) ships the shell inside the binary and uses native push → no service worker there.
+if ('serviceWorker' in navigator && import.meta.env.PROD && !isNative()) {
   window.addEventListener('load', () => {
     navigator.serviceWorker
       .register('/sw.js')

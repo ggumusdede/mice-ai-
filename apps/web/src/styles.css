@@ -41,8 +41,11 @@
   --sidebar-w: 248px;
   --tabbar-h: 58px;
   --gutter: 16px;
-  --safe-b: env(safe-area-inset-bottom, 0px);
-  --safe-t: env(safe-area-inset-top, 0px);
+  /* M-1: Capacitor (SystemBars insetsHandling 'css') injects --safe-area-inset-* on Android WebViews where env() is 0 */
+  --safe-b: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+  --safe-t: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-l: var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+  --safe-r: var(--safe-area-inset-right, env(safe-area-inset-right, 0px));
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -386,7 +389,9 @@ a.pill:hover { text-decoration: none; filter: brightness(0.96); }
 .stat--danger .stat__value { color: var(--danger); }
 
 /* ---------- tables ---------- */
-.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; }
+.table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; position: relative; }
+/* sr-only labels (position:absolute) inside scrolled tables / segmented controls must not widen the page at 390 px */
+.segmented, .inline-form { position: relative; }
 .table { width: 100%; border-collapse: collapse; font-size: 14px; }
 .table th, .table td { padding: 11px 14px; text-align: left; vertical-align: top; border-bottom: 0.5px solid var(--border); }
 .table thead th { font-size: 12px; font-weight: 600; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.03em; background: var(--surface-2); border-bottom: 0.5px solid var(--border); position: sticky; top: 0; }
@@ -863,3 +868,10 @@ details.more > summary::-webkit-details-marker { display: none; }
 .big-number { font-size: 28px; font-weight: 700; line-height: 1.1; }
 .pack-guest { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; padding: 8px 0; border-bottom: 0.5px solid var(--border); }
 .pack-guest:last-child { border-bottom: 0; }
+
+/* M-1 store app (html.native, set by lib/native/bootstrap.ts): no browser chrome — no rubber-band page bounce, no grey tap
+   flash, no long-press callout / text selection on controls; landscape notches respected. */
+html.native, html.native body { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
+html.native body { padding-left: var(--safe-l); padding-right: var(--safe-r); }
+html.native button, html.native .btn, html.native .tabbar, html.native a { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.chips .pill, .muted.row .pill { white-space: normal; max-width: 100%; }

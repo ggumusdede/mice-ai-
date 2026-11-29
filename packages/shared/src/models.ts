@@ -7,6 +7,7 @@ import type {
   QuoteStatus, RfqStatus, Role, ServiceKind, SupplierStatus, TaskStatus, WorkflowStep, ActorType,
 } from './enums.js';
 import type { AiActionType } from './ai-authority.js';
+import type { DeviceKeyAssertion } from './mobile.js';
 
 export type ID = string; // uuid
 export type ISODate = string; // YYYY-MM-DD
@@ -512,8 +513,9 @@ export interface DecisionInput {
   edits?: Record<string, unknown>;
   reason?: string;
   device?: string;
-  /** WebAuthn assertion (Face ID) — required when decision.requiresBiometric */
-  biometric?: { method: 'webauthn'; assertion: unknown } | { method: 'dev' };
+  /** WebAuthn assertion (Face ID) — required when decision.requiresBiometric. M-1 (additive): the store app signs the server
+   *  challenge with a device-bound key that only the OS biometric prompt unlocks (`device_key`, see mobile.ts). */
+  biometric?: { method: 'webauthn'; assertion: unknown } | { method: 'device_key'; assertion: DeviceKeyAssertion } | { method: 'dev' };
 }
 
 export interface FinanceEntry {

@@ -191,7 +191,7 @@ export interface HandoverInput {
   fromUserId: ID; toUserId: ID; mode: HandoverMode; reason: string;
   /** planned only: when access closes (default now + 0) */
   effectiveAt?: ISODateTime;
-  biometric?: { method: 'webauthn' | 'dev'; [k: string]: unknown };
+  biometric?: { method: 'webauthn' | 'device_key' | 'dev'; [k: string]: unknown };
 }
 
 // ------------------------------------------------------------------ S-15 çevrimdışı saha paketi

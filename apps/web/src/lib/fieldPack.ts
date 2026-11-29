@@ -4,6 +4,7 @@
 // the device is online it asks /api/field/packs/:id/status and wipes the pack when it is no longer valid; offline, the pack
 // refuses to open after its expiry time.
 import type { FieldPackData } from '@mice/shared';
+import type { SecureStore } from './platform';
 
 export interface StoredPack {
   packId: string;
@@ -67,7 +68,8 @@ export function searchPack(data: FieldPackData, q: string): { project: string; n
 // ------------------------------------------------------------------ device storage
 export interface PackStore {
   load(): Promise<{ pack: StoredPack; key: CryptoKey } | null>;
-  save(pack: StoredPack, key: CryptoKey): Promise<void>;
+  /** `rawKeyB64`: the server-issued key, only needed by stores that keep it in OS secure storage (NativePackStore) */
+  save(pack: StoredPack, key: CryptoKey, rawKeyB64?: string): Promise<void>;
   wipe(): Promise<void>;
 }
 
@@ -122,5 +124,36 @@ export class BrowserPackStore implements PackStore {
     if (typeof indexedDB !== 'undefined') {
       try { await idb('readwrite', (s) => { s.delete('pack'); }); } catch { /* ignore */ }
     }
+  }
+}
+
+const SECURE_KEY = 'mice.fieldPack.key';
+
+/** M-1 store app: ciphertext in app storage, the pack key in the iOS Keychain / Android Keystore (secureStore()) — survives
+ *  WebView storage eviction and is never readable by other apps; the CryptoKey in memory stays non-extractable. */
+export class NativePackStore implements PackStore {
+  private memKey: CryptoKey | null = null;
+  constructor(private secure: SecureStore) {}
+  async load() {
+    let raw: string | null = null;
+    try { raw = localStorage.getItem(LS_KEY); } catch { /* storage blocked */ }
+    if (!raw) return null;
+    let key = this.memKey;
+    if (!key) {
+      const b64key = await this.secure.get(SECURE_KEY).catch(() => null);
+      key = b64key ? await importPackKey(b64key).catch(() => null) : null;
+    }
+    if (!key) return null;
+    return { pack: JSON.parse(raw) as StoredPack, key };
+  }
+  async save(pack: StoredPack, key: CryptoKey, rawKeyB64?: string) {
+    this.memKey = key;
+    try { localStorage.setItem(LS_KEY, JSON.stringify(pack)); } catch { /* memory only */ }
+    if (rawKeyB64) await this.secure.set(SECURE_KEY, rawKeyB64);
+  }
+  async wipe() {
+    this.memKey = null;
+    try { localStorage.removeItem(LS_KEY); } catch { /* ignore */ }
+    await this.secure.remove(SECURE_KEY).catch(() => undefined);
   }
 }

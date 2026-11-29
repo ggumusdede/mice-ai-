@@ -6,11 +6,13 @@ import type { FieldPackData } from '@mice/shared';
 import { errorMessage } from '../api/client';
 import { useOnline } from '../api/hooks';
 import { teamApi } from '../api/teamClient';
-import { BrowserPackStore, decryptPack, encryptPack, importPackKey, packExpired, searchPack, type PackStore } from '../lib/fieldPack';
+import { BrowserPackStore, decryptPack, encryptPack, importPackKey, NativePackStore, packExpired, searchPack, type PackStore } from '../lib/fieldPack';
+import { secureStore } from '../lib/platform';
 import { dateTime } from '../lib/format';
 import { Button, Callout, InlineError } from './ui';
 
-const store: PackStore = new BrowserPackStore();
+const secure = secureStore(); // M-1: Keychain / Keystore in the store app, null in the browser
+const store: PackStore = secure ? new NativePackStore(secure) : new BrowserPackStore();
 
 export function FieldPackCard() {
   const online = useOnline();
@@ -58,7 +60,7 @@ export function FieldPackCard() {
     try {
       const r = await teamApi.issuePack();
       const key = await importPackKey(r.key);
-      await store.save(await encryptPack(r.pack, key), key);
+      await store.save(await encryptPack(r.pack, key), key, r.key);
       setData(r.pack);
       setInfo('Paket bu cihaza şifreli kaydedildi. İnternet olmasa da açılır.');
     } catch (e) {

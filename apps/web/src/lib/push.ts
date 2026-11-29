@@ -1,6 +1,8 @@
 // Web Push (§15 bildirim): subscribe this device with the server's VAPID key; the service worker (public/sw.js) shows
 // the notification and opens the decision inbox on click. iOS / iPadOS only allow push for home-screen web apps (16.4+).
 import { request } from '../api/client';
+import { isNative } from './platform';
+// M-1: in the store app the same three functions use APNs / FCM (native/push.ts); PushToggle does not change.
 
 export type PushState = 'unsupported' | 'ios_needs_install' | 'denied' | 'disabled_on_server' | 'off' | 'on';
 
@@ -46,6 +48,7 @@ async function serverKey(): Promise<string | null> {
 }
 
 export async function currentPushState(): Promise<PushState> {
+  if (isNative()) return (await import('./native/push')).nativePushState();
   const ios = isIos(navigator.userAgent, navigator.maxTouchPoints);
   const isSupported = supported();
   if (!isSupported || (ios && !standalone())) return pushStateFor({ supported: isSupported, ios, standalone: standalone(), permission: 'unknown', serverEnabled: true, subscribed: false });
@@ -57,6 +60,7 @@ export async function currentPushState(): Promise<PushState> {
 
 /** Must be called from a user gesture (iOS requirement). */
 export async function enablePush(): Promise<PushState> {
+  if (isNative()) return (await import('./native/push')).enableNativePush();
   const key = await serverKey();
   if (!key) return 'disabled_on_server';
   const permission = await Notification.requestPermission();
@@ -70,6 +74,7 @@ export async function enablePush(): Promise<PushState> {
 }
 
 export async function disablePush(): Promise<PushState> {
+  if (isNative()) return (await import('./native/push')).disableNativePush();
   const reg = await registration();
   const sub = await reg?.pushManager.getSubscription();
   if (sub) {

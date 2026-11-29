@@ -1,5 +1,6 @@
 // Delivery-channel configuration (e-mail, SMS / WhatsApp, Web Push) from environment variables.
 // Kept separate from config.ts so channel settings can evolve without touching the core AppConfig.
+import { readFileSync } from 'node:fs';
 export type EmailProviderKind = 'outbox' | 'smtp' | 'oauth';
 /** EMAIL_PROVIDER=oauth and the sender has no connected mailbox: SMTP send-as, outbox record, or hold + notify the sender */
 export type OAuthFallback = 'smtp' | 'outbox' | 'hold';
@@ -98,6 +99,62 @@ export interface DeliveryConfig {
     minimalPayload: boolean;
     ttlSeconds: number;
     timeoutMs: number;
+    /** M-1 store app: native push (APNs on iOS, FCM HTTP v1 on Android). null → that platform's tokens are kept but not sent to. */
+    native: NativePushConfig;
+  };
+}
+
+export interface ApnsConfig {
+  teamId: string;
+  keyId: string;
+  /** .p8 auth key (PEM, ES256) */
+  privateKey: string;
+  /** apns-topic = iOS bundle id */
+  bundleId: string;
+  production: boolean;
+}
+export interface FcmConfig {
+  projectId: string;
+  clientEmail: string;
+  /** service-account private key (PEM, RS256) */
+  privateKey: string;
+  tokenUri: string;
+}
+export interface NativePushConfig {
+  apns: ApnsConfig | null;
+  fcm: FcmConfig | null;
+  minimalPayload: boolean;
+  ttlSeconds: number;
+  timeoutMs: number;
+}
+
+const pem = (v: string | undefined) => (v ? v.replace(/\\n/g, '\n') : '');
+
+/** APNS_* / FCM_* (docs/13-mobil-uygulama.md). Credentials only through env / secret files, never in the repo. */
+export function loadNativePushConfig(env: Record<string, string | undefined> = process.env, readFile: (p: string) => string = (p) => readFileSync(p, 'utf8')): NativePushConfig {
+  const apnsKey = pem(env.APNS_PRIVATE_KEY) || (env.APNS_PRIVATE_KEY_PATH ? readFile(env.APNS_PRIVATE_KEY_PATH) : '');
+  const apns = env.APNS_TEAM_ID && env.APNS_KEY_ID && apnsKey ? {
+    teamId: env.APNS_TEAM_ID, keyId: env.APNS_KEY_ID, privateKey: apnsKey,
+    bundleId: env.APNS_BUNDLE_ID || env.MOBILE_APP_ID || 'com.miceos.app',
+    production: (env.APNS_ENV || (env.NODE_ENV === 'production' ? 'production' : 'sandbox')) === 'production',
+  } : null;
+  let fcm: FcmConfig | null = null;
+  const saRaw = env.FCM_SERVICE_ACCOUNT_JSON || (env.FCM_SERVICE_ACCOUNT_PATH ? readFile(env.FCM_SERVICE_ACCOUNT_PATH) : '');
+  if (saRaw) {
+    let sa: { project_id?: string; client_email?: string; private_key?: string; token_uri?: string };
+    try {
+      sa = JSON.parse(saRaw);
+    } catch {
+      throw new Error('FCM_SERVICE_ACCOUNT_JSON / FCM_SERVICE_ACCOUNT_PATH must be a Firebase service-account JSON');
+    }
+    if (!sa.client_email || !sa.private_key || !(env.FCM_PROJECT_ID || sa.project_id)) throw new Error('FCM service account needs project_id, client_email and private_key');
+    fcm = { projectId: env.FCM_PROJECT_ID || sa.project_id!, clientEmail: sa.client_email, privateKey: sa.private_key, tokenUri: sa.token_uri || 'https://oauth2.googleapis.com/token' };
+  }
+  return {
+    apns, fcm,
+    minimalPayload: bool(env.NATIVE_PUSH_MINIMAL_PAYLOAD, bool(env.WEB_PUSH_MINIMAL_PAYLOAD)),
+    ttlSeconds: Number(env.NATIVE_PUSH_TTL_SECONDS || env.WEB_PUSH_TTL_SECONDS || 24 * 3600),
+    timeoutMs: Number(env.NATIVE_PUSH_TIMEOUT_MS || 8000),
   };
 }
 
@@ -199,6 +256,7 @@ export function loadDeliveryConfig(env: Record<string, string | undefined> = pro
       minimalPayload: bool(env.WEB_PUSH_MINIMAL_PAYLOAD),
       ttlSeconds: Number(env.WEB_PUSH_TTL_SECONDS || 24 * 3600),
       timeoutMs: Number(env.WEB_PUSH_TIMEOUT_MS || 5000),
+      native: loadNativePushConfig(env),
     },
   };
 }

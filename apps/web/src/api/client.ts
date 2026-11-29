@@ -12,7 +12,16 @@ import type {
   SupplierRanking, Task, TenantRules, User, UserStats, WeeklyReport, TeamPerformanceReport, AccreditationRequestResponse,
 } from '@mice/shared';
 
-export const API_BASE = '/api';
+import type { DeviceKeyChallenge, DeviceKeyInfo, DeviceKeyRegisterRequest, NativePushRegisterRequest, NativePushStatus } from '@mice/shared';
+import { deviceKind, isNative, openFileNative } from '../lib/platform';
+
+/** '/api' on the web (same origin). The store app (M-1) is served from capacitor://localhost / https://localhost, so its native
+ *  build sets VITE_API_BASE_URL=https://<domain>/api (the API must list those origins in CORS_ORIGIN — docs/13). */
+export const API_BASE = ((import.meta.env.VITE_API_BASE_URL as string | undefined) ?? '').replace(/\/+$/, '') || '/api';
+/** '/api/…' path from the server (e.g. a push ack link) → absolute URL on the API host. Pure. */
+export function apiUrl(path: string): string {
+  return path.startsWith('/api/') ? `${API_BASE}${path.slice(4)}` : path;
+}
 const TOKEN_KEY = 'mice.token';
 
 export class ApiClientError extends Error {
@@ -97,8 +106,8 @@ async function parseError(res: Response): Promise<ApiClientError> {
 /** Short device label recorded in the audit log (kim / ne zaman / hangi cihaz); the API falls back to the user-agent. */
 function clientDevice(): string {
   if (typeof navigator === 'undefined') return 'Web';
-  const ua = navigator.userAgent;
-  const dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) ? 'iPad' : /Android/.test(ua) ? 'Android' : /Macintosh/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : /Linux/.test(ua) ? 'Linux' : 'Web';
+  const dev = deviceKind(navigator.userAgent);
+  if (isNative()) return `${dev} (Uygulama)`;
   const standalone = typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches;
   return `${dev} (${standalone ? 'PWA' : 'Web'})`;
 }
@@ -150,6 +159,7 @@ function fileForm(file: File, extra?: Record<string, string>): FormData {
 /** Opens an authenticated binary (PDF/XLSX) in a new tab / download. */
 export async function openBinary(path: string, filename?: string) {
   const blob = await request<Blob>('GET', path, undefined, { raw: true });
+  if (await openFileNative(blob, filename ?? path.split('/').pop() ?? 'belge').catch(() => false)) return; // store app: OS share / preview sheet
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -172,6 +182,17 @@ export const api = {
     webauthnRegisterOptions: (password: string) => post<Record<string, unknown>>('/auth/webauthn/register/options', { password }),
     webauthnRegisterVerify: (response: unknown, deviceLabel?: string) => post<{ verified: boolean }>('/auth/webauthn/register/verify', { response, deviceLabel }),
     webauthnAuthOptions: (b?: { decisionId?: string }) => post<Record<string, unknown>>('/auth/webauthn/authenticate/options', b ?? {}),
+    // M-1 store app: device-bound key unlocked by the OS biometric prompt
+    deviceKeyRegisterOptions: (password: string) => post<DeviceKeyChallenge>('/auth/device-key/register/options', { password }),
+    deviceKeyRegisterVerify: (b: DeviceKeyRegisterRequest & { challenge: string }) => post<{ verified: true; keyId: string }>('/auth/device-key/register/verify', b),
+    deviceKeyAuthOptions: (decisionId?: string | null) => post<DeviceKeyChallenge>('/auth/device-key/authenticate/options', decisionId ? { decisionId } : {}),
+    deviceKeys: () => items(get<List<DeviceKeyInfo>>('/auth/device-keys')),
+    deviceKeyRevoke: (keyId: string) => post<{ ok: true; revoked: number }>('/auth/device-key/revoke', { keyId }),
+  },
+  nativePush: {
+    status: () => get<NativePushStatus>('/push/native/status'),
+    register: (b: NativePushRegisterRequest) => post<{ id: string; active: true }>('/push/native/register', b),
+    unregister: (token: string) => post<{ ok: true; deactivated: number }>('/push/native/unregister', { token }),
   },
   decisions: {
     list: (status = 'open') => items(get<List<Decision>>('/decisions', { status })),

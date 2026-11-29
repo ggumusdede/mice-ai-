@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ApiClientError, request } from '../api/client';
 import { useOnline } from '../api/hooks';
+import { isNative } from './platform';
 import {
   defaultQueueStore, flushQueue, makeQueued, outcomeForStatus, type QueuedRequest, type QueueStore, type Sender,
 } from './offlineQueue';
@@ -32,7 +33,10 @@ const sender: Sender = async (req) => {
 
 export function OfflineQueueProvider({ children, store }: { children: ReactNode; store?: QueueStore }) {
   const storeRef = useRef<QueueStore>(store ?? defaultQueueStore());
-  const online = useOnline();
+  const online = useOnline(); // M-1: @capacitor/network in the store app, navigator.onLine on web (platform.ts)
+  const onlineRef = useRef(online);
+  onlineRef.current = online;
+  const isOnline = () => (isNative() ? onlineRef.current : navigator.onLine);
   const [pending, setPending] = useState<QueuedRequest[]>([]);
   const [dropped, setDropped] = useState<QueuedRequest[]>([]);
   const [syncing, setSyncing] = useState(false);
@@ -62,7 +66,7 @@ export function OfflineQueueProvider({ children, store }: { children: ReactNode;
 
   useEffect(() => {
     void refresh().then(() => {
-      if (navigator.onLine) void flush();
+      if (isOnline()) void flush();
     });
   }, [refresh, flush]);
 
@@ -74,7 +78,7 @@ export function OfflineQueueProvider({ children, store }: { children: ReactNode;
     const onMsg = (e: MessageEvent) => e.data === 'flush-queue' && void flush();
     navigator.serviceWorker?.addEventListener('message', onMsg);
     const h = window.setInterval(() => {
-      if (navigator.onLine && pending.length) void flush();
+      if (isOnline() && pending.length) void flush();
     }, 30_000);
     return () => {
       navigator.serviceWorker?.removeEventListener('message', onMsg);
@@ -89,7 +93,7 @@ export function OfflineQueueProvider({ children, store }: { children: ReactNode;
         await refresh();
         return { queued: true as const };
       };
-      if (!navigator.onLine) return enqueue();
+      if (!isOnline()) return enqueue();
       try {
         const result = await request<never>(req.method, req.path, req.body);
         return { queued: false as const, result };

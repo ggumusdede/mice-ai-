@@ -179,7 +179,7 @@ export async function decide(ctx: Ctx, id: string, input: DecisionInput): Promis
     throw badRequest('Hedef marj altı teklif yalnızca gerekçe yazılarak açılabilir', undefined, 'REASON_REQUIRED');
   }
   let bio: { method: string; credentialId: string | null } | null = null;
-  if (row.requires_biometric && input.action !== 'reject') bio = await verifyStepUp(ctx, input.biometric);
+  if (row.requires_biometric && input.action !== 'reject') bio = await verifyStepUp(ctx, input.biometric, { decisionId: id });
 
   const effectList = await runDecisionEffect(ctx, row, {
     action: input.action, edits: input.edits, reason: input.reason, decidedBy: user.id,

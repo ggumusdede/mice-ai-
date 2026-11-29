@@ -9,6 +9,7 @@ import type { DecisionInput } from '@mice/shared';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
 import { badRequest, forbidden } from '../errors.js';
+import { verifyDeviceKeyAssertion } from './device-key.js';
 
 const CHALLENGE_TTL_MS = 5 * 60_000;
 
@@ -104,7 +105,8 @@ export async function verifyAssertion(ctx: Ctx, assertion: AuthenticationRespons
 }
 
 /** Step-up check used by the decision inbox. Returns the method used for the decision record. */
-export async function verifyStepUp(ctx: Ctx, biometric: DecisionInput['biometric']): Promise<{ method: string; credentialId: string | null }> {
+/** `bindTo.decisionId`: the decision being decided (device-key challenges are bound to it; M-1 store app). */
+export async function verifyStepUp(ctx: Ctx, biometric: DecisionInput['biometric'], bindTo: { decisionId?: string | null } = {}): Promise<{ method: string; credentialId: string | null }> {
   if (!biometric) throw forbidden('Bu onay Face ID (biyometrik doğrulama) gerektirir', 'BIOMETRIC_REQUIRED');
   if (biometric.method === 'dev') {
     if (!ctx.deps.config.allowDevBiometric) throw forbidden('Geliştirici biyometrik atlaması bu ortamda kapalı', 'BIOMETRIC_REQUIRED');
@@ -113,6 +115,10 @@ export async function verifyStepUp(ctx: Ctx, biometric: DecisionInput['biometric
   if (biometric.method === 'webauthn') {
     const r = await verifyAssertion(ctx, biometric.assertion as AuthenticationResponseJSON);
     return { method: 'webauthn', credentialId: r.credentialId };
+  }
+  if (biometric.method === 'device_key') {
+    const r = await verifyDeviceKeyAssertion(ctx, biometric.assertion, bindTo);
+    return { method: 'device_key', credentialId: r.credentialId };
   }
   throw forbidden('Bilinmeyen doğrulama yöntemi', 'BIOMETRIC_REQUIRED');
 }

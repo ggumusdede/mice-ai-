@@ -1,7 +1,10 @@
 // §15 Onay hareketi: tek dokunuş + Face ID (WebAuthn step-up) for money/contract decisions.
+// M-1: inside the store app the same functions use the device-bound key + OS biometric prompt (native/deviceKey.ts); callers
+// (decision inbox, money rules, handover) do not change.
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import type { DecisionInput } from '@mice/shared';
 import { api } from '../api/client';
+import { deviceKind, isNative } from './platform';
 
 type AuthOptions = Parameters<typeof startAuthentication>[0]['optionsJSON'];
 type RegOptions = Parameters<typeof startRegistration>[0]['optionsJSON'];
@@ -13,6 +16,7 @@ function unwrap<T>(resp: Record<string, unknown>): T {
 }
 
 export function webauthnSupported(): boolean {
+  if (isNative()) return true; // native biometric (the prompt itself reports an unavailable / unenrolled sensor)
   try {
     return typeof window !== 'undefined' && window.isSecureContext && browserSupportsWebAuthn();
   } catch {
@@ -21,6 +25,7 @@ export function webauthnSupported(): boolean {
 }
 
 export async function platformAuthenticatorAvailable(): Promise<boolean> {
+  if (isNative()) return (await import('./native/deviceKey')).nativeBiometricAvailable();
   if (!webauthnSupported()) return false;
   try {
     return await platformAuthenticatorIsAvailable();
@@ -31,6 +36,7 @@ export async function platformAuthenticatorAvailable(): Promise<boolean> {
 
 /** Runs the Face ID / Touch ID assertion and returns the DecisionInput.biometric payload. */
 export async function biometricAssertion(decisionId?: string): Promise<NonNullable<DecisionInput['biometric']>> {
+  if (isNative()) return (await import('./native/deviceKey')).deviceKeyAssertion(decisionId);
   const opts = unwrap<AuthOptions>(await api.auth.webauthnAuthOptions(decisionId ? { decisionId } : undefined));
   const assertion = await startAuthentication({ optionsJSON: opts });
   return { method: 'webauthn', assertion };
@@ -38,6 +44,7 @@ export async function biometricAssertion(decisionId?: string): Promise<NonNullab
 
 /** Register this device's platform authenticator for the logged-in user (the server re-checks the password first). */
 export async function registerBiometric(password: string): Promise<boolean> {
+  if (isNative()) return (await import('./native/deviceKey')).registerDeviceKey(password, deviceLabel());
   const opts = unwrap<RegOptions>(await api.auth.webauthnRegisterOptions(password));
   const response = await startRegistration({ optionsJSON: opts });
   const r = await api.auth.webauthnRegisterVerify(response, deviceLabel());
@@ -46,13 +53,9 @@ export async function registerBiometric(password: string): Promise<boolean> {
 
 /** A short device descriptor stored with the decision (kim / ne zaman / hangi cihaz). */
 export function deviceLabel(): string {
-  const ua = navigator.userAgent;
+  const kind = deviceKind(navigator.userAgent);
+  const dev = kind === 'Linux' ? 'Web' : kind;
+  if (isNative()) return `${dev} (Uygulama)`;
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches;
-  let dev = 'Web';
-  if (/iPhone/.test(ua)) dev = 'iPhone';
-  else if (/iPad/.test(ua)) dev = 'iPad';
-  else if (/Android/.test(ua)) dev = 'Android';
-  else if (/Macintosh/.test(ua)) dev = 'Mac';
-  else if (/Windows/.test(ua)) dev = 'Windows';
   return `${dev}${standalone ? ' (PWA)' : ''}`;
 }

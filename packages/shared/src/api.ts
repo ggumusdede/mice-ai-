@@ -17,6 +17,7 @@ export interface List<T> { items: T[] }
 // POST /api/auth/login            body LoginRequest -> LoginResponse
 // GET  /api/auth/me               -> MeResponse
 // POST /api/auth/webauthn/register/options, /register/verify, /authenticate/options  (Face ID step-up, §15)
+// POST /api/auth/device-key/register/options, /register/verify, /authenticate/options, /revoke  (store app, M-1 — mobile.ts)
 export interface LoginRequest { email: string; password: string }
 export interface LoginResponse { token: string; user: User }
 export interface MeResponse { user: User; tenant: { id: ID; name: string }; activeDelegationsForMe: Delegation[] }
