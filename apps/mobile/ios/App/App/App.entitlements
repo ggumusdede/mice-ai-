@@ -2,15 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- M-1 store app entitlements. Enable the same capabilities for the App ID in the Apple Developer portal
      (Push Notifications, Associated Domains, Time Sensitive Notifications). aps-environment becomes "production" automatically
-     for App Store / TestFlight builds signed with a distribution profile. worldmiceclub.com = [Ürün kararı] final domain. -->
+     for App Store / TestFlight builds signed with a distribution profile. app.worldmiceclub.com (ürün sahibi kararı 29.11.2026). -->
 <plist version="1.0">
 <dict>
 	<key>aps-environment</key>
 	<string>development</string>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:worldmiceclub.com</string>
-		<string>webcredentials:worldmiceclub.com</string>
+		<string>applinks:app.worldmiceclub.com</string>
+		<string>webcredentials:app.worldmiceclub.com</string>
 	</array>
 	<key>com.apple.developer.usernotifications.time-sensitive</key>
 	<true/>

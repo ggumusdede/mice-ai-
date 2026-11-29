@@ -50,12 +50,12 @@ describe('platform detection and pure helpers', () => {
   });
 
   it('deep links: only our host / scheme, never the API', () => {
-    const hosts = ['worldmiceclub.com'];
-    expect(deepLinkPath('https://worldmiceclub.com/q/abc123', hosts)).toBe('/q/abc123');
-    expect(deepLinkPath('https://WorldMiceClub.com/s/rfq/tok?x=1', hosts)).toBe('/s/rfq/tok?x=1');
-    expect(deepLinkPath('https://worldmiceclub.com/api/push/ack/x', hosts)).toBeNull();
+    const hosts = ['app.worldmiceclub.com'];
+    expect(deepLinkPath('https://app.worldmiceclub.com/q/abc123', hosts)).toBe('/q/abc123');
+    expect(deepLinkPath('https://App.WorldMiceClub.com/s/rfq/tok?x=1', hosts)).toBe('/s/rfq/tok?x=1');
+    expect(deepLinkPath('https://app.worldmiceclub.com/api/push/ack/x', hosts)).toBeNull();
     expect(deepLinkPath('https://evil.example.net/q/abc', hosts)).toBeNull();
-    expect(deepLinkPath('http://worldmiceclub.com/q/abc', hosts)).toBeNull();
+    expect(deepLinkPath('http://app.worldmiceclub.com/q/abc', hosts)).toBeNull();
     expect(deepLinkPath('worldmiceclub://ilet?text=Merhaba%20d%C3%BCnya&title=WA', hosts)).toBe('/ilet?text=Merhaba%20d%C3%BCnya&title=WA');
     expect(deepLinkPath('worldmiceclub://yonetim/kullanicilar', hosts)).toBeNull();
     expect(deepLinkPath('not a url', hosts)).toBeNull();

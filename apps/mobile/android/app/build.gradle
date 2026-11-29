@@ -13,7 +13,7 @@ android {
         versionCode prop('MICE_VERSION_CODE', '1').toInteger()
         versionName prop('MICE_VERSION_NAME', '0.5.0')
         // Android App Links host (assetlinks.json is served by apps/web from /.well-known/) — [Ürün kararı] final domain
-        manifestPlaceholders = [appLinkHost: prop('MICE_APP_LINK_HOST', 'worldmiceclub.com')]
+        manifestPlaceholders = [appLinkHost: prop('MICE_APP_LINK_HOST', 'app.worldmiceclub.com')]
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

@@ -148,7 +148,7 @@ jobs:
     needs: [checks]
     env:
       CI: 'true'
-      VITE_API_BASE_URL: https://worldmiceclub.com/api
+      VITE_API_BASE_URL: https://app.worldmiceclub.com/api
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -170,7 +170,7 @@ jobs:
     needs: [mobile-sync]
     env:
       CI: 'true'
-      VITE_API_BASE_URL: https://worldmiceclub.com/api
+      VITE_API_BASE_URL: https://app.worldmiceclub.com/api
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
