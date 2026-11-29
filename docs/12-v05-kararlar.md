@@ -44,6 +44,9 @@ Kaynak: [11-uzman-paneli.md](11-uzman-paneli.md) soruları S-01…S-26 + gelişt
 | M-2 | Mobil dağıtım | **Kapalı dağıtım** (Apple Custom App / Google Play özel uygulama — yalnız davet edilen acentalar); önce TestFlight / Play iç test, herkese açık mağaza testten sonra değerlendirilir | 29.11.2026 |
 | M-3 | Onay anahtarı donanım çipi | **Pilottan sonra** Secure Enclave / StrongBox'a taşınır | 29.11.2026 |
 
+| P-1 | Pazarlık mesajı onayı (PRD v0.5 §20.5) | **Teyit edildi:** pazarlık yetkisi olan satışçı kendisi onaylar; sonuç proje markup'ını %15'in altına indiriyorsa onay yöneticiye gider | 29.11.2026 |
+| P-2 | Pazarlık yetkisi kimde | **Yönetici atar** (kullanıcı ayarı); sistem veriyle (ör. 20 düzeltmesiz taslak) öneri yapar, karar yöneticinin | 29.11.2026 |
+
 ## Kapsam etkisi
 Panelin v0.5 tahmini (≈95–110 geliştirici-haftası) üç büyütmeyle artar: S-04 tam kongre (+≈15–25), S-16 GDS ile bilet kesimi (+≈15–20, lisans/sertifikasyon süresi hariç), S-19 acenta para birimi (+≈4–6). Önerilen sıralama `docs/11` §v0.5 tablosunda güncellenecek; GDS ve kongre kaydı için ayrı alt fazlar (v0.5-A çekirdek, v0.5-B kongre, v0.5-C bilet) önerilir.
 
