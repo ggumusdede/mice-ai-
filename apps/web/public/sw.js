@@ -70,12 +70,12 @@ self.addEventListener('push', (event) => {
   try {
     data = event.data ? event.data.json() : {};
   } catch {
-    data = { title: 'MICE OS', body: event.data ? event.data.text() : '' };
+    data = { title: 'World MICE Club', body: event.data ? event.data.text() : '' };
   }
   const critical = data.priority === 'critical';
   const url = typeof data.url === 'string' && data.url.startsWith('/') ? data.url : '/';
   event.waitUntil(
-    self.registration.showNotification(data.title || 'MICE OS', {
+    self.registration.showNotification(data.title || 'World MICE Club', {
       body: data.body || '',
       icon: '/icon-192.png',
       badge: '/icon-192.png',

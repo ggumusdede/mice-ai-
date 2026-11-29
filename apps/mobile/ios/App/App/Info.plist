@@ -7,7 +7,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>MICE OS</string>
+        <string>World MICE Club</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -39,10 +39,10 @@
 	<array>
 		<dict>
 			<key>CFBundleURLName</key>
-			<string>com.miceos.app</string>
+			<string>com.worldmiceclub.app</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>miceos</string>
+				<string>worldmiceclub</string>
 			</array>
 		</dict>
 	</array>

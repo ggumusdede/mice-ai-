@@ -2,7 +2,7 @@
   "applinks": {
     "details": [
       {
-        "appIDs": ["TEAMID1234.com.miceos.app"],
+        "appIDs": ["TEAMID1234.com.worldmiceclub.app"],
         "components": [
           { "/": "/q/*", "comment": "müşteri teklif linki" },
           { "/": "/s/rfq/*", "comment": "tedarikçi RFQ linki" },
@@ -17,6 +17,6 @@
     ]
   },
   "webcredentials": {
-    "apps": ["TEAMID1234.com.miceos.app"]
+    "apps": ["TEAMID1234.com.worldmiceclub.app"]
   }
 }

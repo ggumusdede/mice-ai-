@@ -112,7 +112,7 @@ describe('delivery config & pure helpers', () => {
     expect(isAllowedPushEndpoint('https://169.254.169.254/latest', hosts)).toBe(false);
     expect(isAllowedPushEndpoint('https://evilfcm.googleapis.com.attacker.test/x', hosts)).toBe(false);
     expect(isAllowedPushEndpoint('https://fcm.googleapis.com:8443/x', hosts)).toBe(false);
-    expect(JSON.parse(pushPayload({ tenantId: 't', userId: 'u', title: 'PRJ-1 ödeme', body: '5.000 EUR', priority: 'critical' }, true))).toMatchObject({ title: 'MICE OS', url: '/' });
+    expect(JSON.parse(pushPayload({ tenantId: 't', userId: 'u', title: 'PRJ-1 ödeme', body: '5.000 EUR', priority: 'critical' }, true))).toMatchObject({ title: 'World MICE Club', url: '/' });
     expect(redactUrl('/api/public/rfq/abcdefghijklmnopqrstuvwxyz/files?x=1')).toBe('/api/public/rfq/[token]/files');
     expect(redactUrl('/s/rfq/abcdefghijklmnop')).toBe('/s/rfq/[token]');
     expect(redactUrl('/api/projects/123?q=Anadolu')).toBe('/api/projects/123');

@@ -12,6 +12,7 @@ COPY packages/domain/package.json packages/domain/
 COPY packages/ai/package.json packages/ai/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/mobile/package.json apps/mobile/
 RUN npm ci --no-audit --no-fund --include-workspace-root --workspace @mice/shared --workspace @mice/domain --workspace @mice/web
 COPY tsconfig.base.json ./
 COPY packages/shared ./packages/shared

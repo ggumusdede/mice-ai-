@@ -2,7 +2,16 @@
 
 > PRD karşılığı: §13 açık konu #8, §15 (onay hareketi: tek dokunuş + Face ID; bildirim: kritik anında, rutin günde iki özet), §18.1.
 
-## Karar
+## Karar (güncel — 23.11.2026, M-1)
+
+> **Karar değişti:** ürün sahibi [12-v05-kararlar.md](12-v05-kararlar.md) **M-1** ile **mağaza uygulamasına** geçti: mevcut web
+> uygulaması **Capacitor** ile iOS/Android'e sarılır, App Store / Google Play'e konur (aşağıdaki §4 "Seçenek B"). SwiftUI ayrı
+> uygulama (Seçenek A) yapılmaz; ana çatı 1'e `apps/mobile` eklendi — aynı web kodu, ayrı mobil kod tabanı yok. PWA aynen
+> sürer (masaüstü ve uygulamayı kurmayanlar). Face ID onayı uygulamada cihaz anahtarıyla (`DecisionInput.biometric.method =
+> 'device_key'`, §4 "Güvenlik eşdeğerliği"nde öngörüldüğü gibi), bildirim APNs/FCM ile. Uygulama, derleme, mağaza ve gizlilik
+> ayrıntıları: **[13-mobil-uygulama.md](13-mobil-uygulama.md)**. Aşağıdaki metin önceki kararın (PWA önce) kaydıdır.
+
+## Önceki karar (Faz 1, PWA önce)
 
 **Önce PWA.** Yönetici karar kutusu, ekip ekranları, saha paneli ve public sayfalar tek React PWA kod tabanında geliştirilir. Aşağıdaki **tetikleyici kriterlerden biri** gerçekleşirse yalnızca yönetici onay ekranları için **küçük bir yerel (native) iOS uygulaması** yapılır.
 
@@ -46,7 +55,7 @@ Pilot boyunca (en az 8 hafta) ölçülür. **Herhangi biri** gerçekleşirse yer
 | Seçenek | Açıklama | Tahmini efor |
 |---|---|---|
 | **A. SwiftUI yerel uygulama** (önerilen) | LocalAuthentication (Face ID), APNs (time-sensitive bildirim, bildirim eylemleri), mevcut REST API (`/api/decisions`) | 1 iOS geliştirici × 5–8 hafta + backend'de APNs gönderimi ve cihaz kaydı (1–2 hafta) |
-| B. Capacitor sarmalayıcı | Mevcut React kodu sarmalanır; Face ID ve push için eklentiler kullanılır | 3–5 hafta. Daha az yerel his; App Store incelemesinde "salt web sarmalayıcı" reddi riski var [Doğrulanmalı] |
+| B. Capacitor sarmalayıcı (**M-1 ile seçildi**) | Mevcut React kodu sarmalanır; Face ID ve push için eklentiler kullanılır | 3–5 hafta. Daha az yerel his; App Store incelemesinde "salt web sarmalayıcı" reddi riski var — neden geçtiği: 13 §7 |
 
 **Sürekli maliyetler:** Apple Developer Program yıllık üyeliği [Doğrulanmalı: güncel ücret], her iOS sürümü için bakım (yılda 1–2 hafta), App Store inceleme süreci. Dağıtım tek acenta için TestFlight veya özel dağıtım (Apple Business Manager / Custom Apps) ile yapılabilir; SaaS'ta herkese açık App Store'a geçilir.
 

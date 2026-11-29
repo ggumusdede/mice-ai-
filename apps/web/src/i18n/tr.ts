@@ -7,7 +7,7 @@ import type {
 
 export const tr = {
   locale: 'tr-TR',
-  app: { name: 'MICE AI Operations OS', short: 'MICE OS', agency: 'Acenta' },
+  app: { name: 'World MICE Club', short: 'World MICE Club', agency: 'Acenta' },
   common: {
     save: 'Kaydet', cancel: 'Vazgeç', close: 'Kapat', send: 'Gönder', edit: 'Düzelt', reject: 'Reddet',
     approve: 'Onayla', reload: 'Yenile', loading: 'Yükleniyor…', retry: 'Tekrar dene', add: 'Ekle',

@@ -41,7 +41,7 @@ export async function runCriticalPushFallback(ctx: Ctx, now: Date, opts: { enabl
       continue;
     }
     const titles = minimal ? [] : list.slice(0, 3).map((r) => String(r.title).slice(0, 80));
-    const body = `MICE OS: ${list.length} kritik bildirim ${minutes} dk içinde açılmadı.${titles.length ? `\n${titles.map((t) => `• ${t}`).join('\n')}` : ''}\nKarar kutusu: ${base}/`;
+    const body = `World MICE Club: ${list.length} kritik bildirim ${minutes} dk içinde açılmadı.${titles.length ? `\n${titles.map((t) => `• ${t}`).join('\n')}` : ''}\nKarar kutusu: ${base}/`;
     const sent = await ctx.deps.email.send(ctx.db, {
       tenantId: ctx.tenantId, channel: 'whatsapp', from: CRITICAL_FALLBACK_FROM, to: phone, subject: null, body, autonomous: true,
       waTemplate: { key: 'critical_alert', params: [String(list.length), titles[0] ?? 'Karar kutusu', `${base}/`] },

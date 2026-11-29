@@ -36,7 +36,7 @@ export function signJwt(alg: 'ES256' | 'RS256', header: Record<string, unknown>,
 
 /** What the phone shows; identical text policy to Web Push (pushPayload in push.ts). Pure. */
 export function nativeAlert(msg: PushMessage, minimal: boolean): { title: string; body: string } {
-  if (minimal) return { title: 'MICE OS', body: msg.priority === 'digest' ? 'Rutin bildirim özetiniz hazır' : 'Karar kutunuzda yeni bir iş var' };
+  if (minimal) return { title: 'World MICE Club', body: msg.priority === 'digest' ? 'Rutin bildirim özetiniz hazır' : 'Karar kutunuzda yeni bir iş var' };
   return { title: msg.title, body: msg.body ?? '' };
 }
 

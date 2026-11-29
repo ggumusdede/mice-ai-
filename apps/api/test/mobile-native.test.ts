@@ -68,7 +68,7 @@ describe('native push providers (mocked transports)', () => {
     expect(loadNativePushConfig({})).toMatchObject({ apns: null, fcm: null });
     const sa = JSON.stringify({ project_id: 'mice-prj', client_email: 'push@mice-prj.iam.gserviceaccount.com', private_key: fcmKey });
     const c = loadNativePushConfig({ APNS_TEAM_ID: 'TEAM123456', APNS_KEY_ID: 'KEY1234567', APNS_PRIVATE_KEY: apnsKey.replace(/\n/g, '\\n'), FCM_SERVICE_ACCOUNT_JSON: sa, NODE_ENV: 'production' });
-    expect(c.apns).toMatchObject({ teamId: 'TEAM123456', bundleId: 'com.miceos.app', production: true });
+    expect(c.apns).toMatchObject({ teamId: 'TEAM123456', bundleId: 'com.worldmiceclub.app', production: true });
     expect(c.apns!.privateKey).toContain('\n');
     expect(c.fcm).toMatchObject({ projectId: 'mice-prj', tokenUri: 'https://oauth2.googleapis.com/token' });
     expect(() => loadNativePushConfig({ FCM_SERVICE_ACCOUNT_JSON: '{bad' })).toThrow(/service-account/);
@@ -82,12 +82,12 @@ describe('native push providers (mocked transports)', () => {
       calls.push({ origin, path, headers, body: JSON.parse(body) });
       return { status, body: status === 200 ? '' : JSON.stringify({ reason: 'Unregistered' }) };
     };
-    const p = new ApnsProvider({ teamId: 'TEAM123456', keyId: 'KEY1234567', privateKey: apnsKey, bundleId: 'com.miceos.app', production: false }, opts, transport, () => 1_800_000_000_000);
+    const p = new ApnsProvider({ teamId: 'TEAM123456', keyId: 'KEY1234567', privateKey: apnsKey, bundleId: 'com.worldmiceclub.app', production: false }, opts, transport, () => 1_800_000_000_000);
     expect(await p.send(apnsToken, msg)).toEqual({ ok: true });
     const c = calls[0];
     expect(c.origin).toBe('https://api.sandbox.push.apple.com');
     expect(c.path).toBe(`/3/device/${apnsToken}`);
-    expect(c.headers).toMatchObject({ 'apns-topic': 'com.miceos.app', 'apns-push-type': 'alert', 'apns-priority': '10' });
+    expect(c.headers).toMatchObject({ 'apns-topic': 'com.worldmiceclub.app', 'apns-push-type': 'alert', 'apns-priority': '10' });
     expect(c.body).toMatchObject({ aps: { alert: { title: 'Ödeme onayı bekliyor', body: '5.000 EUR' }, 'interruption-level': 'time-sensitive' }, url: '/?d=1', ack: 'https://x/ack' });
     // the provider JWT verifies with the .p8 key's public half
     const [h, cl, s] = c.headers.authorization.replace('bearer ', '').split('.');
@@ -105,7 +105,7 @@ describe('native push providers (mocked transports)', () => {
     const pm = new ApnsProvider({ teamId: 'T', keyId: 'K', privateKey: apnsKey, bundleId: 'b', production: true }, { ...opts, minimalPayload: true }, transport);
     status = 200;
     await pm.send(apnsToken, msg);
-    expect(calls.at(-1)!.body.aps.alert).toEqual({ title: 'MICE OS', body: 'Karar kutunuzda yeni bir iş var' });
+    expect(calls.at(-1)!.body.aps.alert).toEqual({ title: 'World MICE Club', body: 'Karar kutunuzda yeni bir iş var' });
     expect(calls.at(-1)!.origin).toBe('https://api.push.apple.com');
   });
 
@@ -279,7 +279,7 @@ describe('native push tokens', () => {
     expect((await admin.get('/api/push/native/status')).status).toBe(200);
     expect((await admin.post('/api/push/native/register', { platform: 'ios', token: 'not-a-hex-token-but-long' })).body.error.code).toBe('PUSH_TOKEN_INVALID');
     expect((await admin.post('/api/push/native/register', { platform: 'windows', token: iosToken })).status).toBe(400);
-    const a = await admin.post('/api/push/native/register', { platform: 'ios', token: iosToken, appId: 'com.miceos.app', deviceLabel: 'iPhone (uygulama)' });
+    const a = await admin.post('/api/push/native/register', { platform: 'ios', token: iosToken, appId: 'com.worldmiceclub.app', deviceLabel: 'iPhone (uygulama)' });
     expect(a.status).toBe(200);
     const again = await admin.post('/api/push/native/register', { platform: 'ios', token: iosToken });
     expect(again.body.id).toBe(a.body.id);

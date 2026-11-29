@@ -38,6 +38,9 @@ Kaynak: [11-uzman-paneli.md](11-uzman-paneli.md) soruları S-01…S-26 + gelişt
 
 | L-1 | Diller | **TR + EN (v0.6), sonra RU**: ekranlar, teklif PDF'i, müşteri/tedarikçi link sayfaları; yazışma taslakları ve belge okuma zaten TR/EN/RU | 23.11.2026; i18n altyapısı hazır (`apps/web/src/i18n`) |
 
+| B-1 | Marka ve alan adı | **World MICE Club**, alan adı **worldmiceclub.com**; uygulama kimliği `com.worldmiceclub.app`, URL şeması `worldmiceclub://` | 29.11.2026; uygulama kimliği ilk mağaza yüklemesinden sonra değiştirilemez |
+| F-1 | Varsayılan kur payı | **%0** (`quoteFxBufferDefault`); teklif bazında eklenebilir, müşteriye gizli | 29.11.2026 |
+
 ## Kapsam etkisi
 Panelin v0.5 tahmini (≈95–110 geliştirici-haftası) üç büyütmeyle artar: S-04 tam kongre (+≈15–25), S-16 GDS ile bilet kesimi (+≈15–20, lisans/sertifikasyon süresi hariç), S-19 acenta para birimi (+≈4–6). Önerilen sıralama `docs/11` §v0.5 tablosunda güncellenecek; GDS ve kongre kaydı için ayrı alt fazlar (v0.5-A çekirdek, v0.5-B kongre, v0.5-C bilet) önerilir.
 

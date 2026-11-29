@@ -4,14 +4,14 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 // [Ürün kararı] bundle id / application id — placeholder until the Apple Developer org account and Play Console exist.
 // It cannot change after the first store upload (new id = new app). Override with MOBILE_APP_ID for test builds.
-const appId = process.env.MOBILE_APP_ID ?? 'com.miceos.app';
+const appId = process.env.MOBILE_APP_ID ?? 'com.worldmiceclub.app';
 // Dev live reload (never in a store build): CAP_SERVER_URL=http://<LAN-IP>:5173 npx cap run android|ios — the app then loads the
 // Vite dev server instead of the bundled dist-native (cleartext only for that session).
 const devServer = process.env.CAP_SERVER_URL;
 
 const config: CapacitorConfig = {
   appId,
-  appName: 'MICE OS',
+  appName: 'World MICE Club',
   webDir: '../web/dist-native',
   loggingBehavior: 'debug',
   ios: {

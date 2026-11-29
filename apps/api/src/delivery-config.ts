@@ -135,7 +135,7 @@ export function loadNativePushConfig(env: Record<string, string | undefined> = p
   const apnsKey = pem(env.APNS_PRIVATE_KEY) || (env.APNS_PRIVATE_KEY_PATH ? readFile(env.APNS_PRIVATE_KEY_PATH) : '');
   const apns = env.APNS_TEAM_ID && env.APNS_KEY_ID && apnsKey ? {
     teamId: env.APNS_TEAM_ID, keyId: env.APNS_KEY_ID, privateKey: apnsKey,
-    bundleId: env.APNS_BUNDLE_ID || env.MOBILE_APP_ID || 'com.miceos.app',
+    bundleId: env.APNS_BUNDLE_ID || env.MOBILE_APP_ID || 'com.worldmiceclub.app',
     production: (env.APNS_ENV || (env.NODE_ENV === 'production' ? 'production' : 'sandbox')) === 'production',
   } : null;
   let fcm: FcmConfig | null = null;

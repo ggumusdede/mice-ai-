@@ -59,6 +59,7 @@ packages/domain   @mice/domain  — saf iş kuralı fonksiyonları (marj/markup,
 packages/ai       @mice/ai      — AiService arayüzü: ClaudeAiService (Anthropic SDK) ve deterministik MockAiService, PII maskeleme
 apps/api          @mice/api     — Fastify 5 + PostgreSQL 16 (RLS), JWT, WebAuthn, pdfkit, exceljs; worker (takip / KVKK / özet işleri)
 apps/web          @mice/web     — React 18 + Vite PWA (mobil öncelikli karar kutusu, masaüstü proje ekranı, public token sayfaları)
+apps/mobile       @mice/mobile  — iOS / Android mağaza uygulaması: aynı apps/web kodu Capacitor 8 ile sarılır (ayrı mobil kod yok, M-1)
 e2e/              Playwright UI senaryoları (adım 0–5, 6–8, scenarios/ 01–17, run-all.mjs)
 docs/             mühendislik dokümanları (mimari, veri modeli, AI yetki matrisi, doğruluk ölçümü, faz planı, otomasyon, mobil karar)
 scripts/          db-start.sh (yerel Postgres 16, `mice` + `mice_test`)
@@ -120,6 +121,7 @@ veya `node --env-file=.env` ile yükleyin).
 | `EMAIL_PROVIDER`, `EMAIL_SEND_MODE`, `SMTP_*`, `EMAIL_REPLY_ADDRESS`, `EMAIL_MESSAGE_ID_DOMAIN`, `EMAIL_MAX_ATTEMPTS`, `OUTBOX_DATA_KEY` | `outbox`, `immediate` | gerçek e-posta (SMTP) — [Dağıtım](#e-posta-smtp) |
 | `MESSAGING_PROVIDER`, `WHATSAPP_*` | `outbox` | SMS / WhatsApp: yalnız outbox (WhatsApp Cloud API iskeleti canlı değil) |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT`, `WEB_PUSH_*` | – | Web Push; anahtar yoksa konsol yedeği |
+| `APNS_*`, `FCM_*`, `NATIVE_PUSH_*` | – | mağaza uygulaması bildirimi (iOS APNs .p8, Android FCM HTTP v1 hizmet hesabı); yoksa o platforma gönderilmez — [docs/13](docs/13-mobil-uygulama.md) |
 | `LOG_LEVEL`, `TRUST_PROXY`, `SHUTDOWN_TIMEOUT_MS` | `info`, –, 15000 | JSON log (PII / token redaksiyonu), proxy arkasında gerçek IP, kontrollü kapanış |
 | `APP_DB_PASSWORD`, `MIGRATE_ON_START` | – | migrate adımı `mice_app` şifresini ayarlar; container başlarken migration |
 | `BACKUP_*` | | `scripts/backup.sh` |
@@ -299,6 +301,15 @@ iPhone / iPad: yalnız **ana ekrana eklenmiş** PWA (iOS 16.4+) — arayüz bunu
 pasifleşir; uç noktalar yalnız bilinen push servislerine izinli (`WEB_PUSH_ALLOWED_HOSTS`, SSRF koruması).
 `WEB_PUSH_MINIMAL_PAYLOAD=1` → push servisine proje bilgisi gitmez. VAPID yoksa konsol yedeği (bildirimler yine `notifications`'ta).
 
+### Mağaza uygulaması (iOS / Android, Capacitor — M-1)
+
+`apps/mobile` aynı web kodunu sarar: `VITE_API_BASE_URL=https://<alan>/api npm run build:native -w @mice/web` →
+`apps/web/dist-native` → `(cd apps/mobile && npx cap sync)` → `npx cap open ios` (macOS + Xcode) / `npx cap open android`
+(Android Studio, JDK 21). API'de `CORS_ORIGIN`'e `capacitor://localhost,https://localhost` eklenir. Face ID / parmak izi onayı
+uygulamada cihaz anahtarıyla (`/api/auth/device-key/*`, sunucu imzayı doğrular), bildirim APNs / FCM (`APNS_*`, `FCM_*`,
+`/api/push/native/*`), Universal / App Links için `apps/web/public/.well-known/` (yer tutucular). Ayrıntı, imzalama, TestFlight /
+Play dahili test, gizlilik etiketleri: [`docs/13-mobil-uygulama.md`](docs/13-mobil-uygulama.md).
+
 ### SMS / WhatsApp
 
 `MessagingProvider` (`services/messaging.ts`): saha ekstrası müşteri onay linkleri `channel=sms|whatsapp` ile outbox'a yazılır
@@ -325,7 +336,8 @@ PostgreSQL'de birincil yöntem sağlayıcının PITR'ıdır; mantıksal döküml
 `checks` (npm ci, typecheck, domain / ai / web birim testleri, web build) · `api-integration` (postgres:16 servis
 container'ı, `mice_test`) · `e2e` (migrate + seed, `AI_PROVIDER=mock` API + `vite preview`, Chromium yalnız CI'da
 `npx playwright install --with-deps chromium`, `e2e/steps0-5.mjs` ve `e2e/steps6-8.mjs`, ekran görüntüleri artefakt) ·
-`docker` (iki imajın derlenmesi + `docker compose config`).
+`docker` (iki imajın derlenmesi + `docker compose config`) · `mobile-sync` (web'in native derlemesi + `npx cap sync`, yerel
+derleme yok) · `android-debug-build` (JDK 21 + Android SDK, `./gradlew assembleDebug`, APK artefakt).
 
 ## Bilinen sınırlar / sonraki adımlar
 

@@ -157,7 +157,7 @@ export const DEEP_LINK_PREFIXES = ['/q/', '/s/rfq/', '/r/', '/e/', '/survey/'];
 /**
  * URL the OS handed to the app → router path, or null (unknown host / scheme → ignored). Pure.
  * - https://<app host>/q/<token> (universal / app link) → /q/<token>
- * - miceos://ilet?text=… (Android share intent "Projeye ilet", see MainActivity) → /ilet?text=…
+ * - worldmiceclub://ilet?text=… (Android share intent "Projeye ilet", see MainActivity) → /ilet?text=…
  */
 export function deepLinkPath(raw: string, appHosts: string[]): string | null {
   let u: URL;
@@ -166,7 +166,7 @@ export function deepLinkPath(raw: string, appHosts: string[]): string | null {
   } catch {
     return null;
   }
-  if (u.protocol === 'miceos:') {
+  if (u.protocol === 'worldmiceclub:') {
     const path = `/${u.host}${u.pathname === '/' ? '' : u.pathname}`;
     return path === '/ilet' || path.startsWith('/projeler') || path === '/saha' || path === '/' ? `${path}${u.search}` : null;
   }
