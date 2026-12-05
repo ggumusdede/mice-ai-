@@ -8,6 +8,7 @@ import { groupTasksByDay, taskTitleInProject } from '../../lib/tasks';
 import { useToast } from '../../components/Toast';
 import { Button, Card, CopyLink, ErrorBox, InlineError, Loading, Pill } from '../../components/ui';
 import { useProject } from './ProjectContext';
+import { PostEventCard, ProgramCard, ScopeCard } from '../../components/EventScopeCards';
 
 export function OperationsTab() {
   return (
@@ -18,6 +19,12 @@ export function OperationsTab() {
       </div>
       <FieldExtrasCard />
       <GuestsCard />
+      {/* PRD v0.5 §20.10 / §20.11 */}
+      <div className="grid-2 grid-2--top">
+        <ProgramCard />
+        <PostEventCard />
+      </div>
+      <ScopeCard />
     </div>
   );
 }

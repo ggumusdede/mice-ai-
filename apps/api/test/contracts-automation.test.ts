@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   client, closeApp, login, makeApp, newTenant, ownerSql, quotableProject, resetClock, rng, twoOptions, REQUEST_TEXT, type Client, type TestApp,
+  approvePendingQuote,
 } from './helpers.js';
 import { withSystemCtx } from '../src/context.js';
 import { aiGate } from '../src/services/automation.js';
@@ -23,6 +24,7 @@ afterAll(() => closeApp(T));
 async function wonProject(customer: 'trusted' | 'new' = 'trusted') {
   const q = await quotableProject(admin, t, customer);
   const quote = await admin.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
+  await approvePendingQuote(admin, quote.body.id);
   const token = (await admin.post(`/api/quotes/${quote.body.id}/send`)).body.approvalLink.split('/q/')[1];
   await client(T.app).post(`/api/public/quotes/${token}/accept`, { optionNo: 1, approverName: 'Müşteri', poNumber: 'PO-9' });
   return q;

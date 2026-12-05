@@ -21,6 +21,7 @@ const READ: RegExp[] = [
   /^\/api\/projects$/,
   /^\/api\/projects\/[0-9a-f-]{36}\/(realized-fx|spend-summary)$/,
   /^\/api\/fx\/rates$/,
+  /^\/api\/field-extras\/unreflected-totals$/,
   /^\/api\/settings$/,
   /^\/api\/rules$/,
   /^\/api\/calendar\/holidays$/,

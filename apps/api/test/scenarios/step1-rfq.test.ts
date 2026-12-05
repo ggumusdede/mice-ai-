@@ -54,7 +54,7 @@ describe('Adım 1 — RFQ', () => {
     expect(r.body.status).toBe('candidate');
   });
 
-  it('S1-05 §7.1 takip: 24 saatte yanıt vermeyenlere otomatik hatırlatma (yanıt verene değil), 48 saatte "telefonla ara" görevi', async () => {
+  it('S1-05 §7.1 / v0.5 §20.5: 24 saatte yanıt vermeyenlere hatırlatma HIZLI ONAY KARTI (otomatik gönderim yok, yanıt verene değil), 48 saatte "telefonla ara" görevi', async () => {
     const w = await makeWorld(S, 's1x');
     const p = await w.flow().intake().rfqs('accommodation', ['moda', 'kalamis', 'bomonti']).approveRfqs('accommodation');
     advanceHours(3);
@@ -62,9 +62,14 @@ describe('Adım 1 — RFQ', () => {
     const before = w.mails.length;
     advanceHours(22);
     await w.worker(clock.now);
-    const rem = w.mailsSince(before).filter((m) => m.autonomous && /Hatırlatma/.test(m.subject ?? ''));
-    expect(rem.map((m) => m.to).sort()).toEqual(['satis@bomonti.example.com', 'satis@kalamis.example.com']);
-    expect(rem.every((m) => m.from === w.user('clerk').email && !m.body.includes('ANADOLU'))).toBe(true);
+    // PRD v0.5 §22.2: nothing leaves on its own — one-tap cards with the template draft
+    expect(w.mailsSince(before).filter((m) => /Hatırlatma/.test(m.subject ?? ''))).toHaveLength(0);
+    const cards = (await w.cards({ kind: 'outbound_message', projectId: p.id, who: 'clerk' })).filter((c) => c.detail?.template === 'rfq_reminder');
+    expect(cards.map((c) => c.detail.to).sort()).toEqual(['satis@bomonti.example.com', 'satis@kalamis.example.com']);
+    for (const c of cards) expect((await w.decide(c, 'approve', { who: 'clerk' })).status).toBe(200);
+    const rem = w.mailsSince(before).filter((m) => /Hatırlatma/.test(m.subject ?? ''));
+    expect(rem).toHaveLength(2);
+    expect(rem.every((m) => !m.autonomous && m.from === w.user('clerk').email && !m.body.includes('ANADOLU'))).toBe(true);
     advanceHours(24);
     await w.worker(clock.now);
     expect((await p.tasks('call_supplier')).length).toBe(2);

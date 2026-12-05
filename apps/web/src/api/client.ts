@@ -306,7 +306,7 @@ export const api = {
   },
   users: {
     list: () => items(get<List<User>>('/users')),
-    patch: (id: string, b: Partial<Pick<User, 'authorityLevel' | 'authorityScope' | 'role' | 'canSign'>>) => patch<User>(`/users/${enc(id)}`, b),
+    patch: (id: string, b: Partial<Pick<User, 'authorityLevel' | 'authorityScope' | 'role' | 'canSign' | 'canApproveNegotiation'>>) => patch<User>(`/users/${enc(id)}`, b),
     stats: (id: string) => get<UserStats>(`/users/${enc(id)}/stats`),
     /** G-17 "log out everywhere" (admin) */
     revokeSessions: (id: string) => post<{ userId: string; revoked: true }>(`/users/${enc(id)}/revoke-sessions`),

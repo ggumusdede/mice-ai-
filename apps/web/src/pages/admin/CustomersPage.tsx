@@ -7,10 +7,12 @@ import { pct } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, Select, TextArea, TextInput } from '../../components/ui';
 import { CustomerRelations } from '../../components/CustomerRelations';
+import { v5 } from '../../i18n/v05a';
+import { ComplianceRulesEditor, CustomerDocuments } from '../../components/CustomerCorporate';
 
 /** §17.2 default for a new customer: signed approval or PO, no deposit. */
 const DEFAULT_CUSTOMER_RULES: CustomerRules = {
-  firmApproval: 'signed_or_po', depositRate: 0, omitPaymentCancellationClauses: false, specialClauses: [], preferredLanguage: 'tr', preferredCurrency: 'EUR',
+  firmApproval: 'signed_or_po', depositRate: 0, omitPaymentCancellationClauses: false, specialClauses: [], preferredLanguage: 'tr', preferredCurrency: null,
 };
 
 export function CustomersPage() {
@@ -94,14 +96,23 @@ function CustomerEditor({ customer, onClose, onSaved }: { customer: Customer | n
         <Select label={t.admin.preferredLanguage} value={rules.preferredLanguage} onChange={(e) => setRules({ preferredLanguage: e.target.value as Language })}>
           {LANGUAGES.map((l) => <option key={l} value={l}>{l.toUpperCase()}</option>)}
         </Select>
-        <Select label={t.admin.preferredCurrency} value={rules.preferredCurrency} onChange={(e) => setRules({ preferredCurrency: e.target.value as Currency })}>
+        <Select label={t.admin.preferredCurrency} value={rules.preferredCurrency ?? ''} onChange={(e) => setRules({ preferredCurrency: (e.target.value || null) as Currency | null })}>
+          <option value="">{v5.currencyAuto}</option>
           {CURRENCIES.map((cur) => <option key={cur}>{cur}</option>)}
+        </Select>
+        {/* PRD v0.5 §20.8 kurumsal müşteri */}
+        <label className="check"><input type="checkbox" checked={!!rules.poRequired} onChange={(e) => setRules({ poRequired: e.target.checked })} /> <span>{v5.customer.poRequired}</span></label>
+        <Select label={v5.customer.paymentTerm} value={String(rules.paymentTermDays ?? '')} onChange={(e) => setRules({ paymentTermDays: e.target.value ? Number(e.target.value) : null })}>
+          <option value="">{v5.customer.noTerm}</option>
+          {[30, 60, 90].map((d) => <option key={d} value={d}>{d}</option>)}
         </Select>
         <div className="span-full">
           <Checkbox label={t.admin.omitClauses} checked={rules.omitPaymentCancellationClauses} onChange={(v) => setRules({ omitPaymentCancellationClauses: v })} />
         </div>
         <TextArea label={t.admin.specialClauses} className="span-full" rows={3} value={rules.specialClauses.join('\n')} onChange={(e) => setRules({ specialClauses: e.target.value.split('\n').map((s) => s.trim()).filter(Boolean) })} />
+        <ComplianceRulesEditor value={rules.complianceRules ?? []} onChange={(v) => setRules({ complianceRules: v })} />
       </div>
+      {customer ? <CustomerDocuments customerId={customer.id} /> : null}
       <InlineError message={error} />
       <div className="row-end">
         <Button variant="ghost" onClick={onClose}>{t.common.cancel}</Button>

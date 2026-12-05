@@ -1,6 +1,6 @@
 // Shared arrangement for phase B tests: a project won by the customer with a SIGNED contract (moda: accommodation + hall).
 import type { FastifyInstance } from 'fastify';
-import { client, quotableProject, twoOptions, type Client, type Quotable } from './helpers.js';
+import { approvePendingQuote, client, quotableProject, twoOptions, type Client, type Quotable } from './helpers.js';
 import type { SeededTenant } from '../src/db/seed-data.js';
 
 export interface SignedProject extends Quotable { contractId: string; code: string }
@@ -9,6 +9,7 @@ export async function wonProject(app: FastifyInstance, admin: Client, t: SeededT
   const q = await quotableProject(admin, t, customer);
   const quote = await admin.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
   if (quote.status !== 200) throw new Error(`quote ${quote.status} ${JSON.stringify(quote.body)}`);
+  await approvePendingQuote(admin, quote.body.id);
   const sent = await admin.post(`/api/quotes/${quote.body.id}/send`);
   if (sent.status !== 200) throw new Error(`send ${sent.status} ${JSON.stringify(sent.body)}`);
   const token = sent.body.approvalLink.split('/q/')[1];

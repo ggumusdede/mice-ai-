@@ -423,7 +423,14 @@ export class Flow implements PromiseLike<P> {
     });
   }
   send(): this {
-    return this.push('send', async (api, _w, p) => {
+    return this.push('send', async (api, w, p) => {
+      // PRD v0.5 §20.5: every customer quote needs the admin's Face ID approval first (approveQuote() is then a no-op)
+      if (p.quote.status === 'pending_approval') p.quote = (await w.admin.get(`/api/quotes/${p.quote.id}`)).body;
+      if (p.quote.status === 'pending_approval') {
+        const c = await w.card('quote_approval', { entityId: p.quote.id });
+        const d = await w.decide(c, 'approve');
+        if (d.status !== 200) throw new Error(`quote approve ${d.status} ${JSON.stringify(d.body)}`);
+      }
       const r = await api.post(`/api/quotes/${p.quote.id}/send`);
       if (r.status !== 200) throw new Error(`send ${r.status} ${JSON.stringify(r.body)}`);
       p.quote = r.body;

@@ -1,6 +1,6 @@
 // Senaryolar — §3.8 çok kiracılı izolasyon (paralel iki acenta) ve §4 / §17.1 roller (docs/10-senaryolar.md MT-xx, R-xx)
 import { describe, expect, it } from 'vitest';
-import { advanceHours, clock } from '../helpers.js';
+import { advanceHours, clock, ownerSql } from '../helpers.js';
 import { makeWorld, REQUEST_TEXT, scenarioSuite } from './_scenario.js';
 import { runFollowupsOnce } from '../../src/worker.js';
 
@@ -39,11 +39,12 @@ describe('Çok kiracılı izolasyon', () => {
     const before = A.mails.length;
     advanceHours(25);
     await runFollowupsOnce(A.T.app.deps, clock.now);
-    const rem = A.mailsSince(before).filter((m) => m.autonomous);
+    // PRD v0.5 §22.2: no autonomous mail — each tenant gets its own reminder drafts, from its own clerk, as one-tap cards
+    expect(A.mailsSince(before).filter((m) => m.autonomous)).toHaveLength(0);
     for (const w of [A, B]) {
-      const mine = rem.filter((m) => m.tenantId === w.t.tenantId);
+      const mine = (await ownerSql(`SELECT from_user_id, to_address FROM message_drafts WHERE kind = 'rfq_reminder' AND tenant_id = $1`, [w.t.tenantId])) as { from_user_id: string; to_address: string }[];
       expect(mine).toHaveLength(3);
-      expect(mine.every((m) => m.from === w.user('clerk').email)).toBe(true);
+      expect(mine.every((m) => m.from_user_id === w.user('clerk').id && m.to_address.endsWith('.example.com'))).toBe(true);
     }
   });
 });

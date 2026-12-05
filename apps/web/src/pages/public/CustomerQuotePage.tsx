@@ -51,16 +51,23 @@ export function CustomerQuotePage() {
                 {o.lines.map((l, i) => (
                   <li key={i}>
                     <span>{l.description}<span className="muted small"> · {l.quantity} {unitLabel(l.unit)}</span></span>
-                    <span className="nowrap">{money(l.total, v.currency)}</span>
+                    <span className="nowrap">{money(l.total, (l as { currency?: string }).currency ?? v.currency)}</span>
                   </li>
                 ))}
               </ul>
-              <dl className="qopt__totals">
+              {o.parts?.length ? (
+                // PRD v0.5 §20.1 split quote: one subtotal per currency
+                <dl className="qopt__totals">
+                  {o.parts.map((pt) => (
+                    <div key={pt.currency} className="qopt__grand"><dt>{t.publicPages.grandTotal} ({pt.currency})</dt><dd>{money(pt.grandTotal, pt.currency)}<div className="muted small">{t.common.total} {money(pt.subtotal, pt.currency)} · {t.publicPages.vat} {money(pt.vat, pt.currency)}{pt.accommodationTax ? ` · ${t.publicPages.accTax} ${money(pt.accommodationTax, pt.currency)}` : ''}</div></dd></div>
+                  ))}
+                </dl>
+              ) : <dl className="qopt__totals">
                 <div><dt>{t.common.total}</dt><dd>{money(o.total, v.currency)}</dd></div>
                 <div><dt>{t.publicPages.vat}</dt><dd>{money(o.vat, v.currency)}</dd></div>
                 {o.accommodationTax ? <div><dt>{t.publicPages.accTax}</dt><dd>{money(o.accommodationTax, v.currency)}</dd></div> : null}
                 <div className="qopt__grand"><dt>{t.publicPages.grandTotal}</dt><dd>{money(o.grandTotal, v.currency)}</dd></div>
-              </dl>
+              </dl>}
               {!closed && !done ? (
                 <Button
                   variant={sel ? 'primary' : 'secondary'}

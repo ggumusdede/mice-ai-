@@ -1,7 +1,8 @@
 // Phase B completion — project code venue segment (§5), program / rooming list / realized P&L documents (§3.1, §3.5, §17.9).
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { client, closeApp, login, makeApp, newTenant, ownerSql, quotableProject, resetClock, twoOptions, type Client, type TestApp } from './helpers.js';
+import { client, closeApp, login, makeApp, newTenant, ownerSql, quotableProject, resetClock, twoOptions, type Client, type TestApp   approvePendingQuote,
+} from './helpers.js';
 import { signedProject, type SignedProject } from './phase-b-helpers.js';
 
 let T: TestApp;
@@ -58,6 +59,7 @@ describe('billing info fixed in the project (Overview) un-blocks an agency-templ
     const q = await quotableProject(admin, t, 'new');
     await ownerSql('UPDATE projects SET customer_id = NULL, billing_info = NULL WHERE id = $1', [q.projectId]);
     const quote = await admin.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
+    await approvePendingQuote(admin, quote.body.id);
     const sent = await admin.post(`/api/quotes/${quote.body.id}/send`);
     expect(sent.status).toBe(200);
     await client(T.app).post(`/api/public/quotes/${sent.body.approvalLink.split('/q/')[1]}/accept`, { optionNo: 1, approverName: 'Müşteri' });

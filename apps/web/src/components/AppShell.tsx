@@ -14,6 +14,8 @@ import { PushToggle } from './PushToggle';
 import { PasswordChange } from './PasswordChange';
 import { MailAccountConnect } from './MailAccountConnect';
 
+/** every staff role except the read-only accountant (v0.5 §20.13: finance + bonus only) */
+const STAFF: Role[] = ['admin', 'clerk_sales', 'clerk_ops', 'field', 'finance', 'signatory'];
 interface NavItem { to: string; label: string; icon: IconName; roles?: Role[]; end?: boolean }
 
 export function AppShell() {
@@ -27,13 +29,15 @@ export function AppShell() {
   const [regPassword, setRegPassword] = useState('');
 
   const nav: NavItem[] = [
-    { to: '/', label: t.nav.inbox, icon: 'inbox', end: true },
+    { to: '/', label: t.nav.inbox, icon: 'inbox', end: true, roles: STAFF },
     { to: '/projeler', label: t.nav.projects, icon: 'folder', roles: ['admin', 'clerk_sales', 'clerk_ops', 'finance', 'signatory'] },
-    { to: '/saha', label: t.nav.field, icon: 'field' },
-    { to: '/finans', label: t.nav.finance, icon: 'doc', roles: ['admin', 'finance'] },
+    { to: '/saha', label: t.nav.field, icon: 'field', roles: STAFF },
+    { to: '/finans', label: t.nav.finance, icon: 'doc', roles: ['admin', 'finance', 'accountant'] },
+    // v0.5 §20.9: bonus panel — only the owner / admin and the read-only accountant
+    { to: '/prim', label: 'Prim', icon: 'chart', roles: ['admin', 'accountant'] },
     { to: '/rapor', label: t.nav.report, icon: 'chart', roles: ['admin'] }, // GET /api/reports/weekly is admin-only
     { to: '/yonetim', label: t.nav.admin, icon: 'settings', roles: ['admin'] },
-    { to: '/benim', label: 'Benim panom', icon: 'user' }, // v0.5 S-10: own figures only
+    { to: '/benim', label: 'Benim panom', icon: 'user', roles: STAFF }, // v0.5 S-10: own figures only
   ];
   const visible = nav.filter((n) => !n.roles || (user && n.roles.includes(user.role)));
   const canCreate = !!user && ['admin', 'clerk_sales', 'clerk_ops'].includes(user.role);

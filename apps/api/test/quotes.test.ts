@@ -2,6 +2,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   client, closeApp, login, makeApp, newTenant, ownerSql, quotableProject, resetClock, twoOptions, type Client, type TestApp,
+  approvePendingQuote,
 } from './helpers.js';
 
 let T: TestApp;
@@ -54,24 +55,23 @@ describe('quote blocking rules', () => {
     expect(pdf.rawPayload.subarray(0, 4).toString()).toBe('%PDF');
   });
 
-  it('below target margin → blocked; only the admin opens it, and only with a reason', async () => {
+  it('v0.5 §20.4: markup below target never blocks — reason mandatory, colour + reason on the approval card (no margin_override gate)', async () => {
     const q = await quotableProject(clerk, t);
-    const r = await clerk.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q, 0.03));
-    expect(r.body.status).toBe('blocked');
-    const dec = (await admin.get('/api/decisions')).body.items.find((d: any) => d.kind === 'margin_override' && d.entityId === r.body.id);
-    expect(dec).toBeTruthy();
-    expect((await clerk.get('/api/decisions')).body.items.find((d: any) => d.id === dec.id)).toBeUndefined();
-    expect((await clerk.post(`/api/decisions/${dec.id}/decide`, { action: 'approve', reason: 'x' })).status).toBe(403);
-    expect(dec.requiresBiometric).toBe(true); // §15 money approval
-    const noReason = await admin.post(`/api/decisions/${dec.id}/decide`, { action: 'approve', biometric: { method: 'dev' } });
-    expect(noReason.body.error.code).toBe('REASON_REQUIRED');
-    const noBio = await admin.post(`/api/decisions/${dec.id}/decide`, { action: 'approve', reason: 'Stratejik müşteri, ilk iş' });
-    expect(noBio.body.error.code).toBe('BIOMETRIC_REQUIRED');
-    const ok = await admin.post(`/api/decisions/${dec.id}/decide`, { action: 'approve', reason: 'Stratejik müşteri, ilk iş', biometric: { method: 'dev' } });
+    const noReason = await clerk.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q, 0.03));
+    expect(noReason.status).toBe(400);
+    expect(noReason.body.error.code).toBe('MARKUP_REASON_REQUIRED');
+    const r = await clerk.post(`/api/projects/${q.projectId}/quotes`, { ...twoOptions(q, 0.03), markupReason: 'Stratejik müşteri, ilk iş' });
+    expect(r.body.status).toBe('pending_approval');
+    expect(r.body.options[0].markupStatus).toMatchObject({ band: 'red', belowTarget: true });
+    expect((await admin.get('/api/decisions')).body.items.find((d: any) => d.kind === 'margin_override' && d.entityId === r.body.id)).toBeUndefined();
+    const dec = (await admin.get('/api/decisions')).body.items.find((d: any) => d.kind === 'quote_approval' && d.entityId === r.body.id);
+    expect(dec.requiresBiometric).toBe(true);
+    expect(dec.detail.markupReason).toBe('Stratejik müşteri, ilk iş');
+    const ok = await admin.post(`/api/decisions/${dec.id}/decide`, { action: 'approve', biometric: { method: 'dev' } });
     expect(ok.body.effects).toContain('quote_approved');
     const quote = await clerk.get(`/api/quotes/${r.body.id}`);
     expect(quote.body.status).toBe('approved');
-    expect(quote.body.marginOverrideReason).toBe('Stratejik müşteri, ilk iş');
+    expect(quote.body.markupReason).toBe('Stratejik müşteri, ilk iş');
   });
 
   it('candidate (non-accredited) supplier blocks the quote', async () => {
@@ -118,10 +118,10 @@ describe('approval gate (§4 personal authority, §17.1 delegation, §15 inbox)'
     await expect(ownerSql(`BEGIN; SELECT set_config('app.actor_type','ai',true); UPDATE suppliers SET status='accredited', accredited_by=$1 WHERE id=$2; COMMIT;`.replace(/\$1/, `'${t.users.admin.id}'`).replace(/\$2/, `'${t.suppliers.galata}'`))).rejects.toThrow(/yönetici/);
   });
 
-  it('scoped clerk sends without approval for the trusted customer', async () => {
+  it('v0.5 §20.5: personal authority no longer applies to quotes — even the scoped clerk / trusted customer goes to the admin', async () => {
     const q = await quotableProject(clerk, t, 'trusted');
     const r = await clerk.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
-    expect(r.body.status).toBe('approved');
+    expect(r.body.status).toBe('pending_approval');
     expect(r.body.appliedCustomerRules.length).toBeGreaterThan(0);
   });
 });
@@ -130,6 +130,7 @@ describe('change propagation (§3.5) and public approval (Adım 4)', () => {
   it('a data change marks dependent documents stale; stale quote cannot be sent until rebuilt', async () => {
     const q = await quotableProject(clerk, t, 'trusted');
     const r = await clerk.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
+    await approvePendingQuote(admin, r.body.id);
     await clerk.patch(`/api/projects/${q.projectId}`, { pax: 95 });
     const docs = (await clerk.get(`/api/projects/${q.projectId}/documents`)).body.items;
     expect(docs.every((d: any) => d.status === 'stale')).toBe(true);
@@ -148,6 +149,7 @@ describe('change propagation (§3.5) and public approval (Adım 4)', () => {
     expect(regen.body.version).toBe(2);
     // a non-pricing change (customer billing info) → quote doc can be regenerated, then sent
     const q2 = await clerk.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
+    await approvePendingQuote(admin, q2.body.id);
     await clerk.patch(`/api/projects/${q.projectId}`, { billingInfo: 'Marmara Teknoloji A.Ş. Maslak VD' });
     const qd = (await clerk.get(`/api/projects/${q.projectId}/documents`)).body.items.find((d: any) => d.kind === 'quote');
     expect(qd.status).toBe('stale');
@@ -163,6 +165,7 @@ describe('change propagation (§3.5) and public approval (Adım 4)', () => {
   it('online customer: open tracking + accept → won; signed_or_po customer without PO → awaiting signed form', async () => {
     const q = await quotableProject(clerk, t, 'trusted');
     const r = await clerk.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
+    await approvePendingQuote(admin, r.body.id);
     const token = (await clerk.post(`/api/quotes/${r.body.id}/send`)).body.approvalLink.split('/q/')[1];
     const pub = client(T.app);
     const view = await pub.get(`/api/public/quotes/${token}`);
@@ -178,6 +181,7 @@ describe('change propagation (§3.5) and public approval (Adım 4)', () => {
     // default (new) customer: signed form or PO required
     const q2 = await quotableProject(admin, t, 'new');
     const r2 = await admin.post(`/api/projects/${q2.projectId}/quotes`, twoOptions(q2));
+    await approvePendingQuote(admin, r2.body.id);
     const tok2 = (await admin.post(`/api/quotes/${r2.body.id}/send`)).body.approvalLink.split('/q/')[1];
     expect((await pub.post(`/api/public/quotes/${tok2}/accept`, { optionNo: 2, approverName: 'Selin' })).body.firm).toBe(false);
     expect((await admin.get(`/api/projects/${q2.projectId}`)).body.project.outcome).toBe('open');
@@ -189,6 +193,7 @@ describe('change propagation (§3.5) and public approval (Adım 4)', () => {
   it('revision request → diff list and routing back (dates/pax → step 1)', async () => {
     const q = await quotableProject(admin, t, 'trusted');
     const r = await admin.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
+    await approvePendingQuote(admin, r.body.id);
     const token = (await admin.post(`/api/quotes/${r.body.id}/send`)).body.approvalLink.split('/q/')[1];
     const rev = await client(T.app).post(`/api/public/quotes/${token}/revision`, { message: 'Kişi sayısı 100 kişi olacak, tarihler aynı.' });
     expect(rev.status).toBe(200);

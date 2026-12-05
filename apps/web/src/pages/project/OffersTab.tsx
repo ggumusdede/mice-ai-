@@ -10,6 +10,8 @@ import { money } from '../../lib/format';
 import { useProject } from './ProjectContext';
 import { supplierName, useSuppliers } from './useSuppliers';
 import { ProcurementPanel } from './ProcurementPanel';
+import { v5 } from '../../i18n/v05a';
+import { PenaltyScheduleCard, PenaltyStatusPill } from '../../components/PenaltyScheduleCard';
 
 const THRESHOLD = 0.8;
 
@@ -33,6 +35,7 @@ function ItemOffers({ item }: { item: ServiceItemDetail }) {
   const [mode, setMode] = useState<'none' | 'parse' | 'manual'>('none');
   const [verifying, setVerifying] = useState<SupplierOffer | null>(null);
   const [showOld, setShowOld] = useState(false);
+  const [penaltyOf, setPenaltyOf] = useState<SupplierOffer | null>(null);
   const current = item.offers.filter((o) => !o.supersededBy);
   const old = item.offers.filter((o) => o.supersededBy);
   const rfqSupplierIds = Array.from(new Set(item.rfqs.map((r) => r.supplierId)));
@@ -83,7 +86,8 @@ function ItemOffers({ item }: { item: ServiceItemDetail }) {
                 const isSel = item.selectedOfferId === o.id;
                 return (
                   <tr key={o.id} className={low ? 'is-warn' : isSel ? 'is-selected' : undefined}>
-                    <td><strong>{supplierName(byId, o.supplierId)}</strong>{o.negotiationRound ? <div className="muted small">{t.comparison.round} {o.negotiationRound}</div> : null}</td>
+                    <td><strong>{supplierName(byId, o.supplierId)}</strong>{o.negotiationRound ? <div className="muted small">{t.comparison.round} {o.negotiationRound}</div> : null}
+                      <div><button type="button" className="link-btn small" aria-label={`${v5.penalty.title}: ${supplierName(byId, o.supplierId)}`} onClick={() => setPenaltyOf(o)}>{v5.penalty.title}</button> <PenaltyStatusPill offer={o} /></div></td>
                     <td>v{o.version}<div className="muted small">{relative(o.createdAt)}</div></td>
                     <td>{t.offerSource[o.source]}</td>
                     <td className="num">{money(linesTotal(o.lines), o.currency)}</td>
@@ -114,6 +118,7 @@ function ItemOffers({ item }: { item: ServiceItemDetail }) {
         </div>
       ) : null}
 
+      {penaltyOf ? <PenaltyScheduleCard key={penaltyOf.id} offer={penaltyOf} onClose={() => setPenaltyOf(null)} onSaved={() => { setPenaltyOf(null); void reload(); }} /> : null}
       {verifying ? <VerifyOffer offer={verifying} onClose={() => setVerifying(null)} /> : null}
     </Card>
   );

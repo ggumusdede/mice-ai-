@@ -64,7 +64,7 @@ async function collected(w: World, p: P, { collect = true } = {}) {
 }
 
 /** Won + signed project. The quote approval card is decided whenever one is open (PRD v0.5 §20.5: always manager + Face ID). */
-function signed(w: World): Promise<P> {
+function signed(w: World): PromiseLike<P> {
   return w.flow().intake(REQUEST_TEXT, { customer: 'trusted' })
     .offers({ accommodation: { moda: 105, kalamis: 150 }, hall: { moda: 1300 } })
     .as('admin').quote()

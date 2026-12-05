@@ -8,10 +8,13 @@ import { num } from '../../lib/format';
 import { ContractRatesCard } from '../../components/ContractRatesCard';
 import { useToast } from '../../components/Toast';
 import { Button, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, TextInput, type Tone } from '../../components/ui';
+import { v5 } from '../../i18n/v05a';
+import { SupplierAccreditationCard } from '../../components/SupplierAccreditationCard';
 
 const STATUS_TONE: Record<string, Tone> = { candidate: 'warning', accredited: 'success', passive: 'neutral' };
 
 export function SuppliersPage() {
+  const [selected, setSelected] = useState<Supplier | null>(null);
   const t = useT();
   const toast = useToast();
   const { isAdmin } = useAuth();
@@ -65,7 +68,8 @@ export function SuppliersPage() {
               <tbody>
                 {res.data.map((s) => (
                   <tr key={s.id}>
-                    <td><strong>{s.name}</strong><div className="muted small">{[s.contactName, s.email, s.phone].filter(Boolean).join(' · ')}</div></td>
+                    <td><strong>{s.name}</strong><div className="muted small">{[s.contactName, s.email, s.phone].filter(Boolean).join(' · ')}</div>
+                      <button type="button" className="link-btn small" onClick={() => setSelected(s)}>{v5.supplier.accreditation}{s.accreditationWarnings?.length ? ` (${s.accreditationWarnings.length} eksik)` : ''}</button></td>
                     <td className="small">{s.kinds.map((k) => t.serviceKind[k]).join(', ')}</td>
                     <td>{s.city}{s.district ? ` / ${s.district}` : ''}</td>
                     <td className="num">{s.capacityPax ?? '—'}{s.roomCount ? <div className="muted small">{s.roomCount} oda</div> : null}</td>
@@ -101,6 +105,7 @@ export function SuppliersPage() {
           </div>
         </Card>
       ) : null}
+      {selected ? <SupplierAccreditationCard key={selected.id} supplier={selected} onClose={() => setSelected(null)} onSaved={(n) => { res.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x))); setSelected(n); }} /> : null}
       {res.data?.length ? <ContractRatesCard suppliers={res.data} canEdit={isAdmin} /> : null}
     </div>
   );

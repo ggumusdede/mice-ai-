@@ -430,6 +430,7 @@ function QuoteCard({ q, onRevise }: { q: Quote; onRevise?: () => void }) {
       </div>
       {link ? <div className="row"><span className="small muted">{t.quote.approvalLink}:</span><CopyLink url={link} /></div> : null}
       {q.parts?.length && onRevise ? <MergeCurrency q={q} /> : null}
+      {q.status === 'accepted' ? <CustomerCancelled projectId={detail.project.id} /> : null}
     </Card>
   );
 }
@@ -473,3 +474,31 @@ function MergeCurrency({ q }: { q: Quote }) {
   );
 }
 
+
+/** v0.5 §20.3: customer cancelled → supplier penalties from VERIFIED schedules + suggested customer charge → admin decision card. */
+function CustomerCancelled({ projectId }: { projectId: string }) {
+  const toast = useToast();
+  const [open, setOpen] = useState(false);
+  const [day, setDay] = useState(new Date().toISOString().slice(0, 10));
+  const [busy, setBusy] = useState(false);
+  if (!open) return <div className="row-end"><Button size="sm" variant="ghost" icon="alert" onClick={() => setOpen(true)}>{v5.penalty.estimateTitle}</Button></div>;
+  return (
+    <Callout tone="warning" icon="alert" title={v5.penalty.estimateTitle}>
+      <div className="stack stack--sm">
+        <span className="small">{v5.penalty.estimateHint}</span>
+        <label className="field"><span className="field__label">{v5.penalty.cancelDate}</span><input className="input" type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>
+        <div className="row-end">
+          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Vazgeç</Button>
+          <Button size="sm" busy={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              const r = await v05aApi.penaltyEstimate(projectId, { type: 'cancellation', cancelDate: day, createCard: true });
+              toast(`${v5.penalty.sent}: ${money(r.suggestedCustomerCharge, r.baseCurrency)}`);
+              setOpen(false);
+            } catch (e) { toast(errorMessage(e), 'danger'); } finally { setBusy(false); }
+          }}>{v5.penalty.estimate}</Button>
+        </div>
+      </div>
+    </Callout>
+  );
+}

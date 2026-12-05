@@ -7,6 +7,7 @@ import { useT } from '../../i18n';
 import { pct } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Card, ErrorBox, Loading, Pill } from '../../components/ui';
+import { v5 } from '../../i18n/v05a';
 
 export function UsersPage() {
   const t = useT();
@@ -23,6 +24,7 @@ export function UsersPage() {
               <th scope="col">Rol</th>
               <th scope="col">{t.admin.authorityLevel}</th>
               <th scope="col">{t.admin.canSign}</th>
+              <th scope="col" title={v5.negotiation.canApproveHint}>Pazarlık onayı</th>
               <th scope="col">{t.admin.stats}</th>
               <th scope="col"><span className="sr-only">İşlem</span></th>
             </tr>
@@ -43,10 +45,11 @@ function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
   const [role, setRole] = useState<Role>(u.role);
   const [level, setLevel] = useState<AuthorityLevel>(u.authorityLevel);
   const [canSign, setCanSign] = useState(u.canSign);
+  const [canNeg, setCanNeg] = useState(!!u.canApproveNegotiation);
   const [scope, setScope] = useState((u.authorityScope.eventTypes ?? []).join(', '));
   const [stats, setStats] = useState<UserStats | null>(null);
   const [busy, setBusy] = useState(false);
-  const dirty = role !== u.role || level !== u.authorityLevel || canSign !== u.canSign || scope !== (u.authorityScope.eventTypes ?? []).join(', ');
+  const dirty = canNeg !== !!u.canApproveNegotiation || role !== u.role || level !== u.authorityLevel || canSign !== u.canSign || scope !== (u.authorityScope.eventTypes ?? []).join(', ');
   return (
     <tr>
       <td><strong>{u.fullName}</strong><div className="muted small">{u.email}</div>{!u.active ? <Pill>Pasif</Pill> : null}</td>
@@ -68,6 +71,10 @@ function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
       <td>
         <input type="checkbox" aria-label={`${t.admin.canSign}: ${u.fullName}`} disabled={!isAdmin} checked={canSign} onChange={(e) => setCanSign(e.target.checked)} />
       </td>
+      <td>
+        {/* PRD v0.5 §20.5 / P-2: admin grants "approves own negotiation drafts" */}
+        <input type="checkbox" aria-label={`${v5.negotiation.canApprove}: ${u.fullName}`} title={v5.negotiation.canApproveHint} disabled={!isAdmin || u.role === 'admin'} checked={canNeg} onChange={(e) => setCanNeg(e.target.checked)} />
+      </td>
       <td className="small">
         {stats ? (
           <span>{t.admin.corrected}: {stats.quotesCorrected}/{stats.quotesTotal} · {t.admin.winRate}: {pct(stats.winRate, 0)} · Ø fiyat Δ {pct(stats.avgPriceChangePct / 100)}</span>
@@ -81,7 +88,7 @@ function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
             setBusy(true);
             try {
               const eventTypes = scope.split(',').map((s) => s.trim()).filter(Boolean);
-              onSaved(await api.users.patch(u.id, { role, authorityLevel: level, canSign, authorityScope: { ...u.authorityScope, eventTypes } }));
+              onSaved(await api.users.patch(u.id, { role, authorityLevel: level, canSign, canApproveNegotiation: canNeg, authorityScope: { ...u.authorityScope, eventTypes } }));
               toast(t.common.saved);
             } catch (e) {
               toast(errorMessage(e), 'danger');

@@ -7,6 +7,12 @@ const MONEY_KEY = /(eur|amount|price|cost|sale|total|profit)$/i;
 
 /** Known labels for decision.detail keys; unknown keys are humanized. */
 const LABELS: Record<string, string> = {
+  // PRD v0.5 §20 kurallar A
+  markupStatus: 'Markup durumu (renk)', markupReason: 'Hedef altı gerekçesi', fxBufferSuggestion: 'Kur payı önerisi', compliance: 'Müşteri uyum kuralları',
+  currencySelection: 'Para birimi seçimi', parts: 'Para birimi parçaları', band: 'Renk', belowTarget: 'Hedefin altında', target: 'Hedef',
+  applied: 'Uygulandı', labels: 'Nedenler', bankSpreadPct: 'Banka farkı', bufferPct: 'Kur payı', estimate: 'Ceza hesabı', supplierPenaltyTotal: 'Tedarikçi cezası',
+  suggestedCustomerCharge: 'Müşteriye önerilen', customerHasNoCancellationClause: 'Teklifte iptal maddesi yok', unverified: 'Doğrulanmamış takvim',
+  worstMove: 'Kur hareketi', plannedProfit: 'Planlanan kâr', currentProfit: 'Güncel kâr', selfApproverId: 'Kendisi onaylar', projectedMarkup: 'Proje markup', approvalRouting: 'Onay', volumeNote: 'Hacim argümanı',
   costEur: 'Alış', saleEur: 'Satış', profitEur: 'Kâr', margin: 'Marj (Kâr ÷ Satış)', markup: 'Markup (Kâr ÷ Alış)',
   targetMarginMin: 'Hedef min. marj', amountEur: 'Tutar (EUR)', amountTry: 'Tutar (TL)', supplierName: 'Tedarikçi',
   customerName: 'Müşteri', optionUntil: 'Opsiyon', violations: 'Kural dışı maddeler', blockReasons: 'Bloklanma nedenleri',
@@ -24,6 +30,7 @@ const LABELS: Record<string, string> = {
 
 /** Common enum values that show up inside decision details. */
 const VALUE_LABELS: Record<string, string> = {
+  green: 'Yeşil', light_yellow: 'Açık sarı', yellow: 'Sarı', red: 'Kırmızı', split: 'Bölünmüş', single: 'Tek para birimi',
   supplier_season_markup: 'Tedarikçi × sezon markup', markup_tier: 'Markup kademesi', rfq_hours: 'RFQ takip süreleri',
   supplier_rfq_hours: 'Tedarikçiye özel RFQ süreleri', target_margin: 'Hedef marj', customer_option_days: 'Müşteri opsiyon süresi',
   supplierSeasonMarkups: 'Tedarikçi/sezon markup', supplierRfqHours: 'Tedarikçi RFQ süreleri', markupTiers: 'Markup kademeleri',

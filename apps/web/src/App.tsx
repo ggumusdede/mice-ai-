@@ -3,7 +3,9 @@ import { useAuth } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
 import { Button, Loading } from './components/ui';
 import { useT } from './i18n';
-import { LoginPage } from './pages/Login';
+import { LoginPage, SsoReturnPage } from './pages/Login';
+import { BonusPage } from './pages/BonusPage';
+import { useAuth as useAuthV05b } from './auth/AuthContext';
 import { DecisionInboxPage } from './pages/DecisionInbox';
 import { ProjectsPage } from './pages/Projects';
 import { IntakePage } from './pages/Intake';
@@ -61,10 +63,11 @@ export function App() {
       <Route path="/survey/:token" element={<SurveyPage />} />
 
       <Route path="/giris" element={<LoginPage />} />
+      <Route path="/giris/sso" element={<SsoReturnPage />} />
 
       <Route element={<RequireAuth />}>
         <Route element={<AppShell />}>
-          <Route index element={<DecisionInboxPage />} />
+          <Route index element={<HomeRoute />} />
           <Route path="projeler" element={<ProjectsPage />} />
           <Route path="projeler/yeni" element={<IntakePage />} />
           <Route path="projeler/:id/:tab?" element={<ProjectPage />} />
@@ -72,6 +75,7 @@ export function App() {
           <Route path="rapor" element={<WeeklyReportPage />} />
           <Route path="finans" element={<FinancePage />} />
           <Route path="benim" element={<MyDashboardPage />} />
+          <Route path="prim" element={<BonusPage />} />
           <Route path="olcum" element={<TransparencyPage />} />
           <Route path="ilet" element={<ForwardToProjectPage />} />
           <Route path="devir/:id" element={<HandoverDetailPage />} />
@@ -94,4 +98,11 @@ export function App() {
       </Route>
     </Routes>
   );
+}
+
+/** v0.5 §20.13: the read-only accountant has no decision inbox — its start page is Finance. */
+function HomeRoute() {
+  const { user } = useAuthV05b();
+  if (user?.role === 'accountant') return <Navigate to="/finans" replace />;
+  return <DecisionInboxPage />;
 }

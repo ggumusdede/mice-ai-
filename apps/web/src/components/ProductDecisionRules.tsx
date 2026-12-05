@@ -2,7 +2,10 @@
 // sensible defaults, advanced items hidden until opened. Saved with the Rules page's own save bar (admin only).
 import type { ReactNode } from 'react';
 import type { TenantRules } from '@mice/shared';
-import { Card } from './ui';
+import { Card, Pill } from './ui';
+import { useApi } from '../api/hooks';
+import { v05bApi } from '../api/v05bClient';
+import { date } from '../lib/format';
 
 type Bool = { [K in keyof TenantRules]: TenantRules[K] extends boolean ? K : never }[keyof TenantRules];
 type Num = { [K in keyof TenantRules]: TenantRules[K] extends number ? K : never }[keyof TenantRules];
@@ -98,8 +101,11 @@ export function ProductDecisionRules({ rules, setRules, changed, isAdmin }: Prop
         <summary>Ekip ve performans</summary>
         <div className="stack-sm">
           <p className="muted small">İsimli sıralamayı yalnız yönetici görür; çalışan yalnız kendi rakamlarını görür.</p>
-          {toggle('showEstimatedBonus', 'Satışçı "Benim panom"da tahmini primini görsün', 'Bilgi amaçlıdır; kesin prim finans onayıyla.')}
-          {rules.showEstimatedBonus ? (
+          {/* PRD v0.5 §20.9: bonus decisions live in the Prim panel (admin + accountant only); the estimated-bonus feature is hidden
+              unless the platform enabled it for this agency (estimatedBonusFeatureAvailable). */}
+          <p className="muted small">Prim kuralı, pay oranları ve onay: <a href="/prim">Prim paneli</a> (yalnız yönetici ve mali müşavir görür).</p>
+          {rules.estimatedBonusFeatureAvailable ? toggle('showEstimatedBonus', 'Satışçı "Benim panom"da tahmini primini görsün', 'Bilgi amaçlıdır; kesin prim finans onayıyla.') : null}
+          {rules.estimatedBonusFeatureAvailable && rules.showEstimatedBonus ? (
             <div className="row-wrap">
               <label className={`field ${cls('bonusFormula')}`}>
                 <span className="field__label">Prim oranı (%)</span>
@@ -153,6 +159,48 @@ export function ProductDecisionRules({ rules, setRules, changed, isAdmin }: Prop
           })}
         </div>
       </details>
+      <details className="more">
+        <summary>Kapsam, takvim ve giriş (v0.5)</summary>
+        <div className="stack-sm">
+          <label className={`field ${cls('iataStatus')}`}>
+            <span className="field__label">IATA'nız var mı?</span>
+            <select className="input select" disabled={!isAdmin} value={rules.iataStatus} onChange={(e) => set('iataStatus', e.target.value as TenantRules['iataStatus'])}>
+              <option value="unknown">Henüz seçilmedi</option>
+              <option value="non_iata">Hayır — biletleri IATA'lı iş ortağından alıyoruz</option>
+              <option value="iata">Evet — IATA'lıyız (sistemden bilet kesimi Faz 3)</option>
+            </select>
+          </label>
+          {toggle('autoTurkishHolidays', 'Türkiye resmi tatilleri her yıl otomatik takvime girsin', 'Arife ve 28 Ekim öğleden sonra yarım gün. Ek gün: mesai saatleri → tatiller.')}
+          {rules.autoTurkishHolidays ? <HolidayList /> : null}
+          {number('postEventSurveyDelayDays', 'Teşekkür + anket kartı: etkinlik bitişinden kaç gün sonra', 'Kart onayınızla gider; 0 = kapalı.')}
+          {number('recurringEventReminderMonths', 'Tekrar eden etkinlik: sonraki dönemden kaç ay önce hatırlatılsın')}
+          {toggle('passwordLoginEnabled', 'E-posta + şifre ile giriş açık', 'Kapalıyken çalışanlar Google / Microsoft hesabıyla girer; yönetici şifreyle girebilir.')}
+          <label className={`row ${cls('ssoProviders')}`}>
+            <input type="checkbox" disabled={!isAdmin} checked={rules.ssoProviders.includes('google')} onChange={(e) => set('ssoProviders', e.target.checked ? [...new Set([...rules.ssoProviders, 'google'])] : rules.ssoProviders.filter((x) => x !== 'google'))} />
+            <span>Google hesabıyla giriş</span>
+          </label>
+          <label className={`row ${cls('ssoProviders')}`}>
+            <input type="checkbox" disabled={!isAdmin} checked={rules.ssoProviders.includes('microsoft')} onChange={(e) => set('ssoProviders', e.target.checked ? [...new Set([...rules.ssoProviders, 'microsoft'])] : rules.ssoProviders.filter((x) => x !== 'microsoft'))} />
+            <span>Microsoft hesabıyla giriş</span>
+          </label>
+        </div>
+      </details>
     </Card>
+  );
+}
+
+/** This year's official holidays (Diyanet table / computed / agency days). */
+function HolidayList() {
+  const res = useApi(() => v05bApi.holidays(), []);
+  if (!res.data) return null;
+  return (
+    <details>
+      <summary className="small">{res.data.year} resmi tatilleri ({res.data.items.length})</summary>
+      <ul className="plain-list small">
+        {res.data.items.map((h) => (
+          <li key={h.date}>{date(h.date)} · {h.name}{h.halfDay ? ` (mesai ${res.data!.halfDayEnd}'e kadar)` : ''}{h.source === 'computed' ? <Pill tone="warning">Hesaplanan — kontrol edin</Pill> : null}</li>
+        ))}
+      </ul>
+    </details>
   );
 }

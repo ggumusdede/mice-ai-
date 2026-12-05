@@ -67,6 +67,7 @@ export function SupplierRfqPage() {
           {specs.map(([k, x]) => <div key={k} className="kv__row"><dt>{t.extractionField[k] ?? k}</dt><dd>{String(x)}</dd></div>)}
           <div className="kv__row"><dt>{t.publicPages.deadline}</dt><dd><strong>{dateTime(v.deadlineAt)}</strong></dd></div>
         </dl>
+        {v.contractRateReference ? <p className="small"><strong>{v.contractRateReference}</strong></p> : null}
         <p className="muted small">{t.publicPages.rfqIntro}</p>
       </Card>
 
@@ -90,6 +91,18 @@ export function SupplierRfqPage() {
             <TextInput label={t.offers.paymentTerms} className="span-full" value={form.paymentTerms ?? ''} onChange={(e) => setForm({ ...form, paymentTerms: e.target.value || undefined })} />
             <TextInput label={t.offers.cancellationTerms} className="span-full" value={form.cancellationTerms ?? ''} onChange={(e) => setForm({ ...form, cancellationTerms: e.target.value || undefined })} />
             <TextInput label={t.offers.attritionTerms} className="span-full" value={form.attritionTerms ?? ''} onChange={(e) => setForm({ ...form, attritionTerms: e.target.value || undefined })} />
+            {/* PRD v0.5 §20.3 structured cancellation schedule (optional, collapsed) */}
+            <details className="more span-full">
+              <summary>İptal cezası tablosu (isteğe bağlı)</summary>
+              <p className="small muted">Etkinliğe kalan gün sayısına göre ceza oranı. Örn. 30+ gün %0 · 15+ gün %50 · 0+ gün %100.</p>
+              {(form.penaltySchedule?.cancellation ?? []).map((tier, i) => (
+                <div key={i} className="row">
+                  <TextInput label="En az gün" type="number" min={0} value={tier.minDaysBefore} onChange={(e) => setForm({ ...form, penaltySchedule: { ...form.penaltySchedule!, cancellation: form.penaltySchedule!.cancellation.map((x, j) => (j === i ? { ...x, minDaysBefore: Number(e.target.value) } : x)) } })} />
+                  <TextInput label="Ceza %" type="number" min={0} max={100} value={Math.round(tier.pct * 100)} onChange={(e) => setForm({ ...form, penaltySchedule: { ...form.penaltySchedule!, cancellation: form.penaltySchedule!.cancellation.map((x, j) => (j === i ? { ...x, pct: Number(e.target.value) / 100 } : x)) } })} />
+                </div>
+              ))}
+              <Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => setForm({ ...form, penaltySchedule: { cancellation: [...(form.penaltySchedule?.cancellation ?? []), { minDaysBefore: 0, pct: 1 }], attrition: form.penaltySchedule?.attrition ?? null } })}>Kademe ekle</Button>
+            </details>
             <TextInput label={t.common.notes} className="span-full" value={form.notes ?? ''} onChange={(e) => setForm({ ...form, notes: e.target.value || undefined })} />
           </fieldset>
           {!ro ? (

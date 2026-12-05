@@ -150,7 +150,7 @@ describe('RFQ + supplier link (Adım 1, §10, §17.5)', () => {
     expect((await pub.get(`/api/public/rfq/${token}`)).status).toBe(410);
   });
 
-  it('follow-up worker: 24h autonomous reminder (pre-approved template), 48h call task', async () => {
+  it('follow-up worker: 24h reminder → fast-approval card (no autonomous send, v0.5 §22.2), 48h call task', async () => {
     const intake = await clerk.post('/api/intake', { channel: 'email', body: REQUEST_TEXT.replace('Kadıköy', 'Beşiktaş'), customerId: t.customers.deposit });
     const item = (await clerk.get(`/api/projects/${intake.body.project.id}`)).body.items.find((i: any) => i.kind === 'hall');
     await clerk.post(`/api/items/${item.id}/rfqs`, { supplierIds: [t.suppliers.bogaz, t.suppliers.ortakoy, t.suppliers.tarabya] });
@@ -159,8 +159,10 @@ describe('RFQ + supplier link (Adım 1, §10, §17.5)', () => {
     const before = T.email.sent.length;
     advanceHours(25);
     await runFollowupsOnce(T.app.deps, T.app.deps.now());
-    const reminders = T.email.sent.slice(before).filter((m) => m.autonomous && /Hatırlatma/.test(m.subject ?? ''));
-    expect(reminders.length).toBeGreaterThanOrEqual(3);
+    // PRD v0.5 §22.2: no autonomous reminder — a fast-approval card per unanswered RFQ
+    expect(T.email.sent.slice(before).filter((m) => /Hatırlatma/.test(m.subject ?? ''))).toHaveLength(0);
+    const cards = (await clerk.get('/api/decisions')).body.items.filter((d: any) => d.kind === 'outbound_message' && d.detail?.template === 'rfq_reminder' && d.projectId === intake.body.project.id);
+    expect(cards.length).toBeGreaterThanOrEqual(3);
     advanceHours(24);
     await runFollowupsOnce(T.app.deps, T.app.deps.now());
     const tasks = await clerk.get(`/api/tasks?projectId=${intake.body.project.id}`);

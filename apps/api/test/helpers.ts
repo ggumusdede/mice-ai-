@@ -149,3 +149,13 @@ export function twoOptions(q: Quotable, markup = 0.2, accOffer?: string) {
     ],
   };
 }
+
+/** PRD v0.5 §20.5: every customer quote waits for the admin / delegate (Face ID) — approve the open card (no-op otherwise). */
+export async function approvePendingQuote(admin: Client, quoteId: string): Promise<void> {
+  const q = await admin.get(`/api/quotes/${quoteId}`);
+  if (q.body?.status !== 'pending_approval') return;
+  const d = (await admin.get('/api/decisions')).body.items.find((x: { kind: string; entityId: string }) => x.kind === 'quote_approval' && x.entityId === quoteId);
+  if (!d) throw new Error(`no quote_approval card for ${quoteId}`);
+  const r = await admin.post(`/api/decisions/${d.id}/decide`, { action: 'approve', biometric: { method: 'dev' } });
+  if (r.status !== 200) throw new Error(`quote approve ${r.status} ${JSON.stringify(r.body)}`);
+}

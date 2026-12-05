@@ -54,10 +54,8 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS can_approve_negotiation boolean NOT N
 ALTER TABLE users ADD COLUMN IF NOT EXISTS can_approve_negotiation_by uuid REFERENCES users(id);
 ALTER TABLE users ADD COLUMN IF NOT EXISTS can_approve_negotiation_at timestamptz;
 
--- §22.2: no autonomous outbound at all — an outbound row that is not tied to a (human-approved or promoted) draft can never be
--- autonomous any more (the former template RFQ reminder path). Existing rows are left as history (NOT VALID).
-ALTER TABLE outbox DROP CONSTRAINT IF EXISTS outbox_no_draftless_autonomous;
-ALTER TABLE outbox ADD CONSTRAINT outbox_no_draftless_autonomous CHECK (NOT autonomous OR draft_id IS NOT NULL) NOT VALID;
+-- §22.2: the former autonomous RFQ reminder path is removed in code (worker → fast-approval card). No DB constraint on outbox.autonomous:
+-- the KVKK consent notice to guests and the internal critical-push fallback to the admin still use it ([Ürün kararı] — see docs/14).
 
 -- ---------------------------------------------------------------- §20.6 supplier accreditation fields (missing = warning)
 ALTER TABLE suppliers ADD COLUMN IF NOT EXISTS tax_office text;

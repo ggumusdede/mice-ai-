@@ -194,7 +194,9 @@ describe('G-15 supplier-facing outputs hide the customer ([Ürün kararı] hideC
     advanceHours(25);
     const b2 = T.email.sent.length;
     await runFollowupsOnce(T.app.deps, T.app.deps.now());
-    const reminders = T.email.sent.slice(b2).filter((m) => m.autonomous && m.projectId === intake.body.project.id);
+    // PRD v0.5 §22.2: reminders are fast-approval drafts (nothing sent autonomously) — the draft carries the safe reference
+    expect(T.email.sent.slice(b2).filter((m) => m.autonomous)).toHaveLength(0);
+    const reminders = (await ownerSql(`SELECT subject, body FROM message_drafts WHERE kind = 'rfq_reminder' AND project_id = $1`, [intake.body.project.id])) as { subject: string; body: string }[];
     expect(reminders.length).toBe(3);
     for (const m of reminders) {
       expect(`${m.subject}\n${m.body}`).toContain(ref);
