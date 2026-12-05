@@ -190,14 +190,16 @@ describe('Q9 — hızlı revizyon (Rev.N, aynı teklif dosyası)', () => {
     // documents regenerated automatically for Rev.2 (current), so it can be sent right away
     const doc2 = (await w.admin.get(`/api/projects/${p.id}/documents`)).body.items.find((d: any) => d.kind === 'quote' && d.content?.revision === 2);
     expect(doc2.status).toBe('current');
+    expect((await w.decide(await w.card('quote_approval', { entityId: v2.id }), 'approve')).status).toBe(200);
     expect((await w.admin.post(`/api/quotes/${v2.id}/send`)).status).toBe(200);
     // only the latest revision can be revised
     expect((await w.admin.post(`/api/quotes/${v1.id}/revise`, {})).body.error.code).toBe('QUOTE_NOT_LATEST');
-    // validation gate still applies: below-target markup → Rev.3 blocked (margin override card for the admin)
+    // validation gate still applies (v0.5 §20.4): below-target markup needs a reason — no block, no margin_override card
     const low = opts.map((o: any) => ({ ...o, lines: o.lines.map((l: any) => (l.offerId ? { ...l, markup: 0.01 } : l)) }));
-    const v3 = (await w.clerk.post(`/api/quotes/${v2.id}/revise`, { options: low })).body;
-    expect(v3).toMatchObject({ version: 3, status: 'blocked' });
-    expect((await w.cards({ kind: 'margin_override', entityId: v3.id })).length).toBe(1);
+    expect((await w.clerk.post(`/api/quotes/${v2.id}/revise`, { options: low })).body.error.code).toBe('MARKUP_REASON_REQUIRED');
+    const v3 = (await w.clerk.post(`/api/quotes/${v2.id}/revise`, { options: low, markupReason: 'Rakip baskısı' })).body;
+    expect(v3).toMatchObject({ version: 3, status: 'pending_approval', markupReason: 'Rakip baskısı' });
+    expect((await w.cards({ kind: 'margin_override', entityId: v3.id })).length).toBe(0);
     // approval gate: a clerk revision for a customer outside the clerk's authority waits for approval
     const n = await w.flow().intake(REQUEST_TEXT, { customer: 'new' }).offers(OFFERS).as('admin').quote();
     const nr = (await w.clerk.post(`/api/quotes/${n.quote.id}/revise`, {})).body;

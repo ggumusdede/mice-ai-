@@ -215,6 +215,8 @@ export class P {
 
 // ------------------------------------------------------------------ default offer lines per kind
 export interface OfferSpec {
+  /** (v0.5 §20.3) structured schedule from the supplier link form */
+  penaltySchedule?: any;
   price?: number;
   sgl?: number;
   lines?: any[];
@@ -510,6 +512,7 @@ function offerBody(kind: Kind, s: OfferSpec) {
     ...(s.prepaymentRate !== undefined ? { prepaymentRate: s.prepaymentRate } : kind === 'accommodation' ? { prepaymentRate: 0.3 } : {}),
     ...(s.paymentTerms !== undefined ? { paymentTerms: s.paymentTerms } : kind === 'accommodation' ? { paymentTerms: '%30 ön ödeme' } : {}),
     ...(s.cancellationTerms ? { cancellationTerms: s.cancellationTerms } : {}),
+    ...(s.penaltySchedule ? { penaltySchedule: s.penaltySchedule } : {}),
     ...(s.guaranteePax !== undefined ? { guaranteePax: s.guaranteePax } : kind === 'accommodation' ? { guaranteePax: 70 } : {}),
   };
 }

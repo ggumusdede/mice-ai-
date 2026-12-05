@@ -171,8 +171,12 @@ describe('weekly report (§16.6)', () => {
     expect((await clerk.get('/api/reports/weekly')).status).toBe(403);
     // a corrected AI draft this month feeds the style summary
     // (a draft waiting for approval is frozen — G-01 — so correct a plain draft)
-    const d = (await admin.get('/api/drafts')).body.items.find((x: any) => x.status === 'draft');
-    if (d) await admin.patch(`/api/drafts/${d.id}`, { body: `${d.body}\n\nSaygılarımla` });
+    const d = (await admin.get('/api/drafts')).body.items.find((x: any) => x.status === 'draft' && x.aiGenerated);
+    if (d) {
+      await admin.patch(`/api/drafts/${d.id}`, { body: `${d.body}\n\nSaygılarımla` });
+      // updated_at is the DB wall clock; pin it into the report month so the test does not depend on the real date
+      await ownerSql(`SET session_replication_role = replica; UPDATE message_drafts SET updated_at = '2026-11-20T10:00:00Z' WHERE id = '${d.id}'; SET session_replication_role = origin;`);
+    }
     const r = await admin.get('/api/reports/weekly?weekStart=2026-11-16');
     expect(r.status).toBe(200);
     expect(r.body.weekStart).toBe('2026-11-16');

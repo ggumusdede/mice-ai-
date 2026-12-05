@@ -1,8 +1,7 @@
 // Phase B completion — project code venue segment (§5), program / rooming list / realized P&L documents (§3.1, §3.5, §17.9).
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { client, closeApp, login, makeApp, newTenant, ownerSql, quotableProject, resetClock, twoOptions, type Client, type TestApp   approvePendingQuote,
-} from './helpers.js';
+import { client, closeApp, login, makeApp, newTenant, ownerSql, quotableProject, resetClock, twoOptions, type Client, type TestApp, approvePendingQuote } from './helpers.js';
 import { signedProject, type SignedProject } from './phase-b-helpers.js';
 
 let T: TestApp;

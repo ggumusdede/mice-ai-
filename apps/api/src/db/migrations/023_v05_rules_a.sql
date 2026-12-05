@@ -37,6 +37,21 @@ ALTER TABLE supplier_offers ADD COLUMN IF NOT EXISTS penalty_schedule_status tex
 ALTER TABLE supplier_offers ADD COLUMN IF NOT EXISTS penalty_schedule_confidence numeric(4,3);
 ALTER TABLE supplier_offers ADD COLUMN IF NOT EXISTS penalty_schedule_verified_by uuid REFERENCES users(id);
 ALTER TABLE supplier_offers ADD COLUMN IF NOT EXISTS penalty_schedule_verified_at timestamptz;
+-- the schedule is a reading / verification annotation of the offer (like verified_by), not a change of the supplier's offer: the
+-- immutability guard lets only these columns change (offer content itself still needs a new version)
+CREATE OR REPLACE FUNCTION offer_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+  k text[] := ARRAY['superseded_by','verified_by','verified_at','alarmed_at','penalty_schedule','penalty_schedule_status',
+                    'penalty_schedule_confidence','penalty_schedule_verified_by','penalty_schedule_verified_at'];
+BEGIN
+  IF (to_jsonb(NEW) - k) IS DISTINCT FROM (to_jsonb(OLD) - k) THEN
+    RAISE EXCEPTION 'Tedarikçi teklifi değiştirilemez; yeni sürüm ekleyin' USING ERRCODE = 'MI004';
+  END IF;
+  IF OLD.superseded_by IS NOT NULL AND NEW.superseded_by IS DISTINCT FROM OLD.superseded_by THEN
+    RAISE EXCEPTION 'Teklif sürümü zaten geçersiz kılınmış' USING ERRCODE = 'MI004';
+  END IF;
+  RETURN NEW;
+END $$;
 -- an AI proposal is never "verified" without a person
 CREATE OR REPLACE FUNCTION penalty_schedule_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

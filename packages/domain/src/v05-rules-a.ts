@@ -24,7 +24,8 @@ export function markupBand(markup: number, rules: Pick<TenantRules, 'targetMarku
 export const MARKUP_BAND_LABEL: Record<MarkupBand, string> = { green: 'yeşil', light_yellow: 'açık sarı', yellow: 'sarı', red: 'kırmızı' };
 
 export function markupStatusOf(optionNo: number, totals: ProfitSummary, rules: Pick<TenantRules, 'targetMarkup' | 'markupBands'>): MarkupStatus {
-  const markup = totals.costEur > 0 ? totals.markup : totals.saleEur > 0 ? 1 : 0;
+  // rounded to 0.01 percentage point: cent-rounded unit prices must not turn an exact 15% into "below target"
+  const markup = Math.round((totals.costEur > 0 ? totals.markup : totals.saleEur > 0 ? 1 : 0) * 10000) / 10000;
   const band = markupBand(markup, rules);
   return { optionNo, markup: Math.round(markup * 10000) / 10000, margin: Math.round((totals.margin || 0) * 10000) / 10000, band, target: rules.targetMarkup, belowTarget: band !== 'green' };
 }
