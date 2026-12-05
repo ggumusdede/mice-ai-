@@ -23,6 +23,8 @@ const customerBody = z.object({
     complianceRules: z.array(z.object({
       id: z.string().min(1).max(64), type: z.enum(['max_per_person', 'forbidden_keyword', 'note']), amount: z.number().positive().nullish(),
       currency: z.enum(['EUR', 'TRY', 'USD', 'GBP']).nullish(), keyword: z.string().max(100).nullish(), text: z.string().min(1).max(500),
+      // v0.5-C: field extras / operations — 'warn' (default via rule fieldExtraComplianceDefault) or 'block'
+      enforcement: z.enum(['warn', 'block']).nullish(),
     })).max(30).optional(),
   }).optional(),
 });

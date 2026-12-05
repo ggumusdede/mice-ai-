@@ -46,6 +46,7 @@ describe('platform detection and pure helpers', () => {
   it('role home: field → Saha, everyone else → Karar kutusu', () => {
     expect(nativeHomePath('field')).toBe('/saha');
     expect(nativeHomePath('admin')).toBe('/');
+    expect(nativeHomePath('accountant')).toBe('/finans');
     expect(nativeHomePath(undefined)).toBe('/');
   });
 

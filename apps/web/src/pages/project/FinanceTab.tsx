@@ -4,10 +4,11 @@ import { CURRENCIES, type SupplierInvoiceInput } from '@mice/shared';
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { useT } from '../../i18n';
-import { date, displayBaseCurrency, eur, money } from '../../lib/format';
+import { date, displayBaseCurrency, eur, moneyDetail } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, Checkbox, ErrorBox, FilePicker, InlineError, Loading, Pill, Select, TextInput, type Tone } from '../../components/ui';
 import { useProject } from './ProjectContext';
+import { TaxRuleNotes } from '../../components/EventScopeCards';
 import { MarkPaidAction, PaymentRequestAction, ReconcileAction } from '../../components/FinanceActions';
 import { supplierName, useSuppliers } from './useSuppliers';
 
@@ -31,6 +32,8 @@ export function FinanceTab() {
 
   return (
     <div className="stack stack--lg">
+      {/* v0.5-C §20.11: foreign-service tax rules are drafts until the accountant verifies them — shown, never blocking */}
+      <TaxRuleNotes projectId={detail.project.id} />
       <Card
         title={t.finance.entries}
         padded={false}
@@ -72,8 +75,8 @@ export function FinanceTab() {
                     <td>{t.financeKind[e.kind]}</td>
                     <td>{e.supplierId ? supplierName(byId, e.supplierId) : '—'}</td>
                     <td className="small">{e.invoiceNo ?? (e.reference && !e.reference.startsWith(projectSeq) ? e.reference : '—')}{typeof e.meta?.part === 'string' ? <div className="muted">{PART_LABEL[e.meta.part] ?? e.meta.part}</div> : null}</td>
-                    <td className="num nowrap">{money(e.amount, e.currency)}</td>
-                    <td className="num nowrap">{eur(e.amountEur)}</td>
+                    <td className="num nowrap">{moneyDetail(e.amount, e.currency)}</td>
+                    <td className="num nowrap">{eur(e.amountEur, 'detail')}</td>
                     <td className="nowrap">{date(e.dueDate)}</td>
                     <td><Pill tone={STATUS_TONE[e.status] ?? 'neutral'}>{t.financeStatus[e.status] ?? e.status}</Pill></td>
                     <td className="num">

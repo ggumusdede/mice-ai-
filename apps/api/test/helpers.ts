@@ -86,7 +86,7 @@ export async function login(app: FastifyInstance, email: string, password = 'dem
 export interface Res<T = any> { status: number; body: T }
 
 export function client(app: FastifyInstance, token?: string) {
-  const call = async <T = any>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', url: string, payload?: unknown): Promise<Res<T>> => {
+  const call = async <T = any>(method: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE', url: string, payload?: unknown): Promise<Res<T>> => {
     const r = await app.inject({ method, url, payload: payload as never, headers: token ? { authorization: `Bearer ${token}` } : {} });
     let body: any = r.body;
     try {
@@ -100,6 +100,7 @@ export function client(app: FastifyInstance, token?: string) {
     get: <T = any>(url: string) => call<T>('GET', url),
     post: <T = any>(url: string, payload?: unknown) => call<T>('POST', url, payload ?? {}),
     patch: <T = any>(url: string, payload?: unknown) => call<T>('PATCH', url, payload ?? {}),
+    put: <T = any>(url: string, payload?: unknown) => call<T>('PUT', url, payload ?? {}),
     del: <T = any>(url: string) => call<T>('DELETE', url),
   };
 }

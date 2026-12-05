@@ -50,7 +50,8 @@ Rules:
 - VAT: apply a document-level "KDV dahil/hariç" statement to every line unless a line says otherwise; if VAT is not mentioned at all, set vatIncluded false and lower fieldConfidence.vat.
 - optionUntil: ISO date of the option (opsiyon). prepaymentRate: fraction 0..1 ("%30 ön ödeme" → 0.3). guaranteePax: guaranteed minimum participants.
 - Copy terms verbatim but short: paymentTerms, cancellationTerms, attritionTerms, overtimeTerms (overtime / late hall use), notes (other conditions that may hide costs).
-- fieldConfidence: confidence per field (0 when the field is absent).`;
+- fieldConfidence: confidence per field (0 when the field is absent).
+- Foreign suppliers (outbound events): the document may be in English, German, Spanish, French or Arabic (often bilingual). VAT is named MwSt / USt (DE), IVA (ES / IT / PT), TVA (FR), BTW (NL), ضريبة القيمة المضافة (AR); "inkl. MwSt" / "IVA incluido" / "TTC" = VAT included, "zzgl. MwSt" / "+ IVA" / "IVA no incluido" / "HT" = VAT excluded. Read numbers in the document's own convention: 1.234,56 (DE / ES / TR), 1,234.56 (EN), 1 234,56 (FR), 1'234.50 (CH), Arabic-Indic digits (١٢٣٤). Dates: "15. März 2027", "15 de marzo de 2027", "15 mars 2027", 15/03/2027 (day first unless the day is clearly second, e.g. 03/25/2027). Keep amounts in the document currency; never apply Turkish KDV rates to a foreign document — use the rate printed on it (vatRate as a fraction, e.g. 0.19 for 19 % MwSt).`;
 
 export const SYSTEM_PARSE_CONTRACT = `${PREAMBLE}
 
@@ -74,6 +75,8 @@ Rules:
 - netAmount: total before VAT (mal hizmet toplam / matrah / ara toplam). vatAmount: total VAT (hesaplanan KDV, all rates summed). totalAmount: amount payable incl. taxes (vergiler dahil toplam / ödenecek tutar).
 - lines: each invoiced item with its line amount (net, as printed).
 - Check net + VAT ≈ total; if they do not add up, keep the printed values and lower the confidences.
+- Foreign invoices: invoiceNo may be labelled Rechnungsnummer / Rechnung Nr. (DE), Factura nº / Número de factura (ES), Facture n° (FR), Tax Invoice No. / رقم الفاتورة (AR); issue date Rechnungsdatum / Fecha de emisión / Date de facture / تاريخ الفاتورة; due date Fällig am / Zahlbar bis / Fecha de vencimiento / Échéance / تاريخ الاستحقاق. netAmount = Nettobetrag / Base imponible / Total HT / المجموع الفرعي; vatAmount = MwSt / IVA / TVA / VAT / ضريبة القيمة المضافة; totalAmount = Gesamtbetrag / Total factura / Total TTC / الإجمالي.
+- Number and date formats: the document may be in English, German, Spanish, French or Arabic (often bilingual). VAT is named MwSt / USt (DE), IVA (ES / IT / PT), TVA (FR), BTW (NL), ضريبة القيمة المضافة (AR); "inkl. MwSt" / "IVA incluido" / "TTC" = VAT included, "zzgl. MwSt" / "+ IVA" / "IVA no incluido" / "HT" = VAT excluded. Read numbers in the document's own convention: 1.234,56 (DE / ES / TR), 1,234.56 (EN), 1 234,56 (FR), 1'234.50 (CH), Arabic-Indic digits (١٢٣٤). Dates: "15. März 2027", "15 de marzo de 2027", "15 mars 2027", 15/03/2027 (day first unless the day is clearly second, e.g. 03/25/2027). Keep amounts in the document currency; never apply Turkish KDV rates to a foreign document — use the rate printed on it (vatRate as a fraction, e.g. 0.19 for 19 % MwSt).
 - fieldConfidence: confidence per field (0 when absent).`;
 
 export const SYSTEM_DRAFT = `${PREAMBLE}

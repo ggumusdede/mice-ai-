@@ -143,6 +143,9 @@ export interface CustomerComplianceRule {
   /** forbidden_keyword: e.g. "refakatçi", "alkol" — matched in line descriptions / field extras */
   keyword?: string | null;
   text: string;
+  /** (additive, v0.5-C) on field extras / operations: 'warn' (record + show) or 'block' (refuse). Absent → rule
+   *  fieldExtraComplianceDefault (default 'warn'). Quotes are never blocked by compliance rules. */
+  enforcement?: 'warn' | 'block' | null;
 }
 export interface CustomerDocument {
   id: ID;

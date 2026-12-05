@@ -1,4 +1,5 @@
-// Deterministic, regex/heuristic document understanding for Turkish MICE agencies (TR first, EN + basic RU).
+// Deterministic, regex/heuristic document understanding for Turkish MICE agencies (TR first, EN + basic RU; v0.5-C: foreign
+// supplier offers / invoices in DE / ES / FR / AR-style formats — MwSt / IVA / TVA, 1.234,56 · 1,234.56 · 1 234,56, foreign dates).
 // Used by MockAiService (dev/test without an API key). No network, no randomness.
 import {
   DEFAULT_CONFIDENCE_THRESHOLD, type ContractFields, type Currency, type Extracted, type OfferLine,
@@ -6,7 +7,7 @@ import {
 } from '@mice/shared';
 import type { ParsedInvoice, ParsedOffer } from './index.js';
 import {
-  addDays, detectLanguage, findDates, findMoney, firstDate, fold, mean, parseNumber, round2, splitLines, toCurrency,
+  addDays, detectLanguage, findDates, findMoney, firstDate, fold, mean, normalizeDigits, parseNumber, round2, splitLines, toCurrency,
   type DateMention,
 } from './text.js';
 
@@ -408,11 +409,12 @@ export function requestExtractionConfidence(r: RequestExtraction): number {
 
 // =============================================================================================== offers
 const KIND_RULES: [RegExp, ServiceKind][] = [
-  [/(toplanti odasi|toplanti salonu|meeting room|salon|\bhall\b|foyer|fuaye|ballroom|balo|конференц-?зал|\bзал)/, 'hall'],
-  [/(\boda\b|odalar|\broom|konaklama|accommodation|\bsgl\b|\bdbl\b|\btwin\b|\btrp\b|single|double|\bsuite?\b|geceleme|номер|прожив)/, 'accommodation'],
-  [/(coffee|kahve|ogle|lunch|aksam yemeg|dinner|kahvalti|breakfast|yemek|menu|gala|kokteyl|cocktail|icecek|beverage|f&b|ikram|catering|кофе|обед|ужин)/, 'fnb'],
-  [/(transfer|arac|vito|otobus|minibus|midibus|\bbus\b|shuttle|vehicle|sprinter|трансфер)/, 'transfer'],
-  [/(projeksiyon|projektor|projector|ses sistem|sound|mikrofon|microphone|\bled\b|teknik|technical|sahne|stage|isik|lighting|simultane|\bav\b|ekran)/, 'technical'],
+  // v0.5-C: + DE / ES / FR / AR wording of foreign hotels and DMCs
+  [/(toplanti odasi|toplanti salonu|meeting room|salon|\bhall\b|foyer|fuaye|ballroom|balo|tagungsraum|konferenzraum|\bsaal\b|sala de (?:reuniones|conferencias)|salle de|قاعة|конференц-?зал|\bзал)/, 'hall'],
+  [/(\boda\b|odalar|\broom|konaklama|accommodation|\bsgl\b|\bdbl\b|\btwin\b|\btrp\b|single|double|\bsuite?\b|geceleme|zimmer|ubernachtung|\bez\b|\bdz\b|habitacion|alojamiento|chambre|hebergement|غرفة|غرف|إقامة|номер|прожив)/, 'accommodation'],
+  [/(coffee|kahve|ogle|lunch|aksam yemeg|dinner|kahvalti|breakfast|yemek|menu|gala|kokteyl|cocktail|icecek|beverage|f&b|ikram|catering|kaffeepause|mittagessen|abendessen|getranke|almuerzo|\bcena\b|pausa cafe|dejeuner|diner|pause cafe|غداء|عشاء|кофе|обед|ужин)/, 'fnb'],
+  [/(transfer|arac|vito|otobus|minibus|midibus|\bbus\b|shuttle|vehicle|sprinter|traslado|autocar|navette|трансфер)/, 'transfer'],
+  [/(projeksiyon|projektor|projector|ses sistem|sound|mikrofon|microphone|\bled\b|teknik|technical|technik|tecnica|equipo audiovisual|sahne|stage|isik|lighting|simultane|\bav\b|ekran)/, 'technical'],
   [/(tur\b|turu|aktivite|activity|tour|rehber|guide|workshop|team ?building|экскурс)/, 'activity'],
   [/(bilet|ticket|ucak|flight|ucus|билет)/, 'ticket'],
 ];
@@ -424,14 +426,16 @@ export function classifyKind(fLine: string): ServiceKind {
 /** VAT rates are FRACTIONS (0.1 = %10), matching @mice/domain and the API. */
 const DEFAULT_VAT: Record<ServiceKind, number> = { accommodation: 0.1, hall: 0.2, fnb: 0.1, transfer: 0.2, technical: 0.2, activity: 0.2, ticket: 0.2, other: 0.2 };
 
-const TERM_LINE = /(iptal|cancel|odeme|payment|opsiyon|option|on odeme|deposit|kapora|depozito|attrition|garanti|guarantee|vade|ceza|penalty|no.?show|fazla mesai|overtime|ek saat|extra hour)/;
-const TOTAL_LINE = /^(\W*)(genel toplam|ara toplam|toplam|total|grand total|sub-?total|итого)/;
+const TERM_LINE = /(iptal|cancel|odeme|payment|opsiyon|option|on odeme|deposit|kapora|depozito|attrition|garanti|guarantee|vade|ceza|penalty|no.?show|fazla mesai|overtime|ek saat|extra hour|storno|stornierung|anzahlung|zahlung|cancelacion|anulacion|pago|anticipo|annulation|acompte|paiement)/;
+const TOTAL_LINE = /^(\W*)(genel toplam|ara toplam|toplam|total|grand total|sub-?total|gesamt|summe|zwischensumme|importe total|montant total|المجموع|الإجمالي|итого)/;
 
 interface LineParse { line: OfferLine; confidence: number }
 
+// v0.5-C: VAT names of foreign documents — MwSt / USt (DE), IVA (ES / IT / PT), TVA (FR), BTW (NL), ضريبة القيمة المضافة (AR)
+const VAT_SRC = '(?:kdv|vat|mwst|ust|iva|tva|btw|ضريبة القيمة المضافة|الضريبة)';
 function vatOf(f: string): boolean | null {
-  if (/(kdv\s*(dahil|dâhil|included)|vat\s*incl\w*|incl\w*\.?\s*vat|including vat|vergiler dahil|ндс включ)/.test(f)) return true;
-  if (/(kdv\s*(haric|hariçtir|haricdir|ayrica|ilave)|\+\s*kdv|vat\s*excl\w*|excl\w*\.?\s*vat|excluding vat|plus vat|\+\s*vat|без ндс)/.test(f)) return false;
+  if (new RegExp(`(kdv\\s*(dahil|dâhil|included)|vat\\s*incl\\w*|incl\\w*\\.?\\s*vat|including vat|inclusive of vat|vergiler dahil|ндс включ|inkl\\w*\\.?\\s*(mwst|ust|mehrwertsteuer|umsatzsteuer)|(mwst|ust)\\.?\\s*inkl|iva\\s*incluid[oa]|incluid[oa]\\s*(el\\s*)?iva|\\bcon iva|\\bttc\\b|tva\\s*comprise|شامل\\s*${VAT_SRC})`).test(f)) return true;
+  if (new RegExp(`(kdv\\s*(haric|hariçtir|haricdir|ayrica|ilave)|\\+\\s*kdv|vat\\s*excl\\w*|excl\\w*\\.?\\s*vat|excluding vat|exclusive of vat|plus vat|\\+\\s*vat|без ндс|(zzgl|exkl|exklusive|plus)\\.?\\s*(der\\s*)?(gesetzl\\w*\\.?\\s*)?(mwst|ust|mehrwertsteuer|umsatzsteuer)|\\+\\s*(mwst|ust|iva|tva|btw)|iva\\s*no\\s*incluid[oa]|\\bsin iva|\\bmas iva|\\bht\\b|hors taxes?|tva\\s*non\\s*comprise|غير\\s*شامل)`).test(f)) return false;
   return null;
 }
 function accTaxIncluded(f: string): boolean | null {
@@ -440,8 +444,8 @@ function accTaxIncluded(f: string): boolean | null {
   return null;
 }
 function vatRateOf(f: string): number | null {
-  const m = /%\s*(\d{1,2})\s*(?:kdv|vat)|(?:kdv|vat)\s*(?:orani)?\s*[:(]?\s*%\s*(\d{1,2})|(\d{1,2})\s*%\s*(?:kdv|vat)/.exec(f);
-  return m ? Number(m[1] ?? m[2] ?? m[3]) / 100 : null;
+  const m = new RegExp(`%\\s*(\\d{1,2})\\s*${VAT_SRC}|${VAT_SRC}\\.?\\s*(?:orani)?\\s*[:(]?\\s*%\\s*(\\d{1,2})|(\\d{1,2})(?:[.,]0+)?\\s*%\\s*${VAT_SRC}|${VAT_SRC}\\.?\\s*(?:orani|rate|satz)?\\s*[:(]?\\s*(\\d{1,2})(?:[.,]0+)?\\s*%`).exec(f);
+  return m ? Number(m[1] ?? m[2] ?? m[3] ?? m[4]) / 100 : null;
 }
 
 function parsePriceLine(raw: string, ctx: { docVat: boolean | null; docVatRate: number | null; docPax: number | null; docNights: number | null; docAccTax?: boolean | null }): LineParse | null {
@@ -458,26 +462,28 @@ function parsePriceLine(raw: string, ctx: { docVat: boolean | null; docVatRate: 
 
   const kind = classifyKind(f);
   const factors: { n: number; unit: string }[] = [];
-  const unitRe = /(?:(?:x|×|\*)\s*)?(\d{1,5})\s*(oda|rooms?|gece|nights?|kisi|pax|persons?|people|katilimci|gun|days?|adet|pcs|pieces?|arac|vehicles?|saat|hours?|sgl|dbl|twin|trp|single|double|ogun|номер\S*|ноч\S*|чел\S*|дн\S*)?\b/g;
+  const unitRe = /(?:(?:x|×|\*)\s*)?(\d{1,5})\s*(oda|rooms?|gece|nights?|kisi|pax|persons?|people|katilimci|gun|days?|adet|pcs|pieces?|arac|vehicles?|saat|hours?|sgl|dbl|twin|trp|single|double|ogun|zimmer|nachte?|personen|tage?|stuck|fahrzeuge?|habitacion(?:es)?|noches?|personas|dias?|vehiculos?|chambres?|nuits?|jours?|номер\S*|ноч\S*|чел\S*|дн\S*)?\b/g;
   for (const m of rest.matchAll(unitRe)) {
     const hasX = /^(x|×|\*)/.test(m[0]);
     const n = Number(m[1]);
     let unit = m[2] ?? '';
     if (!unit && !hasX) continue;
-    if (/^(oda|room|sgl|dbl|twin|trp|single|double|номер)/.test(unit)) unit = 'oda';
-    else if (/^(gece|night|ноч)/.test(unit)) unit = 'gece';
+    if (/^(oda|room|sgl|dbl|twin|trp|single|double|zimmer|habitaci|chambre|номер)/.test(unit)) unit = 'oda';
+    else if (/^(gece|night|nacht|noche|nuit|ноч)/.test(unit)) unit = 'gece';
     else if (/^(kisi|pax|person|people|katilimci|чел)/.test(unit)) unit = 'kişi';
-    else if (/^(gun|day|дн)/.test(unit)) unit = 'gün';
-    else if (/^(arac|vehicle)/.test(unit)) unit = 'araç';
+    else if (/^(gun|day|tag|dia|jour|дн)/.test(unit)) unit = 'gün';
+    else if (/^(arac|vehicle|fahrzeug|vehiculo)/.test(unit)) unit = 'araç';
     else if (/^(saat|hour)/.test(unit)) unit = 'saat';
     else unit = 'adet';
     if (n > 0) factors.push({ n, unit });
   }
-  const perPerson = /(kisi basi|kisi basina|per person|per pax|\bpp\b|\/\s*kisi|\/\s*pax|\/\s*person|kisilik fiyat|на человека)/.test(f);
+  const perPerson = /(kisi basi|kisi basina|per person|per pax|\bpp\b|\/\s*kisi|\/\s*pax|\/\s*person|kisilik fiyat|pro person|pro kopf|\bp\.\s?p\.|por persona|par personne|للشخص|на человека)/.test(f);
   const roomType = /\b(sgl|dbl|twin|trp|single|double|triple|suite)\b/.exec(f)?.[1]?.toUpperCase()
-    .replace('SINGLE', 'SGL').replace('DOUBLE', 'DBL').replace('TRIPLE', 'TRP') ?? undefined;
+    .replace('SINGLE', 'SGL').replace('DOUBLE', 'DBL').replace('TRIPLE', 'TRP')
+    // v0.5-C: DZ / Doppelzimmer, EZ / Einzelzimmer (DE), doble / individual (ES), chambre double / simple (FR)
+    ?? (/\b(dz|doppelzimmer|doble|chambre double)\b/.test(f) ? 'DBL' : /\b(ez|einzelzimmer|individual|chambre simple)\b/.test(f) ? 'SGL' : undefined);
   const board = /\b(bb|hb|fb|ai|ro|uai)\b/.exec(f)?.[1]?.toUpperCase()
-    ?? (/(oda kahvalti|bed (?:and|&) breakfast)/.test(f) ? 'BB' : /(yarim pansiyon|half board)/.test(f) ? 'HB' : /(tam pansiyon|full board)/.test(f) ? 'FB' : /(her sey dahil|all inclusive)/.test(f) ? 'AI' : undefined);
+    ?? (/(oda kahvalti|bed (?:and|&) breakfast|inkl\.? fruhstuck|mit fruhstuck|desayuno incluido|alojamiento y desayuno|petit[- ]dejeuner inclus)/.test(f) ? 'BB' : /(yarim pansiyon|half board|halbpension|media pension|demi[- ]pension)/.test(f) ? 'HB' : /(tam pansiyon|full board|vollpension|pension completa)/.test(f) ? 'FB' : /(her sey dahil|all inclusive|todo incluido)/.test(f) ? 'AI' : undefined);
 
   let conf = 0.9;
   let quantity = 1;
@@ -525,7 +531,7 @@ function linesMatching(lines: string[], re: RegExp): string[] {
 }
 
 function supplierNameFrom(text: string, lines: string[]): { value: string | null; c: number } {
-  const lab = labelled(text, ['Otel', 'Hotel', 'Tesis', 'Tedarikçi', 'Tedarikci', 'Supplier', 'Gönderen', 'Gonderen', 'From', 'Firma', 'Satıcı', 'Satici', 'Отель', 'Поставщик']);
+  const lab = labelled(text, ['Otel', 'Hotel', 'Tesis', 'Tedarikçi', 'Tedarikci', 'Supplier', 'Gönderen', 'Gonderen', 'From', 'Firma', 'Satıcı', 'Satici', 'Lieferant', 'Anbieter', 'Proveedor', 'Fournisseur', 'Отель', 'Поставщик']);
   if (lab && !/@/.test(lab.value)) return { value: lab.value, c: 0.85 };
   const ol = VENUE_OLARAK.exec(text);
   if (ol) return { value: ol[1].trim(), c: 0.8 };
@@ -557,15 +563,15 @@ function commonTerms(text: string, today: string): CommonTerms {
   const currency = sorted[0]?.[0] ?? null;
   const currencyC = !currency ? 0 : sorted.length === 1 ? 0.95 : 0.7;
 
-  const optLine = linesMatching(lines, /(opsiyon|option|hold until|bloke|blokaj)/)[0];
+  const optLine = linesMatching(lines, /(opsiyon|option|hold until|bloke|blokaj|optionsdatum|gultig bis|valid until|opcion|valida hasta|valable jusqu)/)[0];
   const optionUntil = optLine ? firstDate(optLine, today) : null;
-  const g = /(?:garanti\w*|guarantee\w*|minimum|min\.)[^\d\n]{0,25}(\d{1,5})\s*(?:kisi|pax|person|katilimci)?|(\d{1,5})\s*(?:kisi|pax)\s*garanti/.exec(f);
+  const g = /(?:garanti\w*|guarantee\w*|minimum|min\.|mindestens|garantizad\w*)[^\d\n]{0,25}(\d{1,5})\s*(?:kisi|pax|person|katilimci|personas)?|(\d{1,5})\s*(?:kisi|pax)\s*garanti/.exec(f);
   const guaranteePax = g ? Number(g[1] ?? g[2]) : null;
-  const pre = /%\s*(\d{1,3})\s*(?:oraninda\s*)?(?:on ?odeme|pesin|kapora|depozito|deposit|prepayment|advance|avans)|(?:on ?odeme|pesin|kapora|depozito|deposit|prepayment|advance|avans)[^%\d\n]{0,30}%\s*(\d{1,3})|(\d{1,3})\s*%\s*(?:on ?odeme|deposit|prepayment|advance|pesin)/.exec(f);
-  const prepaymentRate = pre ? Math.min(1, Number(pre[1] ?? pre[2] ?? pre[3]) / 100) : null;
+  const pre = /%\s*(\d{1,3})\s*(?:oraninda\s*)?(?:on ?odeme|pesin|kapora|depozito|deposit|prepayment|advance|avans)|(?:on ?odeme|pesin|kapora|depozito|deposit|prepayment|advance|avans|anzahlung|vorauszahlung|anticipo|deposito|acompte)[^%\d\n]{0,30}%\s*(\d{1,3})|(\d{1,3})\s*%\s*(?:on ?odeme|deposit|prepayment|advance|pesin|anzahlung|vorauszahlung|anticipo|deposito|acompte)|(?:anzahlung|vorauszahlung|anticipo|deposito|acompte|deposit|prepayment)[^%\d\n]{0,12}(\d{1,3})\s*%/.exec(f);
+  const prepaymentRate = pre ? Math.min(1, Number(pre[1] ?? pre[2] ?? pre[3] ?? pre[4]) / 100) : null;
   const join = (xs: string[]) => (xs.length ? xs.join(' ').slice(0, 500) : null);
-  const paymentTerms = join(linesMatching(lines, /(odeme|payment|vade|pesin|kapora|depozito|deposit|avans|advance|havale|\beft\b|оплат)/));
-  const cancellationTerms = join(linesMatching(lines, /(iptal|cancel|no.?show|отмен)/));
+  const paymentTerms = join(linesMatching(lines, /(odeme|payment|vade|pesin|kapora|depozito|deposit|avans|advance|havale|\beft\b|zahlung|anzahlung|pago|anticipo|paiement|acompte|оплат)/));
+  const cancellationTerms = join(linesMatching(lines, /(iptal|cancel|no.?show|storn|cancelaci|anulaci|annulation|إلغاء|отмен)/));
   const attritionTerms = join(linesMatching(lines, /(attrition|release|kisi sayisi.{0,30}(dus|azal)|reduction|azaltma|dusurul)/));
   const overtimeTerms = join(linesMatching(lines, /(fazla mesai|mesai|overtime|ek saat|extra hour|uzatma|saat \d{1,2}[:.]\d{2}.{0,20}sonra|after \d{1,2}[:.]?\d{0,2}\s*(?:pm|am)?)/));
   const notes = join(lines.filter((l) => /^(not|note|nb|n\.b\.|önemli|onemli)\s*[:：]/i.test(l)));
@@ -700,18 +706,20 @@ export function heuristicParseInvoice(text: string, today: string): ParsedInvoic
   const lines = splitLines(text);
   const f = fold(text);
   const fc: Record<string, number> = {};
-  const noM = /(?:fatura\s*(?:no|numarasi|numara|#)|invoice\s*(?:no\.?|number|#)|belge\s*no|seri\s*sira\s*no|счет\s*№|№)\s*[:.]?\s*([A-Z0-9][A-Z0-9\-/]{2,30})/i.exec(text);
+  // v0.5-C: + Rechnungsnummer / Rechnung Nr. (DE), Factura nº / Número de factura (ES), Facture n° (FR), رقم الفاتورة (AR)
+  const noM = /(?:fatura\s*(?:no|numarasi|numara|#)|(?:tax\s+)?invoice\s*(?:no\.?|number|#)|belge\s*no|seri\s*sira\s*no|rechnungs?-?\s*(?:nr\.?|nummer)|rechnung\s*nr\.?|factura\s*(?:n[ºo°]\.?|n[uú]m(?:ero|\.)?)|n[uú]mero\s*de\s*factura|facture\s*n[o°]\.?|رقم\s*الفاتورة|счет\s*№|№)\s*[:.]?\s*([A-Z0-9][A-Z0-9\-/]{2,30})/i.exec(normalizeDigits(text));
   const invoiceNo = noM ? noM[1] : null;
   fc.invoiceNo = invoiceNo ? 0.9 : 0;
   const dateAfter = (re: RegExp) => {
     const m = re.exec(f);
     return m ? firstDate(text.slice(m.index, m.index + 60), today) : null;
   };
-  const issueDate = dateAfter(/(fatura tarihi|duzenleme tarihi|duzenlenme tarihi|invoice date|date of issue|issue date|дата сч)/) ?? dateAfter(/(^|\n)\s*tarih\s*[:]/);
+  const issueDate = dateAfter(/(fatura tarihi|duzenleme tarihi|duzenlenme tarihi|invoice date|date of issue|issue date|rechnungsdatum|fecha de (?:factura|emision|expedicion)|date de (?:la )?facture|تاريخ الفاتورة|تاريخ الإصدار|дата сч)/)
+    ?? dateAfter(/(^|\n)\s*(tarih|datum|fecha|date)\s*[:]/);
   fc.issueDate = issueDate ? 0.85 : 0;
-  const dueDate = dateAfter(/(son odeme tarihi|vade tarihi|vade|odeme tarihi|due date|payment due|pay by|срок оплаты)/);
+  const dueDate = dateAfter(/(son odeme tarihi|vade tarihi|vade|odeme tarihi|due date|payment due|pay by|fallig(?:keit)?(?:sdatum)?|zahlbar bis|zahlungsziel|fecha de vencimiento|vencimiento|echeance|tarih al-istihqaq|تاريخ الاستحقاق|срок оплаты)/);
   fc.dueDate = dueDate ? 0.85 : 0;
-  const supLab = labelled(text, ['Satıcı', 'Satici', 'Firma', 'Unvan', 'Ünvan', 'Supplier', 'Seller', 'From', 'Düzenleyen', 'Duzenleyen', 'Поставщик']);
+  const supLab = labelled(text, ['Satıcı', 'Satici', 'Firma', 'Unvan', 'Ünvan', 'Supplier', 'Seller', 'From', 'Düzenleyen', 'Duzenleyen', 'Lieferant', 'Rechnungssteller', 'Proveedor', 'Emisor', 'Fournisseur', 'المورد', 'Поставщик']);
   let supplierName = supLab?.value ?? null;
   fc.supplierName = supLab ? 0.85 : 0;
   if (!supplierName) {
@@ -727,17 +735,17 @@ export function heuristicParseInvoice(text: string, today: string): ParsedInvoic
     const money = findMoney(cleaned);
     let amount: number | null = money.length ? money[money.length - 1].amount : null;
     if (money.length) for (const m of money) currencies.set(m.currency, (currencies.get(m.currency) ?? 0) + 1);
-    if (amount === null && /(toplam|total|kdv|vat|matrah|tutar)/.test(fl)) {
+    if (amount === null && /(toplam|total|kdv|vat|matrah|tutar|summe|betrag|mwst|ust\b|iva|tva|importe|base imponible|netto|gesamt|montant|المجموع|الإجمالي|ضريبة)/.test(fl)) {
       const nm = cleaned.match(/\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{2})?|\d+[.,]\d{2}/g);
       if (nm) amount = parseNumber(nm[nm.length - 1]);
     }
     if (amount === null) continue;
-    if (/(genel toplam|odenecek tutar|odenecek|vergiler dahil|grand total|total due|amount due|toplam tutar \(kdv dahil\)|итого к оплате)/.test(fl)) total = amount;
-    else if (/(ara toplam|matrah|subtotal|sub-total|mal hizmet toplam|kdv haric toplam|net tutar|net amount|total excl)/.test(fl)) net = amount;
-    else if (/(hesaplanan kdv|kdv tutari|\bkdv\b|\bvat\b|ндс)/.test(fl)) vat = (vat ?? 0) + amount;
-    else if (/(^\W*toplam|^\W*total)/.test(fl)) { if (total === null) total = amount; }
-    else if (/(fatura no|invoice no|tarih|date|vergi no|vkn|iban|tel|phone)/.test(fl)) continue;
-    else items.push({ description: (l.split(/[:]/)[0] || l).replace(/[\d.,]+\s*(EUR|TL|TRY|USD|GBP|€|₺|\$|£)?\s*$/i, '').trim().slice(0, 120) || l.slice(0, 60), amount });
+    if (/(genel toplam|odenecek tutar|odenecek|vergiler dahil|grand total|total due|amount due|total amount due|toplam tutar \(kdv dahil\)|gesamtbetrag|rechnungsbetrag|endbetrag|bruttobetrag|zu zahlen|total factura|importe total|total a pagar|total ttc|montant ttc|net a payer|المجموع الكلي|الإجمالي|الاجمالي|итого к оплате)/.test(fl)) total = amount;
+    else if (/(ara toplam|matrah|subtotal|sub-total|mal hizmet toplam|kdv haric toplam|net tutar|net amount|total excl|nettobetrag|netto|zwischensumme|base imponible|total ht|montant ht|المجموع الفرعي|المبلغ الخاضع)/.test(fl)) net = amount;
+    else if (/(hesaplanan kdv|kdv tutari|\bkdv\b|\bvat\b|\bmwst\b|\bust\b|umsatzsteuer|mehrwertsteuer|\biva\b|\btva\b|\bbtw\b|ضريبة|ндс)/.test(fl)) vat = (vat ?? 0) + amount;
+    else if (/(^\W*toplam|^\W*total|^\W*summe|^\W*gesamt)/.test(fl)) { if (total === null) total = amount; }
+    else if (/(fatura no|invoice no|tarih|date|vergi no|vkn|iban|tel|phone|rechnung|datum|fecha|factura|facture|ust-id|steuer-?nr|\bnif\b|\bcif\b|vat no|\btrn\b|swift|\bbic\b|فاتورة)/.test(fl)) continue;
+    else items.push({ description: (l.split(/[:]/)[0] || l).replace(/[\d.,\s]+\s*(EUR|EUROS?|TL|TRY|USD|GBP|€|₺|\$|£)?\s*$/i, '').trim().slice(0, 120) || l.slice(0, 60), amount });
   }
   let consistency = 0.75;
   if (net !== null && vat !== null && total !== null) consistency = Math.abs(net + vat - total) <= Math.max(0.05, total * 0.002) ? 0.95 : 0.45;

@@ -1,13 +1,14 @@
 // §7 Adım 7 — tenant-wide finance screen (finance + admin): bank statement import with matching summary, bank transactions
 // (matched / suggested / unmatched, manual match), approved payments to mark paid, commissions reconciliation, Mikro export and —
 // for the admin — the unreflected price differences (field extras not passed on to the customer). The system never moves money.
+import { Link } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import type { BankStatementImportResult, BankTransaction, FinanceEntry } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 import { useT } from '../i18n';
-import { date, eur, money, pct, tl, todayISO } from '../lib/format';
+import { date, eur, moneyDetail, pct, tl, todayISO } from '../lib/format';
 import { PageHeader } from '../components/AppShell';
 import { useToast } from '../components/Toast';
 import { ManualMatchAction, MarkPaidAction, ReconcileAction, entryLabel } from '../components/FinanceActions';
@@ -28,7 +29,7 @@ export function FinancePage() {
   }
   return (
     <div className="page finance-page">
-      <PageHeader title={t.finance.pageTitle} subtitle={t.finance.pageSubtitle} />
+      <PageHeader title={t.finance.pageTitle} subtitle={t.finance.pageSubtitle} actions={isAdmin ? <Link to="/kapora-istisnalari" className="btn btn--ghost btn--sm">Kapora önce istisnaları</Link> : undefined} />
       <div className="stack stack--lg">
         <BankCard entries={entries.data ?? []} kindLabel={kindLabel} onChanged={() => void entries.reload()} />
         <div className="grid-2 grid-2--top">
@@ -117,7 +118,7 @@ function BankCard({ entries, kindLabel, onChanged }: { entries: FinanceEntry[]; 
                   <tr key={x.id}>
                     <td className="nowrap">{date(x.bookedAt)}</td>
                     <td>{x.description}{x.counterparty ? <div className="muted small">{x.counterparty}</div> : null}</td>
-                    <td className={`num nowrap ${x.amount < 0 ? 'text-danger' : 'text-success'}`}>{money(x.amount, x.currency)}</td>
+                    <td className={`num nowrap ${x.amount < 0 ? 'text-danger' : 'text-success'}`}>{moneyDetail(x.amount, x.currency)}</td>
                     <td>
                       <Pill tone={TX_TONE[x.status] ?? 'neutral'}>{t.finance.txStatus[x.status] ?? x.status}</Pill>
                       {x.matchConfidence != null ? <div className="muted small nowrap">{t.common.confidence} {pct(x.matchConfidence, 0)}</div> : null}
@@ -157,7 +158,7 @@ function ApprovedPayments({ entries, loading, error, onChanged }: { entries: Fin
           <li key={e.id} className="list__row">
             <div>
               <div>{e.invoiceNo ?? e.reference ?? t.financeKind[e.kind]} <span className="muted small">· {t.financeKind[e.kind]}</span></div>
-              <div className="muted small">{money(e.amount, e.currency)}{e.dueDate ? ` · ${t.finance.dueDate} ${date(e.dueDate)}` : ''}</div>
+              <div className="muted small">{moneyDetail(e.amount, e.currency)}{e.dueDate ? ` · ${t.finance.dueDate} ${date(e.dueDate)}` : ''}</div>
             </div>
             <MarkPaidAction entry={e} onDone={(n) => { onChanged(n); toast(t.finance.markedPaid); }} />
           </li>
@@ -216,7 +217,7 @@ function Commissions({ entries, onChanged }: { entries: FinanceEntry[] | undefin
                 <tr key={e.id}>
                   <td>{e.reference ?? '—'}</td>
                   <td>{e.invoiceNo ?? '—'}</td>
-                  <td className="num">{money(e.amount, e.currency)}</td>
+                  <td className="num">{moneyDetail(e.amount, e.currency)}</td>
                   <td><Pill tone={e.status === 'matched' ? 'success' : 'accent'}>{e.status === 'matched' ? t.finance.reconciled : t.financeStatus[e.status] ?? e.status}</Pill></td>
                   <td>{e.status === 'open' ? <ReconcileAction entry={e} onDone={(n) => { onChanged(n); toast(t.finance.reconciled); }} /> : null}</td>
                 </tr>

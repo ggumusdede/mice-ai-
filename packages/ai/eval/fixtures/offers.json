@@ -303,5 +303,107 @@
    "email"
   ],
   "origin": "synthetic"
+ },
+ {
+  "id": "off-de-01",
+  "docType": "offer",
+  "language": "de",
+  "source": "text",
+  "today": "2026-11-20",
+  "input": {
+   "text": "Angebot für Ihre Tagung vom 15.03.2027 bis 17.03.2027\nLieferant: Spreeufer Tagungshotel GmbH\nTeilnehmer: 40 Personen\n\nDoppelzimmer (DZ) inkl. Frühstück: 189,00 EUR x 20 Zimmer x 2 Nächte\nEinzelzimmer (EZ) inkl. Frühstück: 159,00 EUR x 20 Zimmer x 2 Nächte\nTagungsraum Spree ganztägig: 1.250,00 EUR x 2 Tage\nKaffeepause pro Person: 14,50 EUR x 40 Personen x 2 Tage\nGesamt: 18.680,00 EUR\n\nAlle Preise inkl. MwSt.\nOptionsdatum: 15. Januar 2027\nGarantie: mindestens 35 Personen.\nAnzahlung 30 % bei Vertragsabschluss, Restzahlung 14 Tage vor Anreise.\nStornierung bis 45 Tage vor Anreise kostenfrei, danach 80 %.\n\nMit freundlichen Grüßen\nKatrin Weber, Bankettabteilung"
+  },
+  "gold": {
+   "supplierName": "Spreeufer Tagungshotel GmbH",
+   "currency": "EUR",
+   "optionUntil": "2027-01-15",
+   "guaranteePax": 35,
+   "prepaymentRate": 0.3,
+   "lines": [
+    {
+     "kind": "accommodation",
+     "unitPrice": 189,
+     "quantity": 20,
+     "nights": 2,
+     "roomType": "DBL",
+     "board": "BB",
+     "vatIncluded": true
+    },
+    {
+     "kind": "accommodation",
+     "unitPrice": 159,
+     "quantity": 20,
+     "nights": 2,
+     "roomType": "SGL",
+     "board": "BB",
+     "vatIncluded": true
+    },
+    {
+     "kind": "hall",
+     "unitPrice": 1250,
+     "quantity": 2,
+     "vatIncluded": true
+    },
+    {
+     "kind": "fnb",
+     "unitPrice": 14.5,
+     "quantity": 80
+    }
+   ]
+  },
+  "tags": [
+   "outbound",
+   "foreign-number-format",
+   "mwst"
+  ],
+  "origin": "synthetic"
+ },
+ {
+  "id": "off-es-01",
+  "docType": "offer",
+  "language": "es",
+  "source": "text",
+  "today": "2026-11-20",
+  "input": {
+   "text": "Estimados señores:\nProveedor: Hotel Mirador del Puerto S.L.\nPropuesta para su evento del 12 de mayo de 2027 (60 personas)\n\nHabitación doble con desayuno: 145,00 EUR x 30 habitaciones x 3 noches\nSala de reuniones Mediterráneo: 2.400,00 EUR x 2 días\nAlmuerzo de trabajo por persona: 38,00 EUR x 60 personas x 2 días\nTraslado aeropuerto - hotel: 420,00 EUR x 2 vehículos\nTotal: 26.010,00 EUR\n\nPrecios + IVA (10 % alojamiento, 21 % sala).\nOpción válida hasta el 20 de febrero de 2027.\nAnticipo del 40 % a la firma del contrato.\nCancelación gratuita hasta 60 días antes del evento."
+  },
+  "gold": {
+   "supplierName": "Hotel Mirador del Puerto S.L.",
+   "currency": "EUR",
+   "optionUntil": "2027-02-20",
+   "prepaymentRate": 0.4,
+   "lines": [
+    {
+     "kind": "accommodation",
+     "unitPrice": 145,
+     "quantity": 30,
+     "nights": 3,
+     "roomType": "DBL",
+     "vatIncluded": false
+    },
+    {
+     "kind": "hall",
+     "unitPrice": 2400,
+     "quantity": 2,
+     "vatIncluded": false
+    },
+    {
+     "kind": "fnb",
+     "unitPrice": 38,
+     "quantity": 120
+    },
+    {
+     "kind": "transfer",
+     "unitPrice": 420,
+     "quantity": 2
+    }
+   ]
+  },
+  "tags": [
+   "outbound",
+   "iva",
+   "es-date"
+  ],
+  "origin": "synthetic"
  }
 ]

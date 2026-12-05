@@ -3,12 +3,13 @@
 // bu veriden üretilir; her değişiklik belgeyi "eski" yapar (DB tetikleyicisi program_staleness, ana çatı 4). Silme yok:
 // oturum / kişi "iptal" durumuna alınır (ana çatı 3).
 import type { ProgramPerson, ProgramPersonRole, ProgramSession, ProgramView } from '@mice/shared';
-import { programWarnings, validSessionTimes } from '@mice/domain';
+import { eventSlotInAgencyTime, programWarnings, validSessionTimes } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
 import { badRequest, forbidden, notFound } from '../errors.js';
 import type { Row } from '../lib/mappers.js';
 import { getProjectRow } from './projects.js';
+import { eventTimeInfo } from './outbound.js';
 
 const EDIT_ROLES = new Set(['admin', 'clerk_sales', 'clerk_ops']);
 const day = (v: unknown): string => (v instanceof Date ? v.toISOString().slice(0, 10) : String(v).slice(0, 10));
@@ -33,7 +34,17 @@ export async function programView(ctx: Ctx, projectId: string): Promise<ProgramV
     `SELECT *, to_char(starts_at, 'HH24:MI') AS s, to_char(ends_at, 'HH24:MI') AS e FROM program_sessions WHERE project_id = $1 ORDER BY status, day, starts_at, created_at`, [projectId])).rows.map(mapSession);
   const people = (await ctx.db.query('SELECT * FROM program_people WHERE project_id = $1 ORDER BY status, full_name', [projectId])).rows.map(mapPerson);
   const warnings = programWarnings(sessions, people, { startDate: p.start_date ? day(p.start_date) : null, endDate: p.end_date ? day(p.end_date) : null });
-  return { sessions, people, warnings };
+  // v0.5-C §20.11: session times are event-local; show the agency clock next to them when the zones differ (and the rule says so)
+  const rules = await ctx.rules();
+  const time = await eventTimeInfo(ctx, p);
+  const dual = time.differsFromAgency && rules.showAgencyTimeForForeignEvents !== false;
+  for (const s of sessions) {
+    if (!dual) { s.agencyTime = null; continue; }
+    const a = eventSlotInAgencyTime(s.day, s.start, time.eventTimezone, time.agencyTimezone);
+    const b = eventSlotInAgencyTime(s.day, s.end, time.eventTimezone, time.agencyTimezone);
+    s.agencyTime = { day: a.day, start: a.time, end: b.time, dayShift: a.dayShift };
+  }
+  return { sessions, people, warnings, eventTimezone: time.eventTimezone, agencyTimezone: time.agencyTimezone, timeDifference: time.offsetLabel };
 }
 
 async function assertPeople(ctx: Ctx, projectId: string, ids: string[]): Promise<void> {

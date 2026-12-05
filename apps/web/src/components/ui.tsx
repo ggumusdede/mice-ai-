@@ -1,4 +1,4 @@
-import { useId, useRef, useState, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes, type ButtonHTMLAttributes } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes, type ButtonHTMLAttributes } from 'react';
 import type { DecisionBadge, DocumentStatus, ProfitSummary } from '@mice/shared';
 import { useT } from '../i18n';
 import { confidenceLevel, eur, money, pct } from '../lib/format';
@@ -331,3 +331,19 @@ export function Stat({ label, value, sub, tone }: { label: string; value: ReactN
 }
 
 export { eur };
+
+/** Horizontal tab bars scroll on phones: keep the active tab visible whenever `active` changes. */
+export function useActiveTabInView<T extends HTMLElement>(active: unknown) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const nav = ref.current;
+    const tab = nav?.querySelector<HTMLElement>('.is-active');
+    if (!nav || !tab || nav.scrollWidth <= nav.clientWidth) return;
+    const left = tab.offsetLeft - nav.offsetLeft;
+    const right = left + tab.offsetWidth;
+    // only when the tab is (partly) hidden; leave room for the faded edge
+    if (right > nav.scrollLeft + nav.clientWidth - 32) nav.scrollLeft = right - nav.clientWidth + 48;
+    else if (left < nav.scrollLeft) nav.scrollLeft = Math.max(0, left - 16);
+  }, [active]);
+  return ref;
+}

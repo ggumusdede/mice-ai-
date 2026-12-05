@@ -1,12 +1,13 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../../auth/AuthContext';
 import { useT } from '../../i18n';
 import { PageHeader } from '../../components/AppShell';
-import { Callout } from '../../components/ui';
+import { Callout, useActiveTabInView } from '../../components/ui';
 
 export function AdminLayout() {
   const t = useT();
   const { isAdmin } = useAuth();
+  const tabsRef = useActiveTabInView<HTMLElement>(useLocation().pathname);
   const links = [
     ['kurallar', t.admin.rules],
     ['kullanicilar', t.admin.users],
@@ -24,7 +25,7 @@ export function AdminLayout() {
     <div className="page">
       <PageHeader title={t.admin.title} />
       {!isAdmin ? <Callout tone="warning" icon="shield">{t.admin.adminOnly}</Callout> : null}
-      <nav className="tabs" aria-label={t.admin.title}>
+      <nav ref={tabsRef} className="tabs" aria-label={t.admin.title}>
         {links.map(([to, label]) => (
           <NavLink key={to} to={`/yonetim/${to}`} className={({ isActive }) => `tabs__tab ${isActive ? 'is-active' : ''}`}>
             {label}

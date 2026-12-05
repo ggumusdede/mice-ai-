@@ -57,7 +57,7 @@ export function ClosingTab() {
                 <h3 className="section-title">{t.closing.deviations}</h3>
                 <ul className="list">
                   {res.data.planVsActual.deviations.map((d, i) => (
-                    <li key={i} className="list__row"><span>{d.reason}</span><strong className={d.amountEur < 0 ? 'text-danger' : 'text-success'}>{eur(d.amountEur)}</strong></li>
+                    <li key={i} className="list__row"><span>{d.reason}</span><strong className={d.amountEur < 0 ? 'text-danger' : 'text-success'}>{eur(d.amountEur, 'detail')}</strong></li>
                   ))}
                 </ul>
               </>

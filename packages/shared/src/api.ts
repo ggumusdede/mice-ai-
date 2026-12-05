@@ -282,6 +282,8 @@ export interface WeeklyReport {
   pending: { rules: number; automations: number; checklist: number };
   styleUpdate: string | null;
   rfqOverrides: { projectCode: string; reason: string }[];
+  /** (additive, v0.5 docs/12 plan 5) "kapora önce" exceptions requested in the week (details: /api/reports/deposit-exceptions) */
+  depositExceptions?: import('./v05c.js').WeeklyDepositExceptionSummary;
 }
 
 // ---------- Supplier portal (§10 karma model) ----------

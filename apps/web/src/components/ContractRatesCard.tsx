@@ -6,7 +6,7 @@ import { errorMessage } from '../api/client';
 import { moneyApi } from '../api/moneyClient';
 import { useApi } from '../api/hooks';
 import { useT } from '../i18n';
-import { date, money } from '../lib/format';
+import { date, moneyDetail } from '../lib/format';
 import { Button, Card, InlineError } from './ui';
 
 export function ContractRatesCard({ suppliers, canEdit }: { suppliers: Supplier[]; canEdit: boolean }) {
@@ -69,7 +69,7 @@ export function ContractRatesCard({ suppliers, canEdit }: { suppliers: Supplier[
         {(res.data ?? []).map((r) => (
           <li key={r.id} className="list__row">
             <span><strong>{r.supplierName}</strong> · {t.serviceKind[r.kind]}{r.roomType ? ` ${r.roomType}` : ''}</span>
-            <span className="small">{money(r.price, r.currency)} · {date(r.validFrom)} – {date(r.validTo)}</span>
+            <span className="small">{moneyDetail(r.price, r.currency)} · {date(r.validFrom)} – {date(r.validTo)}</span>
             {canEdit ? <Button size="sm" variant="ghost" onClick={async () => { await moneyApi.archiveContractRate(r.id); await res.reload(); }}>{t.money.archive}</Button> : null}
           </li>
         ))}

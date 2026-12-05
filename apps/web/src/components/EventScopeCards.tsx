@@ -2,15 +2,42 @@
 // özet rapor, harcama özeti, tekrar eden etkinlik) ve kapsam (yurt dışı, bilet akışı). Sade: her kartta tek birincil eylem,
 // gelişmiş alanlar katlanmış.
 import { useState } from 'react';
-import type { Guest } from '@mice/shared';
+import type { ForeignServiceTaxRule, Guest } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
 import { v05bApi } from '../api/v05bClient';
+import { v05cApi } from '../api/v05cClient';
 import { useAuth } from '../auth/AuthContext';
 import { useProject } from '../pages/project/ProjectContext';
 import { useToast } from './Toast';
 import { Button, Callout, Card, FilePicker, InlineError, Loading, Pill } from './ui';
 import { date, money } from '../lib/format';
+
+/** "Europe/Berlin" → "Berlin (Europe/Berlin)" — plain for the team, exact for the record. */
+export function tzLabel(tz: string): string {
+  const city = tz.split('/').pop()!.replace(/_/g, ' ');
+  return `${city} (${tz})`;
+}
+const COMMON_TZ = ['Europe/Istanbul', 'Europe/Berlin', 'Europe/Paris', 'Europe/London', 'Europe/Madrid', 'Europe/Rome', 'Europe/Athens', 'Europe/Amsterdam',
+  'Europe/Vienna', 'Europe/Prague', 'Asia/Dubai', 'Asia/Qatar', 'Asia/Riyadh', 'Africa/Cairo', 'Asia/Baku', 'Asia/Tbilisi', 'America/New_York', 'Asia/Tokyo'];
+
+/** §20.11 yurt dışı vergi kuralı — taslak ([Doğrulanmalı — mali müşavir]); bilgi notu, işlemi asla engellemez. */
+export function TaxRuleNote({ supplierName, rule }: { supplierName?: string | null; rule: ForeignServiceTaxRule }) {
+  return (
+    <Callout tone="warning" icon="info" title={rule.label}>
+      {supplierName ? `${supplierName}: ` : ''}{rule.note}
+      {!rule.verified ? <div className="small" data-testid="tax-rule-unverified"><strong>Kural doğrulanmadı</strong> — mali müşavir onaylayana kadar yalnız bilgi notudur; teklif, fatura ve ödeme engellenmez.</div> : null}
+    </Callout>
+  );
+}
+
+/** Quote / finance tab: the project's foreign-tax notes (outbound event or foreign supplier); hidden when none apply. */
+export function TaxRuleNotes({ projectId }: { projectId: string }) {
+  const res = useApi(() => v05bApi.scope(projectId).catch(() => null), [projectId]);
+  const notes = res.data?.taxNotes ?? [];
+  if (!notes.length) return null;
+  return <div className="stack stack--sm">{notes.map((n) => <TaxRuleNote key={`${n.supplierId}-${n.kind}`} supplierName={n.supplierName} rule={n.rule} />)}</div>;
+}
 
 const ROLE_TR: Record<string, string> = { speaker: 'Konuşmacı', moderator: 'Moderatör', host: 'Sunucu', other: 'Diğer' };
 
@@ -39,13 +66,16 @@ export function ProgramCard() {
   const items = detail.items.filter((i) => ['accommodation', 'transfer', 'ticket'].includes(i.kind));
   return (
     <Card title="Program (saat saat)">
+      {v.timeDifference && v.eventTimezone ? (
+        <p className="muted small">Saatler etkinlik yerel saatidir ({tzLabel(v.eventTimezone)}, ofis saatine göre {v.timeDifference}); yanında ofis saati yazar.</p>
+      ) : null}
       {days.length ? days.map((d) => (
         <div key={d} className="stack" style={{ gap: 4 }}>
           <strong className="small">{date(d)}</strong>
           <ul className="plain-list">
             {active.filter((s) => s.day === d).map((s) => (
               <li key={s.id} className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                <span>{s.start}–{s.end} · {s.title}{s.room ? ` · ${s.room}` : ''}{s.personIds.length ? <span className="muted"> · {s.personIds.map(nameOf).join(', ')}</span> : null}</span>
+                <span>{s.start}–{s.end}{s.agencyTime ? <span className="muted small"> (ofis {s.agencyTime.start}–{s.agencyTime.end}{s.agencyTime.dayShift ? `, ${s.agencyTime.dayShift > 0 ? 'ertesi gün' : 'önceki gün'}` : ''})</span> : null} · {s.title}{s.room ? ` · ${s.room}` : ''}{s.personIds.length ? <span className="muted"> · {s.personIds.map(nameOf).join(', ')}</span> : null}</span>
                 {canEdit ? <Button variant="ghost" size="sm" onClick={() => void run(() => v05bApi.patchSession(s.id, { status: 'cancelled' }), 'Oturum iptal edildi')}>İptal</Button> : null}
               </li>
             ))}
@@ -210,15 +240,19 @@ export function ScopeCard() {
   const pid = detail.project.id;
   const res = useApi(() => v05bApi.scope(pid), [pid]);
   const [country, setCountry] = useState('');
+  const [tz, setTz] = useState('');
+  const [tzErr, setTzErr] = useState<string | null>(null);
   const canEdit = !!user && ['admin', 'clerk_sales', 'clerk_ops'].includes(user.role);
   if (!res.data) return null;
   const s = res.data;
   return (
     <Card title="Kapsam">
       <p className="small">Etkinlik ülkesi: <strong>{s.eventCountry}</strong> {s.outbound ? <Pill tone="accent">Yurt dışı</Pill> : null}</p>
-      {s.taxNotes.map((n) => (
-        <Callout key={`${n.supplierId}-${n.kind}`} tone="warning" icon="info" title={n.rule.label}>{n.supplierName ? `${n.supplierName}: ` : ''}{n.rule.note}</Callout>
-      ))}
+      {s.eventTimezone ? (
+        <p className="small" data-testid="event-timezone">Etkinlik saati: <strong>{tzLabel(s.eventTimezone)}</strong>
+          {s.timeDifference ? <span className="muted"> · ofis saatine göre {s.timeDifference} (program ve saha "bugün" bu saate göre; iş süreleri ofis saatiyle)</span> : null}</p>
+      ) : null}
+      {s.taxNotes.map((n) => <TaxRuleNote key={`${n.supplierId}-${n.kind}`} supplierName={n.supplierName} rule={n.rule} />)}
       {detail.items.some((i) => i.kind === 'ticket') || s.iataStatus === 'unknown' ? <p className="muted small">Uçak bileti — {s.ticketFlow.title}: {s.ticketFlow.note}</p> : null}
       {canEdit ? (
         <details>
@@ -227,6 +261,16 @@ export function ScopeCard() {
             <input className="input" aria-label="Ülke kodu (ör. DE)" maxLength={2} value={country} placeholder="TR" onChange={(e) => setCountry(e.target.value.toUpperCase())} />
             <Button size="sm" disabled={country.length !== 2} onClick={async () => { await v05bApi.setEventCountry(pid, country); await res.reload(); }}>Kaydet</Button>
           </div>
+          <label className="field">
+            <span className="field__label">Etkinlik saat dilimi (boş = ülkeye göre)</span>
+            <input className="input" list="tz-options" value={tz} placeholder={s.eventTimezone ?? 'Europe/Istanbul'} onChange={(e) => setTz(e.target.value.trim())} />
+            <datalist id="tz-options">{COMMON_TZ.map((z) => <option key={z} value={z} />)}</datalist>
+          </label>
+          <Button size="sm" variant="secondary" onClick={async () => {
+            setTzErr(null);
+            try { await v05cApi.setEventTimezone(pid, tz || null); setTz(''); await res.reload(); } catch (e) { setTzErr(errorMessage(e)); }
+          }}>{tz ? 'Saat dilimini kaydet' : 'Ülkeye göre kullan'}</Button>
+          <InlineError message={tzErr} />
         </details>
       ) : null}
     </Card>

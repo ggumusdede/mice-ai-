@@ -84,6 +84,14 @@ export interface Supplier {
   signatoryTitle?: string | null;
   /** computed: plain-Turkish list of missing accreditation fields */
   accreditationWarnings?: string[];
+  // (additive, v0.5 §20.11 yurt dışı) residence + foreign bank details (IBAN countries: IBAN; others: SWIFT/BIC + account …)
+  country?: string;
+  foreignTaxId?: string | null;
+  swiftBic?: string | null;
+  bankAccountNumber?: string | null;
+  bankName?: string | null;
+  bankAddress?: string | null;
+  beneficiaryName?: string | null;
 }
 
 export interface CustomerRules {
@@ -185,6 +193,9 @@ export interface Project {
   baseCurrency?: Currency;
   /** §8 İlk veri yükü: imported past project (never in active lists / worker; feeds know-how and price history) */
   historical?: boolean;
+  /** (additive, v0.5 §20.11) event country (ISO-2) and the event's local IANA time zone (project value or country default) */
+  eventCountry?: string;
+  eventTimezone?: string;
 }
 
 export interface InboundMessage {
@@ -620,6 +631,9 @@ export interface FieldExtra {
   reflectedToCustomer: boolean | null;
   notReflectedReason: string | null;
   createdAt: ISODateTime;
+  /** (additive, v0.5 §20.8) customer compliance rule warnings at entry (per-person limit, forbidden item) — never a block
+   *  unless the rule says 'block' */
+  complianceWarnings?: import('./v05a.js').ComplianceViolation[];
 }
 
 export interface Guest {

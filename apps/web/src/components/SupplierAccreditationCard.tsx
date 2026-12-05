@@ -1,5 +1,5 @@
 // PRD v0.5 §20.6 accreditation fields (missing = warning only; IBAN needed at payment request) + §20.7 yearly volume & target.
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Supplier } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { v05aApi } from '../api/v05aClient';
@@ -18,10 +18,15 @@ export function SupplierAccreditationCard({ supplier, onSaved, onClose }: { supp
   const year = new Date().getFullYear();
   const vol = useApi(() => v05aApi.supplierVolume(supplier.id, year), [supplier.id]);
   const [target, setTarget] = useState('');
+  // the card opens below a long supplier list: bring it into view (phones would not notice it opened)
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => { ref.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' }); }, [supplier.id]);
+  const missing = (supplier.accreditationWarnings ?? []).map((w) => w.replace(/^Eksik:\s*/, ''));
   return (
+    <div ref={ref} className="scroll-target">
     <Card title={`${supplier.name} — ${v5.supplier.accreditation}`} actions={<Button size="sm" variant="ghost" onClick={onClose}>Kapat</Button>}>
       {supplier.accreditationWarnings?.length ? (
-        <Callout tone="warning" icon="alert" title={v5.supplier.warnings}><span className="small">{supplier.accreditationWarnings.join(' · ')}</span></Callout>
+        <Callout tone="warning" icon="alert" title={v5.supplier.warnings}><span className="small">{missing.every((m, i) => m !== supplier.accreditationWarnings![i]) ? `Eksik: ${missing.join(', ')}` : supplier.accreditationWarnings.join(' · ')}</span></Callout>
       ) : null}
       <div className="grid-2">
         <TextInput label="VKN" value={taxNumber} onChange={(e) => setTaxNumber(e.target.value)} />
@@ -60,5 +65,6 @@ export function SupplierAccreditationCard({ supplier, onSaved, onClose }: { supp
         ) : null}
       </details>
     </Card>
+    </div>
   );
 }

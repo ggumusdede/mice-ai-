@@ -184,6 +184,9 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
     taxOffice: z.string().max(120).nullish(), invoiceTitle: z.string().max(300).nullish(), invoiceAddress: z.string().max(1000).nullish(),
     iban: z.string().max(50).nullish(), contactPhone: z.string().max(50).nullish(), contactEmail: z.string().max(200).nullish(),
     signatoryName: z.string().max(200).nullish(), signatoryTitle: z.string().max(200).nullish(),
+    // v0.5-C §20.11 foreign bank details (IBAN countries: IBAN; others: SWIFT/BIC + account no + bank + beneficiary)
+    swiftBic: z.string().max(20).nullish(), bankAccountNumber: z.string().max(40).nullish(), bankName: z.string().max(200).nullish(),
+    bankAddress: z.string().max(500).nullish(), beneficiaryName: z.string().max(200).nullish(),
     status: z.enum(['candidate', 'accredited', 'passive']).optional(), reason: z.string().optional(),
   });
   app.post('/api/suppliers', auth, async (req) => {

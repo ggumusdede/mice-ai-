@@ -1,6 +1,6 @@
 // Block 1 — suppliers. New suppliers are ALWAYS 'candidate'; accreditation only by the admin via a decision (§7 Adım 1, §6).
 import type { ServiceKind, Supplier, SupplierRanking } from '@mice/shared';
-import { rankSuppliers, roleCan, validateIban } from '@mice/domain';
+import { rankSuppliers, roleCan, validateAccountNumber, validateBic, validateIban } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
@@ -31,6 +31,8 @@ const COLS: Record<string, string> = {
   // PRD v0.5 §20.6 accreditation fields
   taxOffice: 'tax_office', invoiceTitle: 'invoice_title', invoiceAddress: 'invoice_address', iban: 'iban', contactPhone: 'contact_phone',
   contactEmail: 'contact_email', signatoryName: 'signatory_name', signatoryTitle: 'signatory_title',
+  // v0.5-C §20.11 foreign bank details
+  swiftBic: 'swift_bic', bankAccountNumber: 'bank_account_no', bankName: 'bank_name', bankAddress: 'bank_address', beneficiaryName: 'beneficiary_name',
 };
 
 /** §20.6: an IBAN that is entered must pass the checksum (stored normalised, no spaces); empty clears it. */
@@ -41,13 +43,34 @@ function normalizeIbanInput(input: Partial<Supplier>): void {
   if (!v.ok) throw badRequest(`IBAN geçersiz: ${v.reason}`, undefined, 'INVALID_IBAN');
   input.iban = v.normalized;
 }
+
+/** v0.5-C §20.11: SWIFT/BIC and foreign account number are validated and stored normalised; empty strings clear the fields. */
+export function normalizeBankInput(input: Partial<Supplier>): void {
+  normalizeIbanInput(input);
+  for (const k of ['swiftBic', 'bankAccountNumber', 'bankName', 'bankAddress', 'beneficiaryName'] as const) {
+    const v = input[k];
+    if (v === undefined || v === null) continue;
+    if (!String(v).trim()) { input[k] = null; continue; }
+    input[k] = String(v).trim();
+  }
+  if (input.swiftBic) {
+    const b = validateBic(input.swiftBic);
+    if (!b.ok) throw badRequest(`SWIFT/BIC geçersiz: ${b.reason}`, undefined, 'INVALID_BIC');
+    input.swiftBic = b.normalized;
+  }
+  if (input.bankAccountNumber) {
+    const a = validateAccountNumber(input.bankAccountNumber);
+    if (!a.ok) throw badRequest(`Hesap numarası geçersiz: ${a.reason}`, undefined, 'INVALID_ACCOUNT_NUMBER');
+    input.bankAccountNumber = a.normalized;
+  }
+}
 const JSON_COLS = new Set(['halls', 'commission']);
 
 export async function createSupplier(ctx: Ctx, input: Partial<Supplier>): Promise<Supplier> {
   const user = requireUser(ctx);
   if (!roleCan(user.role, 'create_candidate_supplier')) throw forbidden('Tedarikçi kaydı açma yetkiniz yok');
   if (!input.name || !input.city) throw badRequest('Tedarikçi adı ve şehir zorunludur');
-  normalizeIbanInput(input);
+  normalizeBankInput(input);
   const cols: string[] = ['tenant_id', 'status', 'created_by'];
   const vals: unknown[] = ['candidate', user.id];
   const ph: string[] = ['app_tenant_id()', '$1', '$2'];
@@ -66,7 +89,7 @@ export async function createSupplier(ctx: Ctx, input: Partial<Supplier>): Promis
 export async function patchSupplier(ctx: Ctx, id: string, input: Partial<Supplier> & { reason?: string }): Promise<Supplier> {
   const user = requireUser(ctx);
   const s = await getSupplierRow(ctx, id);
-  normalizeIbanInput(input);
+  normalizeBankInput(input);
   const sets: string[] = [];
   const vals: unknown[] = [id];
   for (const [k, col] of Object.entries(COLS)) {

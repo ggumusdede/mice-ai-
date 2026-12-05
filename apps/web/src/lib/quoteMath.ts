@@ -1,3 +1,4 @@
+import { pct } from './format';
 // Live totals for the quote builder (display only — the server re-validates and is authoritative).
 export interface BuilderLine {
   serviceItemId: string;
@@ -54,7 +55,7 @@ export function round2(n: number): number {
 export function preCheck(totals: Totals, opts: { targetMarginMin: number }): string[] {
   const issues: string[] = [];
   if (totals.saleEur <= 0) issues.push('Seçenekte satış tutarı yok.');
-  else if (totals.margin < opts.targetMarginMin) issues.push(`Marj hedefin altında (${(totals.margin * 100).toFixed(1)}% < ${(opts.targetMarginMin * 100).toFixed(0)}%) — yalnız yönetici gerekçe ile açabilir.`);
+  else if (totals.margin < opts.targetMarginMin) issues.push(`Marj hedefin altında (${pct(totals.margin)} < ${pct(opts.targetMarginMin, 0)}) — yalnız yönetici gerekçe ile açabilir.`);
   return issues;
 }
 
@@ -62,7 +63,7 @@ export function preCheck(totals: Totals, opts: { targetMarginMin: number }): str
 export function markupCheck(totals: Totals, rules: { targetMarkup: number; markupBands: { lightYellow: number; yellow: number } }): string[] {
   if (totals.saleEur <= 0) return ['Seçenekte satış tutarı yok.'];
   if (totals.costEur > 0 && totals.markup < rules.targetMarkup - 1e-9) {
-    return [`Markup hedefin altında (${(totals.markup * 100).toFixed(1)}% < ${(rules.targetMarkup * 100).toFixed(0)}%) — gerekçe yazın.`];
+    return [`Markup hedefin altında (${pct(totals.markup)} < ${pct(rules.targetMarkup, 0)}) — gerekçe yazın.`];
   }
   return [];
 }

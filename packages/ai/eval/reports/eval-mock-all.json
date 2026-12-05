@@ -8,13 +8,13 @@
     "contracts",
     "invoices"
   ],
-  "generatedAt": "2026-11-21T20:26:11.515Z",
+  "generatedAt": "2026-12-05T21:23:29.610Z",
   "targetPrecision": 0.95,
-  "documents": 25,
-  "fieldsScored": 326,
+  "documents": 31,
+  "fieldsScored": 404,
   "overall": {
-    "accuracy": 0.9141,
-    "ece": 0.1118
+    "accuracy": 0.9381,
+    "ece": 0.1141
   },
   "byDocType": {
     "request": {
@@ -234,136 +234,136 @@
       }
     },
     "offer": {
-      "documents": 7,
-      "fields": 130,
-      "accuracy": 0.8846,
-      "ece": 0.1027,
+      "documents": 9,
+      "fields": 176,
+      "accuracy": 0.9261,
+      "ece": 0.1045,
       "perField": [
         {
           "field": "currency",
-          "n": 7,
-          "correct": 7,
+          "n": 9,
+          "correct": 9,
           "accuracy": 1,
           "meanConfidence": 0.95
         },
         {
           "field": "guaranteePax",
-          "n": 1,
-          "correct": 1,
+          "n": 2,
+          "correct": 2,
           "accuracy": 1,
           "meanConfidence": 0.8
         },
         {
           "field": "lines[].board",
-          "n": 8,
-          "correct": 8,
+          "n": 10,
+          "correct": 10,
           "accuracy": 1,
-          "meanConfidence": 0.8125
+          "meanConfidence": 0.83
         },
         {
           "field": "lines[].kind",
-          "n": 21,
-          "correct": 21,
+          "n": 29,
+          "correct": 29,
           "accuracy": 1,
-          "meanConfidence": 0.8376
+          "meanConfidence": 0.8548
         },
         {
           "field": "lines[].nights",
-          "n": 9,
-          "correct": 7,
-          "accuracy": 0.7778,
-          "meanConfidence": 0.8111
+          "n": 12,
+          "correct": 10,
+          "accuracy": 0.8333,
+          "meanConfidence": 0.8333
         },
         {
           "field": "lines[].quantity",
-          "n": 21,
-          "correct": 18,
-          "accuracy": 0.8571,
-          "meanConfidence": 0.8386
+          "n": 29,
+          "correct": 26,
+          "accuracy": 0.8966,
+          "meanConfidence": 0.8555
         },
         {
           "field": "lines[].roomType",
-          "n": 8,
-          "correct": 6,
-          "accuracy": 0.75,
-          "meanConfidence": 0.67
+          "n": 11,
+          "correct": 9,
+          "accuracy": 0.8182,
+          "meanConfidence": 0.7327
         },
         {
           "field": "lines[].unitPrice",
-          "n": 22,
-          "correct": 22,
+          "n": 30,
+          "correct": 30,
           "accuracy": 1,
-          "meanConfidence": 0.8405
+          "meanConfidence": 0.8563
         },
         {
           "field": "lines[].vatIncluded",
-          "n": 17,
-          "correct": 17,
+          "n": 22,
+          "correct": 22,
           "accuracy": 1,
           "meanConfidence": 0.9
         },
         {
           "field": "optionUntil",
-          "n": 6,
-          "correct": 4,
-          "accuracy": 0.6667,
-          "meanConfidence": 0.5667
+          "n": 8,
+          "correct": 7,
+          "accuracy": 0.875,
+          "meanConfidence": 0.7437
         },
         {
           "field": "prepaymentRate",
-          "n": 4,
-          "correct": 2,
-          "accuracy": 0.5,
-          "meanConfidence": 0.45
+          "n": 6,
+          "correct": 5,
+          "accuracy": 0.8333,
+          "meanConfidence": 0.75
         },
         {
           "field": "supplierName",
-          "n": 6,
-          "correct": 2,
-          "accuracy": 0.3333,
-          "meanConfidence": 0.4583
+          "n": 8,
+          "correct": 4,
+          "accuracy": 0.5,
+          "meanConfidence": 0.5563
         }
       ],
       "perGroup": [
         {
           "field": "code",
-          "n": 7,
-          "correct": 7,
+          "n": 9,
+          "correct": 9,
           "accuracy": 1,
           "meanConfidence": 0.95
         },
         {
           "field": "date",
-          "n": 6,
-          "correct": 4,
-          "accuracy": 0.6667,
-          "meanConfidence": 0.5667
+          "n": 8,
+          "correct": 7,
+          "accuracy": 0.875,
+          "meanConfidence": 0.7437
         },
         {
           "field": "identity",
-          "n": 6,
-          "correct": 2,
-          "accuracy": 0.3333,
-          "meanConfidence": 0.4583
+          "n": 8,
+          "correct": 4,
+          "accuracy": 0.5,
+          "meanConfidence": 0.5563
         },
         {
           "field": "lines",
-          "n": 106,
-          "correct": 99,
-          "accuracy": 0.934,
-          "meanConfidence": 0.8316
+          "n": 143,
+          "correct": 136,
+          "accuracy": 0.951,
+          "meanConfidence": 0.8493
         },
         {
           "field": "money",
-          "n": 4,
-          "correct": 2,
-          "accuracy": 0.5,
-          "meanConfidence": 0.45
+          "n": 6,
+          "correct": 5,
+          "accuracy": 0.8333,
+          "meanConfidence": 0.75
         },
         {
           "field": "quantity",
-          "n": 1,
-          "correct": 1,
+          "n": 2,
+          "correct": 2,
           "accuracy": 1,
           "meanConfidence": 0.8
         }
@@ -374,7 +374,7 @@
           "bucket": "0.00–0.50",
           "from": 0,
           "to": 0.5,
-          "n": 8,
+          "n": 6,
           "meanConfidence": 0,
           "accuracy": 0,
           "gap": 0
@@ -410,7 +410,7 @@
           "bucket": "0.80–0.85",
           "from": 0.8,
           "to": 0.85,
-          "n": 9,
+          "n": 10,
           "meanConfidence": 0.8,
           "accuracy": 1,
           "gap": -0.2
@@ -419,25 +419,25 @@
           "bucket": "0.85–0.90",
           "from": 0.85,
           "to": 0.9,
-          "n": 27,
-          "meanConfidence": 0.8756,
+          "n": 32,
+          "meanConfidence": 0.8716,
           "accuracy": 1,
-          "gap": -0.1244
+          "gap": -0.1284
         },
         {
           "bucket": "0.90–0.95",
           "from": 0.9,
           "to": 0.95,
-          "n": 63,
+          "n": 103,
           "meanConfidence": 0.9,
-          "accuracy": 0.9841,
-          "gap": -0.0841
+          "accuracy": 0.9903,
+          "gap": -0.0903
         },
         {
           "bucket": "0.95–1.00",
           "from": 0.95,
           "to": 1,
-          "n": 7,
+          "n": 9,
           "meanConfidence": 0.95,
           "accuracy": 1,
           "gap": -0.05
@@ -446,14 +446,14 @@
       "threshold": {
         "docType": "offer",
         "targetPrecision": 0.95,
-        "n": 130,
-        "threshold": 0.65,
-        "precisionAtThreshold": 0.9725,
-        "coverageAtThreshold": 0.8385,
-        "thresholdWilson": null,
-        "coverageAtWilson": null,
+        "n": 176,
+        "threshold": 0.57,
+        "precisionAtThreshold": 0.9588,
+        "coverageAtThreshold": 0.9659,
+        "thresholdWilson": 0.8,
+        "coverageAtWilson": 0.875,
         "leaksAtDefault": 1,
-        "note": "Nokta tahmini τ=0.65; Wilson üst sınırıyla hedef bu örnek sayısında (130) kanıtlanamıyor — daha fazla etiketli örnek gerekli."
+        "note": "Önerilen eşik τ=0.8 (Wilson, küçük örneklemde güvenli taraf); nokta tahmini τ=0.57."
       }
     },
     "contract": {
@@ -694,96 +694,96 @@
       }
     },
     "invoice": {
-      "documents": 5,
-      "fields": 40,
-      "accuracy": 0.925,
-      "ece": 0.1825,
+      "documents": 9,
+      "fields": 72,
+      "accuracy": 0.9722,
+      "ece": 0.1389,
       "perField": [
         {
           "field": "currency",
-          "n": 5,
-          "correct": 5,
+          "n": 9,
+          "correct": 9,
           "accuracy": 1,
           "meanConfidence": 0.9
         },
         {
           "field": "dueDate",
-          "n": 5,
-          "correct": 5,
+          "n": 9,
+          "correct": 9,
           "accuracy": 1,
-          "meanConfidence": 0.68
+          "meanConfidence": 0.7556
         },
         {
           "field": "invoiceNo",
-          "n": 5,
-          "correct": 5,
+          "n": 9,
+          "correct": 9,
           "accuracy": 1,
           "meanConfidence": 0.9
         },
         {
           "field": "issueDate",
-          "n": 5,
-          "correct": 5,
+          "n": 9,
+          "correct": 9,
           "accuracy": 1,
           "meanConfidence": 0.85
         },
         {
           "field": "netAmount",
-          "n": 5,
-          "correct": 4,
-          "accuracy": 0.8,
-          "meanConfidence": 0.9
+          "n": 9,
+          "correct": 8,
+          "accuracy": 0.8889,
+          "meanConfidence": 0.9222
         },
         {
           "field": "supplierName",
-          "n": 5,
-          "correct": 5,
+          "n": 9,
+          "correct": 9,
           "accuracy": 1,
-          "meanConfidence": 0.75
+          "meanConfidence": 0.7389
         },
         {
           "field": "totalAmount",
-          "n": 5,
-          "correct": 4,
-          "accuracy": 0.8,
-          "meanConfidence": 0.9
+          "n": 9,
+          "correct": 9,
+          "accuracy": 1,
+          "meanConfidence": 0.9222
         },
         {
           "field": "vatAmount",
-          "n": 5,
-          "correct": 4,
-          "accuracy": 0.8,
-          "meanConfidence": 0.9
+          "n": 9,
+          "correct": 8,
+          "accuracy": 0.8889,
+          "meanConfidence": 0.9222
         }
       ],
       "perGroup": [
         {
           "field": "code",
-          "n": 5,
-          "correct": 5,
+          "n": 9,
+          "correct": 9,
           "accuracy": 1,
           "meanConfidence": 0.9
         },
         {
           "field": "date",
-          "n": 10,
-          "correct": 10,
+          "n": 18,
+          "correct": 18,
           "accuracy": 1,
-          "meanConfidence": 0.765
+          "meanConfidence": 0.8028
         },
         {
           "field": "identity",
-          "n": 10,
-          "correct": 10,
+          "n": 18,
+          "correct": 18,
           "accuracy": 1,
-          "meanConfidence": 0.825
+          "meanConfidence": 0.8194
         },
         {
           "field": "money",
-          "n": 15,
-          "correct": 12,
-          "accuracy": 0.8,
-          "meanConfidence": 0.9
+          "n": 27,
+          "correct": 25,
+          "accuracy": 0.9259,
+          "meanConfidence": 0.9222
         }
       ],
       "lineF1": null,
@@ -810,7 +810,7 @@
           "bucket": "0.60–0.70",
           "from": 0.6,
           "to": 0.7,
-          "n": 2,
+          "n": 4,
           "meanConfidence": 0.6,
           "accuracy": 1,
           "gap": -0.4
@@ -821,8 +821,8 @@
           "to": 0.8,
           "n": 3,
           "meanConfidence": 0.7,
-          "accuracy": 0,
-          "gap": 0.7
+          "accuracy": 0.3333,
+          "gap": 0.3667
         },
         {
           "bucket": "0.80–0.85",
@@ -837,7 +837,7 @@
           "bucket": "0.85–0.90",
           "from": 0.85,
           "to": 0.9,
-          "n": 12,
+          "n": 22,
           "meanConfidence": 0.85,
           "accuracy": 1,
           "gap": -0.15
@@ -846,7 +846,7 @@
           "bucket": "0.90–0.95",
           "from": 0.9,
           "to": 0.95,
-          "n": 10,
+          "n": 18,
           "meanConfidence": 0.9,
           "accuracy": 1,
           "gap": -0.1
@@ -855,7 +855,7 @@
           "bucket": "0.95–1.00",
           "from": 0.95,
           "to": 1,
-          "n": 12,
+          "n": 24,
           "meanConfidence": 0.95,
           "accuracy": 1,
           "gap": -0.05
@@ -864,30 +864,58 @@
       "threshold": {
         "docType": "invoice",
         "targetPrecision": 0.95,
-        "n": 40,
-        "threshold": 0.85,
-        "precisionAtThreshold": 1,
-        "coverageAtThreshold": 0.85,
+        "n": 72,
+        "threshold": 0.6,
+        "precisionAtThreshold": 0.9718,
+        "coverageAtThreshold": 0.9861,
         "thresholdWilson": null,
         "coverageAtWilson": null,
         "leaksAtDefault": 0,
-        "note": "Nokta tahmini τ=0.85; Wilson üst sınırıyla hedef bu örnek sayısında (40) kanıtlanamıyor — daha fazla etiketli örnek gerekli."
+        "note": "Nokta tahmini τ=0.6; Wilson üst sınırıyla hedef bu örnek sayısında (72) kanıtlanamıyor — daha fazla etiketli örnek gerekli."
       }
     }
   },
   "byLanguage": [
     {
+      "field": "ar",
+      "n": 8,
+      "correct": 8,
+      "accuracy": 1,
+      "meanConfidence": 0.8688
+    },
+    {
+      "field": "de",
+      "n": 34,
+      "correct": 34,
+      "accuracy": 1,
+      "meanConfidence": 0.8882
+    },
+    {
       "field": "en",
       "n": 91,
-      "correct": 86,
-      "accuracy": 0.9451,
-      "meanConfidence": 0.8303
+      "correct": 88,
+      "accuracy": 0.967,
+      "meanConfidence": 0.8496
+    },
+    {
+      "field": "es",
+      "n": 28,
+      "correct": 28,
+      "accuracy": 1,
+      "meanConfidence": 0.8982
+    },
+    {
+      "field": "fr",
+      "n": 8,
+      "correct": 8,
+      "accuracy": 1,
+      "meanConfidence": 0.9
     },
     {
       "field": "ru",
       "n": 50,
-      "correct": 32,
-      "accuracy": 0.64,
+      "correct": 33,
+      "accuracy": 0.66,
       "meanConfidence": 0.6544
     },
     {
@@ -903,15 +931,7 @@
       "docId": "inv-ru-01",
       "field": "netAmount",
       "gold": 5680,
-      "pred": -1000,
-      "confidence": 0.7,
-      "matchKind": "mismatch"
-    },
-    {
-      "docId": "inv-ru-01",
-      "field": "totalAmount",
-      "gold": 6248,
-      "pred": 248,
+      "pred": 0,
       "confidence": 0.7,
       "matchKind": "mismatch"
     },
@@ -919,17 +939,9 @@
       "docId": "inv-ru-01",
       "field": "vatAmount",
       "gold": 568,
-      "pred": 1248,
+      "pred": 6248,
       "confidence": 0.7,
       "matchKind": "mismatch"
-    },
-    {
-      "docId": "off-en-01",
-      "field": "prepaymentRate",
-      "gold": 0.25,
-      "pred": null,
-      "confidence": 0,
-      "matchKind": "missing"
     },
     {
       "docId": "off-en-01",
@@ -938,14 +950,6 @@
       "pred": "Bosphorus Palace Hotel – Group Quotation",
       "confidence": 0.65,
       "matchKind": "mismatch"
-    },
-    {
-      "docId": "off-en-02",
-      "field": "optionUntil",
-      "gold": "2027-02-15",
-      "pred": null,
-      "confidence": 0,
-      "matchKind": "missing"
     },
     {
       "docId": "off-en-02",

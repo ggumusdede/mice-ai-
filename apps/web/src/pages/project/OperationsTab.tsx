@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import type { FieldExtra, Task } from '@mice/shared';
+import { DEFAULT_RULES, type FieldExtra, type Task } from '@mice/shared';
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { useT } from '../../i18n';
 import { date, dateTime, tl } from '../../lib/format';
 import { groupTasksByDay, taskTitleInProject } from '../../lib/tasks';
+import { dualTime } from '../../lib/fieldDates';
 import { useToast } from '../../components/Toast';
 import { Button, Card, CopyLink, ErrorBox, InlineError, Loading, Pill } from '../../components/ui';
 import { useProject } from './ProjectContext';
@@ -34,6 +35,9 @@ function TasksCalendar() {
   const toast = useToast();
   const { detail, reload } = useProject();
   const groups = groupTasksByDay(detail.tasks);
+  // v0.5-C §20.11: abroad, the contract deadlines / event-day tasks are in the event's local time — show it with the office time
+  const evTz = detail.project.eventTimezone;
+  const abroad = !!evTz && evTz !== DEFAULT_RULES.businessHours.timezone;
   const complete = async (task: Task) => {
     try {
       await api.tasks.complete(task.id);
@@ -55,7 +59,7 @@ function TasksCalendar() {
               <ul className="cal__tasks">
                 {g.tasks.map((task) => (
                   <li key={task.id} className={`cal__task ${task.status !== 'open' ? 'is-done' : ''}`}>
-                    <span>{taskTitleInProject(task.title)}{task.source === 'ai' ? <Pill tone="purple">AI</Pill> : null}</span>
+                    <span>{taskTitleInProject(task.title)}{abroad && task.dueAt && task.dueAt.length > 10 ? <span className="muted small"> · {dualTime(task.dueAt, evTz, DEFAULT_RULES.businessHours.timezone)}</span> : null}{task.source === 'ai' ? <Pill tone="purple">AI</Pill> : null}</span>
                     {task.status === 'open' ? (
                       <Button size="sm" variant="ghost" icon="check" onClick={() => void complete(task)} aria-label={`${t.ops.complete}: ${task.title}`}>{t.ops.complete}</Button>
                     ) : <Pill tone="success">{t.ops.complete}</Pill>}
@@ -88,7 +92,7 @@ function FieldExtrasCard() {
   const res = useApi(() => api.projects.fieldExtras(detail.project.id), [detail.project.id]);
   const total = (res.data ?? []).reduce((s, e) => s + e.amountTry, 0);
   return (
-    <Card title={t.ops.extras} actions={res.data?.length ? <span className="small muted">{t.common.total}: {tl(total)}</span> : null} padded={false}>
+    <Card title={t.ops.extras} actions={res.data?.length ? <span className="small muted">{t.common.total}: {tl(total, 'detail')}</span> : null} padded={false}>
       {res.error ? <ErrorBox error={res.error} onRetry={() => void res.reload()} /> : null}
       {res.loading && !res.data ? <Loading /> : null}
       {res.data && !res.data.length ? <p className="muted card--padded">{t.ops.noExtras}</p> : null}
@@ -137,8 +141,10 @@ function ExtraRow({ x, onChange }: { x: FieldExtra; onChange: (x: FieldExtra) =>
         {x.description}
         <div className="muted small">{dateTime(x.createdAt)}</div>
         {x.needsAdminApproval ? <Pill tone="warning">{t.ops.needsAdmin}</Pill> : <Pill tone="success">{t.ops.withinLimit}</Pill>}
+        {/* v0.5-C §20.8: customer compliance rule warning (recorded at entry; information, not a block) */}
+        {x.complianceWarnings?.length ? <div className="small text-warning" data-testid="extra-compliance">{x.complianceWarnings.map((w) => w.message).join(' · ')}</div> : null}
       </td>
-      <td className="num">{tl(x.amountTry)}</td>
+      <td className="num">{tl(x.amountTry, 'detail')}</td>
       <td>
         {x.customerApprovedAt ? (
           <><Pill tone="success" icon="check">{t.ops.approvedBy(x.customerApproverName ?? '')}</Pill><div className="muted small">{dateTime(x.customerApprovedAt)}</div></>

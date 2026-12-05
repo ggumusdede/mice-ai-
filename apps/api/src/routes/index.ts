@@ -17,6 +17,7 @@ import { procurementRoutes } from './procurement.js';
 import { v05bRoutes } from './v05b.js';
 import { registerAccountantGuard } from '../services/accountant.js';
 import { v05RulesARoutes } from './v05-rules-a.js';
+import { v05cRoutes } from './v05c.js';
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // v0.5 §20.13: read-only accountant — allowlist + audit of every request (root hook, before any route)
@@ -49,4 +50,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(v05RulesARoutes);
   // PRD v0.5 kurallar B: prim paneli, etkinlik sonrası, program, kapsam (tatiller / yurt dışı / IATA), SSO
   await app.register(v05bRoutes);
+  // PRD v0.5 kalan kod işleri: yabancı banka bilgisi, etkinlik yerel saati, haftalık kapora önce istisnaları
+  await app.register(v05cRoutes);
 }

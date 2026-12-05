@@ -143,6 +143,15 @@ export function DecisionInboxPage() {
   );
 }
 
+/** The project code is already shown on the card / sheet: the "PRJ-…: " prefix the server puts in front of the summary is kept for
+ *  screen readers and text search but not shown twice. */
+function PlainSummary({ d }: { d: Pick<Decision, 'summary' | 'projectCode'> }) {
+  // "PRJ-…: ödeme onayı" and "PRJ-… v1: Moda Sahil …" (quote cards)
+  const prefix = d.projectCode ? (d.summary.startsWith(`${d.projectCode}: `) ? `${d.projectCode}: ` : d.summary.startsWith(`${d.projectCode} `) ? `${d.projectCode} ` : '') : '';
+  if (!prefix) return <>{d.summary}</>;
+  return <><span className="sr-only">{prefix}</span>{d.summary.slice(prefix.length)}</>;
+}
+
 function DecisionCard({ d, onOpen }: { d: Decision; onOpen: () => void }) {
   const t = useT();
   return (
@@ -155,7 +164,7 @@ function DecisionCard({ d, onOpen }: { d: Decision; onOpen: () => void }) {
           <DecisionBadgePill badge={d.badge} />
         </span>
       </div>
-      <p className="dcard__summary">{d.summary}</p>
+      <p className="dcard__summary"><PlainSummary d={d} /></p>
       <div className="dcard__meta">
         {d.projectCode ? <span className="dcard__code">{d.projectCode}</span> : <span />}
         <span className="dcard__time">
@@ -301,7 +310,7 @@ export function DecisionSheet({ decision: d, onClose, onDecided }: { decision: D
             </Link>
           ) : d.projectCode ? <Pill>{d.projectCode}</Pill> : null}
         </div>
-        <p className="dsheet__summary">{d.summary}</p>
+        <p className="dsheet__summary"><PlainSummary d={d} /></p>
 
         {isDelegate ? (
           <Callout tone="purple" icon="shield">{t.inbox.delegationMarker}</Callout>

@@ -33,3 +33,4 @@ export * from './v05-rules-a.js';
 export * from './holidays.js';
 export * from './bonus.js';
 export * from './event-scope.js';
+export * from './outbound.js';

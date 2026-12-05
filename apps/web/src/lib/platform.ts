@@ -190,5 +190,6 @@ export function appLinkHosts(): string[] {
 
 /** Role → first screen of the store app (owner's rule: no menus to dig through). Pure. */
 export function nativeHomePath(role: string | undefined): string {
+  if (role === 'accountant') return '/finans'; // v0.5 §20.13: read-only accountant has no decision inbox
   return role === 'field' ? '/saha' : '/';
 }

@@ -16,12 +16,19 @@ function moneyFmt(currency: string, digits: number): Intl.NumberFormat {
   return f;
 }
 
-/** 1234.5, 'EUR' → "€1.234,50". null/undefined/NaN → "—". */
-export function money(value: number | null | undefined, currency = 'EUR', digits?: number): string {
+/**
+ * One money style app-wide (v0.5-C): `summary` (default) = whole amounts without decimals — cards, KPIs, totals, reports
+ * ("€16.230"); `detail` = always 2 decimals — line items and finance tables ("€3.600,00"). Never mix the two in one view.
+ * A non-zero summary amount below 1 keeps its decimals (so €0,40 does not read "€0"). null/undefined/NaN → "—".
+ */
+export type MoneyStyle = 'summary' | 'detail';
+export function money(value: number | null | undefined, currency = 'EUR', style: MoneyStyle | number = 'summary'): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  const d = digits ?? (Math.abs(value) >= 10000 ? 0 : 2);
+  const d = typeof style === 'number' ? style : style === 'detail' || (value !== 0 && Math.abs(value) < 1) ? 2 : 0;
   return moneyFmt(currency, d).format(value);
 }
+/** Line items / finance tables: always 2 decimals. */
+export const moneyDetail = (value: number | null | undefined, currency = 'EUR') => money(value, currency, 'detail');
 
 /** v0.5 S-19: amounts are in the PROJECT's base currency (the agency's choice: TL / EUR / USD). The project page (and agency-level
  *  reports) set the display currency; the legacy name `eur` is kept so every screen follows it. */
@@ -32,8 +39,9 @@ export function setDisplayBase(currency: string | null | undefined): void {
 export function displayBaseCurrency(): string {
   return displayBase;
 }
-export const eur = (v: number | null | undefined, digits?: number) => money(v, displayBase, digits);
-export const tl = (v: number | null | undefined, digits = 0) => money(v, 'TRY', digits);
+export const eur = (v: number | null | undefined, style: MoneyStyle | number = 'summary') => money(v, displayBase, style);
+export const eurDetail = (v: number | null | undefined) => money(v, displayBase, 'detail');
+export const tl = (v: number | null | undefined, style: MoneyStyle | number = 'summary') => money(v, 'TRY', style);
 
 const numFmt = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
 export function num(value: number | null | undefined): string {

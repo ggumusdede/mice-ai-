@@ -78,6 +78,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (k === 'fxRateTypeForReporting' && !(FX_RATE_TYPES as readonly string[]).includes(String(v))) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         // v0.5-A (S-06 / S-07): enum and ratio rules
         if (k === 'depositFirstMode' && !['warn', 'block'].includes(String(v))) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
+        // v0.5-C §20.8: default enforcement of customer compliance rules on field extras
+        if (k === 'fieldExtraComplianceDefault' && !['warn', 'block'].includes(String(v))) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         if ((k === 'quoteFxBufferDefault' || k === 'quoteFxBufferMax') && Number(v) > 0.5) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         // PRD v0.5 §20 kurallar A: ratios / bands / time
         if (['fxBankSpread', 'quoteFxBufferSuggestion', 'fxRiskAlertThreshold', 'quoteCurrencyDominantShare', 'targetMarkup'].includes(k) && Number(v) > 1) {

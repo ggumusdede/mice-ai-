@@ -12,12 +12,12 @@ import { MoneyRules } from '../../components/MoneyRules';
 
 /** Keys whose values are fractions → edited as %. */
 const FRACTION_KEYS = new Set<keyof TenantRules>(['targetMarginMin', 'goodPriceAdvantage', 'goodPriceVsMedian', 'automationSampleRate', 'aiConfidenceThreshold', 'accommodationTaxRate']);
-const SCALAR_KEYS: (keyof TenantRules)[] = [
-  'targetMarginMin', 'goodPriceAdvantage', 'goodPriceVsMedian', 'customerOptionBusinessDays', 'quoteTargetBusinessDays', 'quoteFollowupBusinessDays',
-  'optionExpiryWarningDays', 'quoteOptionsMin', 'quoteOptionsMax', 'rfqMinSuppliers', 'rfqMaxSuppliers', 'rfqReminderHours', 'rfqCallTaskHours',
-  'maxNegotiationRounds', 'fieldExtraPerItemLimitTry', 'fieldExtraPerProjectLimitTry', 'unbilledPaymentEscalationDays', 'closingDeadlineDays',
-  'automationPromotionThreshold', 'automationSampleRate', 'aiConfidenceThreshold', 'lowSupplierScore', 'guestDataRetentionDays', 'accommodationTaxRate',
-  'criticalPushFallbackMinutes',
+/** The scalar rules, in plain-language groups so the page reads as a few short lists instead of one wall of 25 fields. */
+const SCALAR_GROUPS: { title: string; keys: (keyof TenantRules)[] }[] = [
+  { title: 'Teklif ve fiyat', keys: ['targetMarginMin', 'goodPriceAdvantage', 'goodPriceVsMedian', 'customerOptionBusinessDays', 'quoteTargetBusinessDays', 'quoteFollowupBusinessDays', 'optionExpiryWarningDays', 'quoteOptionsMin', 'quoteOptionsMax', 'accommodationTaxRate'] },
+  { title: 'Tedarikçi ve RFQ', keys: ['rfqMinSuppliers', 'rfqMaxSuppliers', 'rfqReminderHours', 'rfqCallTaskHours', 'maxNegotiationRounds', 'lowSupplierScore'] },
+  { title: 'Saha, finans ve kapanış', keys: ['fieldExtraPerItemLimitTry', 'fieldExtraPerProjectLimitTry', 'unbilledPaymentEscalationDays', 'closingDeadlineDays'] },
+  { title: 'Otomasyon, yapay zekâ, bildirim ve KVKK', keys: ['automationPromotionThreshold', 'automationSampleRate', 'aiConfidenceThreshold', 'criticalPushFallbackMinutes', 'guestDataRetentionDays'] },
 ];
 
 /** [Ürün kararı] boolean rules (docs/09 G-15 … G-17); defaults are the conservative option. */
@@ -48,7 +48,9 @@ export function RulesPage() {
   if (res.error && !res.data) return <ErrorBox error={res.error} onRetry={() => void res.reload()} />;
   if (!rules) return <Loading />;
 
-  const changed = (Object.keys(rules) as (keyof TenantRules)[]).filter((k) => JSON.stringify(rules[k]) !== JSON.stringify(res.data?.[k]));
+  // baseline = what the form was filled with: a key an older API does not return yet (default) is not a change
+  const baseline: TenantRules = { ...DEFAULT_RULES, ...res.data };
+  const changed = (Object.keys(rules) as (keyof TenantRules)[]).filter((k) => JSON.stringify(rules[k]) !== JSON.stringify(baseline[k]));
   const setTier = (i: number, patch: Partial<MarkupTier>) => setRules({ ...rules, markupTiers: rules.markupTiers.map((x, j) => (j === i ? { ...x, ...patch } : x)) });
 
   return (
@@ -122,21 +124,30 @@ export function RulesPage() {
       ) : null}
 
       <Card title={t.admin.rules}>
+        {SCALAR_GROUPS.map((g) => (
+          <section key={g.title} className="rules-group">
+            <h3 className="rules-group__title">{g.title}</h3>
+            <div className="rules-grid">
+              {g.keys.map((k) => {
+                const v = rules[k] as number;
+                const frac = FRACTION_KEYS.has(k);
+                const id = `rule-${k}`;
+                return (
+                  <div key={k} className={`field ${changed.includes(k) ? 'field--changed' : ''}`}>
+                    <label className="field__label" htmlFor={id}>{t.ruleLabels[k] ?? k}</label>
+                    <span className="input-affix">
+                      <input id={id} className="input" type="number" step="any" disabled={!isAdmin} value={frac ? +(v * 100).toFixed(4) : v} onChange={(e) => setRules({ ...rules, [k]: frac ? Number(e.target.value) / 100 : Number(e.target.value) })} />
+                      {frac ? <span>%</span> : null}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+        <section className="rules-group">
+          <h3 className="rules-group__title">Genel</h3>
         <div className="rules-grid">
-          {SCALAR_KEYS.map((k) => {
-            const v = rules[k] as number;
-            const frac = FRACTION_KEYS.has(k);
-            const id = `rule-${k}`;
-            return (
-              <div key={k} className={`field ${changed.includes(k) ? 'field--changed' : ''}`}>
-                <label className="field__label" htmlFor={id}>{t.ruleLabels[k] ?? k}</label>
-                <span className="input-affix">
-                  <input id={id} className="input" type="number" step="any" disabled={!isAdmin} value={frac ? +(v * 100).toFixed(4) : v} onChange={(e) => setRules({ ...rules, [k]: frac ? Number(e.target.value) / 100 : Number(e.target.value) })} />
-                  {frac ? <span>%</span> : null}
-                </span>
-              </div>
-            );
-          })}
           <div className="field">
             <label className="field__label" htmlFor="rule-prefix">{t.ruleLabels.projectCodePrefix}</label>
             <input id="rule-prefix" className="input" disabled={!isAdmin} value={rules.projectCodePrefix} onChange={(e) => setRules({ ...rules, projectCodePrefix: e.target.value })} />
@@ -156,6 +167,7 @@ export function RulesPage() {
             </span>
           </div>
         </div>
+        </section>
       </Card>
 
       <Card title="Ürün kararları — gizlilik ve otomasyon">
@@ -173,7 +185,7 @@ export function RulesPage() {
               <label key={key} className="row">
                 <input type="checkbox" disabled={!isAdmin} checked={rules.neverAutomateKinds.includes(key)}
                   onChange={(e) => setRules({ ...rules, neverAutomateKinds: e.target.checked ? [...rules.neverAutomateKinds, key] : rules.neverAutomateKinds.filter((x) => x !== key) })} />
-                <span>{label} <span className="muted small mono">{key}</span></span>
+                <span title={key}>{label}</span>
               </label>
             ))}
           </fieldset>

@@ -15,9 +15,21 @@
 | Çevrimdışı | Bağlantı `@capacitor/network` ile izlenir (kuyruk + saha paketi); saha paketi anahtarı Keychain / Keystore'da | `api/hooks.ts` `useOnline`, `OfflineQueueProvider.tsx`, `lib/fieldPack.ts` `NativePackStore` |
 | Derin linkler | Universal Links / App Links: `/q/`, `/s/rfq/`, `/r/`, `/e/`, `/survey/`, `/projeler`, `/devir/` uygulama yüklüyse uygulamada açılır | `apps/web/public/.well-known/*`, `docker/nginx/default.conf.template`, `AndroidManifest.xml`, `App.entitlements` |
 | "Projeye ilet" | Android paylaş menüsü (metin) → `/ilet` (PWA share target ile aynı sayfa); iOS paylaşım uzantısı planı §6 | `MainActivity.java`, `pages/ForwardToProject.tsx` |
-| UX | Açılışta rolün ana ekranı (yönetici/ekip → Karar kutusu, saha → Saha), güvenli alan boşlukları, tarayıcı davranışı yok (lastik bant kaydırma, uzun basma menüsü), onayda kısa titreşim, PDF/Excel işletim sistemi paylaş/önizle sayfasında | `components/NativeBridge.tsx`, `styles.css` (`html.native`), `platform.ts` `hapticSuccess` / `openFileNative` |
+| UX | Açılışta rolün ana ekranı (yönetici/ekip → Karar kutusu, saha → Saha, mali müşavir → Finans), güvenli alan boşlukları (yatay çentikte sekme çubuğu, soru çubuğu ve alt sayfalar dahil), tarayıcı davranışı yok (lastik bant kaydırma, uzun basma menüsü), onayda kısa titreşim (karar kutusu — teklif onayı, ceza kartı, pazarlık — ve prim onayı), dokunmatik ekranda her düğmede ≥ 44 px dokunma alanı, PDF/Excel işletim sistemi paylaş/önizle sayfasında | `components/NativeBridge.tsx`, `styles.css` (`html.native`), `platform.ts` `hapticSuccess` / `openFileNative` |
 | Simge / açılış ekranı | PWA simgesinden üretilmiş **yer tutucular** (§9) | `apps/mobile/assets/*.png`, `npm run assets -w apps/mobile` |
 | CI | `mobile-sync` (native web build + `cap sync`, yerel derleme yok) ve `android-debug-build` (`./gradlew assembleDebug`) | `.github/workflows/ci.yml` |
+
+### v0.5 yeni ekranlar — mobil kontrol (05.12.2026)
+
+| Akış | Biyometri | Titreşim | Not |
+|---|---|---|---|
+| Müşteri teklifi onayı (`quote_approval`) | her seferinde; uygulamada cihaz anahtarı (`biometricAssertion(decisionId)`), webde WebAuthn | ✓ | karar kutusu alt sayfası |
+| İptal / kişi düşüşü ceza kartı (`condition_risk`, `cancellation_penalty`) | sunucunun `requiresBiometric` kararına göre, aynı yol | ✓ | tutarı yönetici yazar |
+| Prim onayı (`/prim`) | her onayda; karara bağlı olmayan challenge (`decisionId` yok) | ✓ | mali müşavir salt okur |
+| Acil devir-teslim | aynı `biometricAssertion()` | — | |
+
+Doğrulama (Linux container): `vite build --mode native` + `npx cap sync` (iOS + Android) başarılı; `dist-native` tarayıcıda Capacitor
+iOS köprüsü taklidiyle açıldığında yönetici `/`, saha `/saha`, mali müşavir `/finans` ekranına iniyor. Yerel derleme yapılmadı.
 
 ## 2. Biyometrik onay — neden cihaz anahtarı, neden WebView içinde WebAuthn değil
 

@@ -5,7 +5,7 @@
 import type { CustomerDocument, PenaltyEstimate, PenaltyLine, PenaltySchedule, SupplierOffer, SupplierVolume } from '@mice/shared';
 import {
   attritionPenaltyAmount, cancellationPenaltyPct, daysBetweenDates, documentExpiry, fxRiskCheck, lineMultiplier, localDate, negotiationApprover,
-  normalizePenaltySchedule, penaltyScheduleUsable, round2, validateCustomerPenaltyCharge, validateIban, volumeArgument,
+  normalizePenaltySchedule, penaltyScheduleUsable, round2, supplierBankingCheck, validateCustomerPenaltyCharge, validateIban, volumeArgument,
 } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
@@ -257,16 +257,23 @@ export async function rfqReminderCard(ctx: Ctx, rfqId: string, now: Date): Promi
 }
 
 // ================================================================ §20.6 IBAN at payment request
-/** Payment request to a supplier needs a valid IBAN on the supplier record (409 SUPPLIER_IBAN_REQUIRED). */
+/** Payment request to a supplier needs its bank details (409): IBAN countries → valid IBAN (SUPPLIER_IBAN_REQUIRED, as before);
+ *  v0.5-C §20.11 other countries (US, CN, JP …) → SWIFT/BIC + account no + bank name/address + beneficiary
+ *  (SUPPLIER_BANK_DETAILS_REQUIRED) — or a valid IBAN. */
 export async function assertSupplierIban(ctx: Ctx, supplierId: string | null | undefined): Promise<void> {
   if (!supplierId) return;
-  const s = (await ctx.db.query('SELECT name, iban FROM suppliers WHERE id = $1', [supplierId])).rows[0];
+  const s = (await ctx.db.query(
+    'SELECT name, iban, country, swift_bic, bank_account_no, bank_name, bank_address, beneficiary_name FROM suppliers WHERE id = $1', [supplierId])).rows[0];
   if (!s) return;
-  const v = validateIban(s.iban);
-  if (!v.ok) {
+  const b = supplierBankingCheck({ country: s.country, iban: s.iban, swiftBic: s.swift_bic, accountNumber: s.bank_account_no, bankName: s.bank_name, bankAddress: s.bank_address, beneficiaryName: s.beneficiary_name }, validateIban);
+  if (b.paymentReady) return;
+  if (b.scheme === 'iban') {
+    const v = validateIban(s.iban);
     throw conflict(`${s.name}: ödeme talebi için tedarikçi kartında geçerli IBAN gerekli${s.iban ? ` (${v.reason})` : ''} — Tedarikçiler → ${s.name} → Banka bilgisi`,
-      'SUPPLIER_IBAN_REQUIRED', { supplierId });
+      'SUPPLIER_IBAN_REQUIRED', { supplierId, missing: b.missing });
   }
+  throw conflict(`${s.name} (${s.country}): yurt dışı ödeme için banka bilgisi eksik — ${b.missing.join(', ')}. Tedarikçiler → ${s.name} → Banka bilgisi`,
+    'SUPPLIER_BANK_DETAILS_REQUIRED', { supplierId, missing: b.missing, scheme: b.scheme });
 }
 
 // ================================================================ §20.7 yearly volume

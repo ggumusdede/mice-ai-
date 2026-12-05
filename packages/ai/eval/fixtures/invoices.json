@@ -118,5 +118,109 @@
    "foreign"
   ],
   "origin": "synthetic"
+ },
+ {
+  "id": "inv-de-01",
+  "docType": "invoice",
+  "language": "de",
+  "source": "text",
+  "today": "2026-11-20",
+  "input": {
+   "text": "Spreeufer Tagungshotel GmbH\nUSt-IdNr.: DE123456789\nRechnung Nr.: RE-2027-04518\nRechnungsdatum: 18.03.2027\nFällig am: 17. April 2027\nÜbernachtung 20 DZ x 2 Nächte: 7.560,00 EUR\nÜbernachtung 20 EZ x 2 Nächte: 6.360,00 EUR\nTagungsraum 2 Tage: 2.500,00 EUR\nNettobetrag: 16.420,00 EUR\nMwSt 7 %: 974,40 EUR\nMwSt 19 %: 475,00 EUR\nGesamtbetrag: 17.869,40 EUR\nBitte überweisen Sie den Betrag auf IBAN DE89 3704 0044 0532 0130 00, BIC COBADEFFXXX."
+  },
+  "gold": {
+   "invoiceNo": "RE-2027-04518",
+   "supplierName": "Spreeufer Tagungshotel GmbH",
+   "issueDate": "2027-03-18",
+   "dueDate": "2027-04-17",
+   "currency": "EUR",
+   "netAmount": 16420,
+   "vatAmount": 1449.4,
+   "totalAmount": 17869.4
+  },
+  "tags": [
+   "outbound",
+   "mwst",
+   "two-vat-rates"
+  ],
+  "origin": "synthetic"
+ },
+ {
+  "id": "inv-es-01",
+  "docType": "invoice",
+  "language": "es",
+  "source": "text",
+  "today": "2026-11-20",
+  "input": {
+   "text": "Proveedor: Hotel Mirador del Puerto S.L.\nCIF: B12345678\nFactura nº: FV-2027/0193\nFecha de emisión: 15/05/2027\nFecha de vencimiento: 14 de junio de 2027\nAlojamiento 30 hab. x 3 noches: 13.050,00 EUR\nSala de reuniones: 4.800,00 EUR\nBase imponible: 17.850,00 EUR\nIVA: 2.313,00 EUR\nTotal factura: 20.163,00 EUR"
+  },
+  "gold": {
+   "invoiceNo": "FV-2027/0193",
+   "supplierName": "Hotel Mirador del Puerto S.L.",
+   "issueDate": "2027-05-15",
+   "dueDate": "2027-06-14",
+   "currency": "EUR",
+   "netAmount": 17850,
+   "vatAmount": 2313,
+   "totalAmount": 20163
+  },
+  "tags": [
+   "outbound",
+   "iva",
+   "es-date"
+  ],
+  "origin": "synthetic"
+ },
+ {
+  "id": "inv-fr-01",
+  "docType": "invoice",
+  "language": "fr",
+  "source": "text",
+  "today": "2026-11-20",
+  "input": {
+   "text": "Fournisseur: Château des Congrès SAS\nFacture n° FA27-1104\nDate de facture: 02/06/2027\nÉchéance: 02/07/2027\nHébergement 25 chambres x 2 nuits: 9 500,00 EUR\nSalle plénière: 3 200,00 EUR\nTotal HT: 12 700,00 EUR\nTVA: 1 590,00 EUR\nTotal TTC: 14 290,00 EUR"
+  },
+  "gold": {
+   "invoiceNo": "FA27-1104",
+   "supplierName": "Château des Congrès SAS",
+   "issueDate": "2027-06-02",
+   "dueDate": "2027-07-02",
+   "currency": "EUR",
+   "netAmount": 12700,
+   "vatAmount": 1590,
+   "totalAmount": 14290
+  },
+  "tags": [
+   "outbound",
+   "tva",
+   "space-thousands"
+  ],
+  "origin": "synthetic"
+ },
+ {
+  "id": "inv-ar-01",
+  "docType": "invoice",
+  "language": "ar",
+  "source": "text",
+  "today": "2026-11-20",
+  "input": {
+   "text": "Desert Pearl Hotel LLC - فندق لؤلؤة الصحراء\nTRN: 100234567800003\nTax Invoice No. / رقم الفاتورة: DPH-77821\nInvoice Date / تاريخ الفاتورة: ٢٠/٠٣/٢٠٢٧\nDue Date / تاريخ الاستحقاق: ١٩/٠٤/٢٠٢٧\nAccommodation 15 rooms x 3 nights: 1,234.50 USD\nMeeting room: 2,000.00 USD\nSubtotal / المجموع الفرعي: 3,234.50 USD\nVAT 5% / ضريبة القيمة المضافة: 161.73 USD\nTotal Amount Due / الإجمالي: 3,396.23 USD"
+  },
+  "gold": {
+   "invoiceNo": "DPH-77821",
+   "supplierName": "Desert Pearl Hotel LLC",
+   "issueDate": "2027-03-20",
+   "dueDate": "2027-04-19",
+   "currency": "USD",
+   "netAmount": 3234.5,
+   "vatAmount": 161.73,
+   "totalAmount": 3396.23
+  },
+  "tags": [
+   "outbound",
+   "bilingual-ar-en",
+   "arabic-indic-digits"
+  ],
+  "origin": "synthetic"
  }
 ]

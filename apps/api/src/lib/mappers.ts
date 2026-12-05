@@ -4,7 +4,7 @@ import type {
   GeneratedDocument, InboundMessage, MessageDraft, Project, Quote, QuoteLine, Rfq, ServiceItem, Supplier, SupplierOffer,
   Task, User, AiActionType,
 } from '@mice/shared';
-import { supplierAccreditationGaps } from '@mice/domain';
+import { eventTimezone, supplierAccreditationGaps } from '@mice/domain';
 import { iso } from './dates.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -37,7 +37,11 @@ export function mapSupplier(r: Row): Supplier {
     accreditationWarnings: supplierAccreditationGaps({
       taxOffice: r.tax_office, taxNumber: r.tax_number, invoiceTitle: r.invoice_title, invoiceAddress: r.invoice_address, iban: r.iban,
       contactName: r.contact_name, contactPhone: r.contact_phone ?? r.phone, contactEmail: r.contact_email ?? r.email, signatoryName: r.signatory_name, country: r.country ?? 'TR', foreignTaxId: r.foreign_tax_id ?? null,
+      swiftBic: r.swift_bic, accountNumber: r.bank_account_no, bankName: r.bank_name, bankAddress: r.bank_address, beneficiaryName: r.beneficiary_name,
     }),
+    // (additive, v0.5-C §20.11) residence + foreign bank details
+    country: r.country ?? 'TR', foreignTaxId: r.foreign_tax_id ?? null, swiftBic: r.swift_bic ?? null, bankAccountNumber: r.bank_account_no ?? null,
+    bankName: r.bank_name ?? null, bankAddress: r.bank_address ?? null, beneficiaryName: r.beneficiary_name ?? null,
   };
 }
 
@@ -65,6 +69,8 @@ export function mapProject(r: Row): Project {
     customerWaitMinutes: r.customer_wait_minutes, eventEndedAt: iso(r.event_ended_at), closedAt: iso(r.closed_at),
     createdAt: iso(r.created_at)!, historical: r.historical === true,
     baseCurrency: r.base_currency ?? 'EUR',
+    // (additive, v0.5-C §20.11) event country + local zone (project value, else the country default)
+    eventCountry: r.event_country ?? 'TR', eventTimezone: eventTimezone({ eventTimezone: r.event_timezone, eventCountry: r.event_country }).tz,
   };
 }
 

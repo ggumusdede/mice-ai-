@@ -8,7 +8,7 @@ import { StepProgress } from '../../components/StepProgress';
 import { Icon } from '../../components/Icon';
 import { BottomSheet } from '../../components/BottomSheet';
 import { useToast } from '../../components/Toast';
-import { Button, EmptyState, ErrorBox, Loading, Pill, TextArea, type Tone } from '../../components/ui';
+import { Button, EmptyState, ErrorBox, Loading, Pill, TextArea, useActiveTabInView, type Tone } from '../../components/ui';
 import { ProjectContext } from './ProjectContext';
 import { SidePanel } from './SidePanel';
 import { AskBar } from './AskBar';
@@ -35,6 +35,7 @@ export function ProjectPage() {
   const ctx = useMemo(() => (res.data ? { detail: res.data, reload: res.reload } : null), [res.data, res.reload]);
   const [outcomeOpen, setOutcomeOpen] = useState<null | 'won' | 'lost'>(null);
   const canSeeFinancials = useCanSeeFinancials();
+  const tabsRef = useActiveTabInView<HTMLElement>(`${tab}:${ctx ? 1 : 0}`);
 
   if (res.error && !res.data) return <div className="page"><ErrorBox error={res.error} onRetry={() => void res.reload()} /></div>;
   if (!ctx) return <div className="page"><Loading /></div>;
@@ -99,7 +100,7 @@ export function ProjectPage() {
           )}
         </section>
 
-        <nav className="tabs" aria-label="Proje bölümleri">
+        <nav ref={tabsRef} className="tabs" aria-label="Proje bölümleri">
           {tabs.map((k) => (
             <NavLink key={k} to={`/projeler/${id}/${k === 'overview' ? '' : k}`} end className={() => `tabs__tab ${current === k ? 'is-active' : ''}`} aria-current={current === k ? 'page' : undefined}>
               {t.project.tabs[k]}

@@ -14,6 +14,11 @@ export interface ScopeView {
   taxNotes: { supplierId: string | null; supplierName: string | null; country: string; kind: string; rule: ForeignServiceTaxRule }[];
   ticketFlow: { mode: string; title: string; note: string };
   iataStatus: IataStatus;
+  /** (v0.5-C) the event's local zone, its source and the difference to İstanbul / the agency ("+2 sa") */
+  eventTimezone?: string;
+  eventTimezoneSource?: 'project' | 'country' | 'fallback';
+  agencyTimezone?: string;
+  timeDifference?: string | null;
 }
 
 export const v05bApi = {

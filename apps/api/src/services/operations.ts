@@ -1,7 +1,7 @@
 // §7 Adım 6 Operasyon takibi: operations calendar from the signed contract (tasks to the responsible role), field extras
 // (§17.1 / §17.7 limits + customer one-tap approval + reflect decision), field issues, daily 3-line summary, change flow.
 import type { ContractFields, DailySummary, FieldExtra, FieldExtraInput, FieldIssue, FieldIssueInput, Role } from '@mice/shared';
-import { changeImpact, fieldExtraNeedsAdmin, operationsCalendar, roleCan, startOfLocalDate, type OpsTaskSpec } from '@mice/domain';
+import { changeImpact, eventTimezone, fieldExtraNeedsAdmin, operationsCalendar, roleCan, startOfLocalDate, type OpsTaskSpec } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
 import { badRequest, conflict, forbidden, gone, notFound } from '../errors.js';
@@ -14,6 +14,7 @@ import { createDraft, sendDraft } from './drafts.js';
 import { agencyBase, currentFx, toEur } from './fx.js';
 import { getProjectRow, setStep } from './projects.js';
 import { notify } from './notifications.js';
+import { fieldExtraComplianceFor } from './outbound.js';
 import type { PublicExtraView } from '@mice/shared';
 
 // ------------------------------------------------------------------ operations calendar (on contract signature)
@@ -46,8 +47,9 @@ export async function generateOperationsCalendar(ctx: Ctx, contractId: string): 
   const p = await getProjectRow(ctx, c.project_id);
   const eventStart = (c.fields as ContractFields)?.startDate ?? p.start_date;
   if (!eventStart) return 0;
-  const rules = await ctx.rules();
-  const tz = rules.businessHours.timezone;
+  // v0.5-C §20.11: contract deadlines and the event-day checklist are dates of the EVENT (supplier's / venue's local calendar) →
+  // the task is due 10:00 event-local time. Business time (SLA) elsewhere stays in the agency zone.
+  const tz = eventTimezone({ eventTimezone: p.event_timezone, eventCountry: p.event_country }).tz;
   const supplier = (await ctx.db.query('SELECT name FROM suppliers WHERE id = $1', [c.supplier_id])).rows[0];
   const kinds = new Set<string>((await ctx.db.query('SELECT kind FROM service_items WHERE id = ANY($1)', [c.service_item_ids])).rows.map((r) => r.kind));
   const relevant = relevantKinds(kinds);
@@ -77,6 +79,7 @@ function mapExtra(r: Row): FieldExtra & { adminStatus: string; customerApprovedA
     needsAdminApproval: r.needs_admin_approval, customerApprovedAt: iso(r.customer_approved_at), customerApproverName: r.customer_approver_name,
     reflectedToCustomer: r.reflected_to_customer, notReflectedReason: r.not_reflected_reason, createdAt: iso(r.created_at)!,
     adminStatus: r.admin_status, customerApprovedAmountTry: r.customer_approved_amount_try != null ? Number(r.customer_approved_amount_try) : null,
+    complianceWarnings: r.compliance_warnings ?? [],
   };
 }
 
@@ -98,22 +101,36 @@ export async function createFieldExtra(ctx: Ctx, projectId: string, input: Field
   const soFar = Number((await ctx.db.query(
     `SELECT COALESCE(sum(amount_try), 0) AS s FROM field_extras WHERE project_id = $1 AND admin_status <> 'rejected'`, [projectId])).rows[0].s);
   const needsAdmin = fieldExtraNeedsAdmin(input.amountTry, soFar, { perItem: rules.fieldExtraPerItemLimitTry, perProject: rules.fieldExtraPerProjectLimitTry });
+  // v0.5-C §20.8: customer compliance rules (per-person limit, forbidden item) → warning; refused only when the rule says 'block'
+  const compliance = await fieldExtraComplianceFor(ctx, p, input.description, input.amountTry, soFar);
+  if (compliance.blocked) {
+    throw conflict(`Müşteri kuralı bu ekstraya izin vermiyor: ${compliance.violations.filter((v) => v.enforcement === 'block').map((v) => v.message).join(' · ')}`,
+      'COMPLIANCE_BLOCKED', { violations: compliance.violations });
+  }
+  const warnings = compliance.violations.map(({ enforcement: _e, ...v }) => v);
   const customer = p.customer_id ? (await ctx.db.query('SELECT name, contacts FROM customers WHERE id = $1', [p.customer_id])).rows[0] : null;
   const phone = input.customerPhone?.trim() || (customer?.contacts ?? []).find((c: { phone?: string }) => c.phone)?.phone || null;
   const row = (await ctx.db.query(
-    `INSERT INTO field_extras (tenant_id, project_id, description, amount_try, entered_by, needs_admin_approval, admin_status, customer_phone, offline_client_id)
-     VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-    [projectId, input.description, input.amountTry, user.id, needsAdmin, needsAdmin ? 'pending' : 'not_required', phone, input.clientId ?? null])).rows[0];
+    `INSERT INTO field_extras (tenant_id, project_id, description, amount_try, entered_by, needs_admin_approval, admin_status, customer_phone, offline_client_id, compliance_warnings)
+     VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
+    [projectId, input.description, input.amountTry, user.id, needsAdmin, needsAdmin ? 'pending' : 'not_required', phone, input.clientId ?? null, JSON.stringify(warnings)])).rows[0];
 
   if (needsAdmin) {
     const d = await createDecision(ctx, {
       projectId, kind: 'field_extra', badge: 'critical', urgent: true,
       summary: `${p.code}: saha ekstrası ${input.amountTry.toLocaleString('tr-TR')} TL — limit aşıldı (${input.description})`,
-      detail: { fieldExtraId: row.id, amountTry: input.amountTry, projectTotalBeforeTry: soFar, perItemLimitTry: rules.fieldExtraPerItemLimitTry, perProjectLimitTry: rules.fieldExtraPerProjectLimitTry, enteredBy: user.fullName },
-      aiNote: `Kalem limiti ${rules.fieldExtraPerItemLimitTry.toLocaleString('tr-TR')} TL, proje limiti ${rules.fieldExtraPerProjectLimitTry.toLocaleString('tr-TR')} TL (§17.1). Müşteri onayı her durumda ayrıca kaydedilir.`,
+      detail: { fieldExtraId: row.id, amountTry: input.amountTry, projectTotalBeforeTry: soFar, perItemLimitTry: rules.fieldExtraPerItemLimitTry, perProjectLimitTry: rules.fieldExtraPerProjectLimitTry, enteredBy: user.fullName,
+        ...(warnings.length ? { complianceWarnings: warnings.map((w) => w.message) } : {}) },
+      aiNote: `Kalem limiti ${rules.fieldExtraPerItemLimitTry.toLocaleString('tr-TR')} TL, proje limiti ${rules.fieldExtraPerProjectLimitTry.toLocaleString('tr-TR')} TL (§17.1). Müşteri onayı her durumda ayrıca kaydedilir.${warnings.length ? ` Müşteri uyum kuralı uyarısı: ${warnings.map((w) => w.message).join(' · ')}` : ''}`,
       requiredRole: 'admin', entityType: 'field_extra', entityId: row.id, primaryActionLabel: 'Face ID ile onayla',
     });
     await ctx.db.query('UPDATE field_extras SET admin_decision_id = $2 WHERE id = $1', [row.id, d.id]);
+  } else if (warnings.length) {
+    // within the limits (no admin card) but against a customer rule → the admin is told (information, never a block)
+    const admins = (await ctx.db.query(`SELECT id FROM users WHERE role = 'admin' AND active`)).rows.map((r) => r.id);
+    if (admins.length) {
+      await notify(ctx, { userIds: admins, priority: 'routine', title: `${p.code}: saha ekstrası müşteri kuralına takılıyor — ${input.description} (${warnings.map((w) => w.message).join(' · ')})`, projectId, entityType: 'field_extra', entityId: row.id });
+    }
   }
 
   // customer's written approval is ALWAYS recorded: one-tap link via SMS / WhatsApp (sent by the field lead — a human action)

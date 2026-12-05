@@ -14,6 +14,7 @@ import {
 import { createPerson, createSession, patchPerson, patchSession, programView } from '../services/programme.js';
 import { loadSsoConfig, SSO_PROVIDERS, ssoCallback, ssoExchange, ssoStartUrl, SsoError, withParams } from '../services/sso.js';
 import { getProjectRow } from '../services/projects.js';
+import { assertTimeZone, eventTimeInfo } from '../services/outbound.js';
 
 const auth = { preHandler: requireAuth };
 const hm = z.string().regex(/^\d{2}:\d{2}$/);
@@ -153,16 +154,25 @@ export async function v05bRoutes(app: FastifyInstance): Promise<void> {
         const r = foreignTaxTreatment(rules.foreignServiceTaxRules, { supplierCountry: 'TR', eventCountry, serviceKind: 'other' });
         if (r) taxNotes.push({ supplierId: null, supplierName: null, country: 'TR', kind: 'other', rule: r });
       }
-      return { eventCountry, outbound: isForeignCountry(eventCountry), taxNotes, ticketFlow: ticketFlow(rules.iataStatus), iataStatus: rules.iataStatus };
+      // v0.5-C §20.11: event local time zone (project value or the country default) next to the agency zone
+      const time = await eventTimeInfo(ctx, p);
+      return { eventCountry, outbound: isForeignCountry(eventCountry), taxNotes, ticketFlow: ticketFlow(rules.iataStatus), iataStatus: rules.iataStatus,
+        eventTimezone: time.eventTimezone, eventTimezoneSource: time.source, agencyTimezone: time.agencyTimezone, timeDifference: time.offsetLabel };
     });
   });
   app.patch('/api/projects/:id/scope', auth, async (req) => {
     const { id } = parse(idParam, req.params);
-    const b = parse(z.object({ eventCountry: country }), req.body);
+    // v0.5-C: eventTimezone (IANA) — null = the event country's default zone
+    const b = parse(z.object({ eventCountry: country.optional(), eventTimezone: z.string().max(64).nullable().optional() })
+      .refine((x) => x.eventCountry !== undefined || x.eventTimezone !== undefined, 'eventCountry veya eventTimezone gerekli'), req.body);
     return asUser(req, async (ctx) => {
       await getProjectRow(ctx, id);
-      await ctx.db.query('UPDATE projects SET event_country = $2 WHERE id = $1', [id, b.eventCountry]);
-      return { eventCountry: b.eventCountry, outbound: isForeignCountry(b.eventCountry) };
+      if (b.eventTimezone) assertTimeZone(b.eventTimezone);
+      if (b.eventCountry !== undefined) await ctx.db.query('UPDATE projects SET event_country = $2 WHERE id = $1', [id, b.eventCountry]);
+      if (b.eventTimezone !== undefined) await ctx.db.query('UPDATE projects SET event_timezone = $2 WHERE id = $1', [id, b.eventTimezone || null]);
+      const p = await getProjectRow(ctx, id);
+      const time = await eventTimeInfo(ctx, p);
+      return { eventCountry: p.event_country, outbound: isForeignCountry(p.event_country), eventTimezone: time.eventTimezone, eventTimezoneSource: time.source, timeDifference: time.offsetLabel };
     }, ['admin', 'clerk_sales', 'clerk_ops']);
   });
   app.get('/api/suppliers/:id/origin', auth, async (req) => {

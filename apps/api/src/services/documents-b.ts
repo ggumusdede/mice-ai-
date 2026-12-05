@@ -7,7 +7,7 @@
 // `view_guest_pii`, masked labels for everyone else.
 import ExcelJS from 'exceljs';
 import type { ProfitSummary, RealizedFx } from '@mice/shared';
-import { roleCan } from '@mice/domain';
+import { eventTimezone, roleCan } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { programDocumentData } from './programme.js';
 import { conflict } from '../errors.js';
@@ -248,12 +248,16 @@ export function registerPhaseBDocuments(): void {
       days, undated, agenda,
       speakers: [...prog.people.values()].filter((x) => x.status === 'active').map((x) => ({ fullName: x.fullName, role: x.role, organisation: x.organisation, title: x.title })),
     };
+    const evTz = eventTimezone({ eventTimezone: p.event_timezone, eventCountry: p.event_country }).tz;
     const agendaCols = [{ label: 'Saat', width: 75 }, { label: 'Oturum', width: 200 }, { label: 'Salon', width: 90 }, { label: 'Konuşmacı', width: 150 }];
     const cols = [{ label: 'Hizmet', width: 85 }, { label: 'Açıklama', width: 190 }, { label: 'Tedarikçi', width: 120 }, { label: 'Miktar', width: 120 }];
     const pdf = await renderPdf({
       header: {
         agencyName: await tenantName(ctx), title: `Etkinlik programı — ${p.code}`, subtitle: p.title ?? undefined,
-        meta: [['Müşteri', p.customer_name ?? '-'], ['Mekân', p.venue_name ?? '-'], ['Tarih', `${p.start_date ?? '?'} – ${p.end_date ?? '?'}`], ['Kişi', String(p.pax ?? '-')], ['Belge tarihi', isoDate(ctx.now())]],
+        meta: [['Müşteri', p.customer_name ?? '-'], ['Mekân', p.venue_name ?? '-'], ['Tarih', `${p.start_date ?? '?'} – ${p.end_date ?? '?'}`], ['Kişi', String(p.pax ?? '-')],
+          // v0.5-C §20.11: the agenda is in the event's local time
+          ...(evTz !== (await ctx.rules()).businessHours.timezone ? [['Saatler', `etkinlik yerel saati (${evTz})`] as [string, string]] : []),
+          ['Belge tarihi', isoDate(ctx.now())]],
       },
       sections: [
         ...agenda.map((d) => ({

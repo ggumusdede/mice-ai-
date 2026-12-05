@@ -1,4 +1,5 @@
 // §16.6 Haftalık gelişim raporu (single screen) + §17.10 success metric definitions, and §4 per-user decision data (UserStats).
+import { weeklyDepositExceptionSummary } from './outbound.js';
 import type { TeamPerformanceLostProject, TeamPerformanceReport, TeamPerformanceRow, UserStats, WeeklyReport } from '@mice/shared';
 import { businessMinutesBetween, businessMinutesPerDay, localDate, localParts, median, profitSummary, startOfLocalDate } from '@mice/domain';
 import type { Ctx } from '../context.js';
@@ -120,6 +121,8 @@ export async function weeklyReport(ctx: Ctx, weekStart?: string): Promise<Weekly
     pending: { rules: pn('rule_suggestion'), automations: pn('automation_promotion'), checklist: pn('checklist_question') },
     styleUpdate: await monthlyStyleUpdate(ctx, ws),
     rfqOverrides,
+    // v0.5 docs/12 plan 5: "kapora önce" exceptions of the week (details on the Kapora önce istisnaları screen)
+    depositExceptions: await weeklyDepositExceptionSummary(ctx, from, to),
   };
 }
 

@@ -231,8 +231,13 @@ export interface ProgramSession {
   description: string | null;
   personIds: ID[];
   status: 'active' | 'cancelled';
+  /** (additive, v0.5-C §20.11) day/start/end are EVENT-LOCAL wall times; when the event zone differs from the agency zone this is the
+   *  same slot on the agency clock (dayShift −1 / 0 / +1). */
+  agencyTime?: { day: ISODate; start: string; end: string; dayShift: number } | null;
 }
-export interface ProgramView { sessions: ProgramSession[]; people: ProgramPerson[]; warnings: { code: string; message: string; sessionId?: ID; personId?: ID }[] }
+export interface ProgramView { sessions: ProgramSession[]; people: ProgramPerson[]; warnings: { code: string; message: string; sessionId?: ID; personId?: ID }[];
+  /** (additive, v0.5-C) the event's local zone (session times are in it) and the agency zone */
+  eventTimezone?: string; agencyTimezone?: string; timeDifference?: string | null }
 
 // ================================================================== §20.11 resmi tatiller
 export interface PublicHoliday {

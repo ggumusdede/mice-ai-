@@ -10,6 +10,7 @@ import { useToast } from '../../components/Toast';
 import { Button, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, TextInput, type Tone } from '../../components/ui';
 import { v5 } from '../../i18n/v05a';
 import { SupplierAccreditationCard } from '../../components/SupplierAccreditationCard';
+import { SupplierBankingCard } from '../../components/SupplierBankingCard';
 
 const STATUS_TONE: Record<string, Tone> = { candidate: 'warning', accredited: 'success', passive: 'neutral' };
 
@@ -106,6 +107,7 @@ export function SuppliersPage() {
         </Card>
       ) : null}
       {selected ? <SupplierAccreditationCard key={selected.id} supplier={selected} onClose={() => setSelected(null)} onSaved={(n) => { res.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x))); setSelected(n); }} /> : null}
+      {selected ? <SupplierBankingCard key={`bank-${selected.id}`} supplier={selected} onSaved={() => void res.reload()} /> : null}
       {res.data?.length ? <ContractRatesCard suppliers={res.data} canEdit={isAdmin} /> : null}
     </div>
   );

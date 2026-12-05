@@ -174,7 +174,7 @@ export const tr = {
     manual: 'Manuel giriş', verify: 'Doğrula ve kaydet', lowConfidence: 'Düşük güven — doğrulama gerekli', verified: 'Doğrulandı',
     unitPrice: 'Birim fiyat', vatIncluded: 'KDV dahil', vatRate: 'KDV %', roomType: 'Oda tipi', board: 'Pansiyon',
     addLine: 'Satır ekle', guaranteePax: 'Garanti kişi', paymentTerms: 'Ödeme koşulları', prepaymentRate: 'Ön ödeme %',
-    cancellationTerms: 'İptal koşulları', attritionTerms: 'Attrition', overtimeTerms: 'Overtime', noOffers: 'Henüz teklif yok.',
+    cancellationTerms: 'İptal koşulları', attritionTerms: 'Kişi / oda düşüşü (attrition)', overtimeTerms: 'Fazla mesai (overtime)', noOffers: 'Henüz teklif yok.',
     selectOffer: 'Bu teklifi seç', selected: 'Seçili', accTaxIncluded: 'Konaklama vergisi dahil',
   },
   comparison: {

@@ -1,8 +1,9 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../api/client';
 import { useApi } from '../api/hooks';
 import { useT } from '../i18n';
-import { date, eur, pct, todayISO, weekStartISO } from '../lib/format';
+import { date, eur, money, pct, todayISO, weekStartISO } from '../lib/format';
 import { PageHeader } from '../components/AppShell';
 import { Sparkline } from '../components/Sparkline';
 import { Icon } from '../components/Icon';
@@ -110,6 +111,15 @@ export function WeeklyReportPage() {
             <div className="stats">
               <Stat label={t.report.unreflected} value={eur(r.unreflectedPriceDiffEur)} tone={r.unreflectedPriceDiffEur > 0 ? 'warning' : undefined} />
             </div>
+          </Card>
+
+          {/* docs/12 plan 5: haftalık "kapora önce" istisnaları — tek satır özet, ayrıntı ayrı ekranda */}
+          <Card title="Kapora önce istisnaları" actions={<Link to="/kapora-istisnalari" className="small">Listeyi aç</Link>}>
+            <p className="small" data-testid="weekly-deposit-exceptions">
+              {r.depositExceptions?.count
+                ? `${r.depositExceptions.count} istisna · ${r.depositExceptions.approved} onaylı · ${r.depositExceptions.pending} bekliyor · toplam ${money(r.depositExceptions.totalBase, r.depositExceptions.baseCurrency)}`
+                : 'Bu hafta kapora gelmeden yapılan ödeme yok.'}
+            </p>
           </Card>
 
           <Card title={t.report.pending}>

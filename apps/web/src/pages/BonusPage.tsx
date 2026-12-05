@@ -10,6 +10,7 @@ import { useToast } from '../components/Toast';
 import { Button, Callout, Card, EmptyState, ErrorBox, InlineError, Loading, Pill } from '../components/ui';
 import { money } from '../lib/format';
 import { biometricAssertion, webauthnSupported } from '../lib/webauthn';
+import { hapticSuccess } from '../lib/platform';
 
 const pct = (v: number) => `%${Math.round(v * 1000) / 10}`;
 
@@ -69,7 +70,7 @@ function RuleCard({ panel, onSaved }: { panel: { rule: { name: string; rate: num
         <div className="stack">
           <label className="field"><span className="field__label">Kural adı</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} /></label>
           <label className="field"><span className="field__label">Prim oranı (%) — tahsil edilmiş kâr üzerinden</span><input className="input" type="number" min={0} max={100} step="0.5" value={rate} onChange={(e) => setRate(e.target.value)} /></label>
-          <details><summary className="small">Gelişmiş</summary>
+          <details className="more"><summary>Gelişmiş: asgari proje kârı</summary>
             <label className="field"><span className="field__label">Asgari proje kârı (bunun altında prim yok)</span><input className="input" type="number" min={0} value={min} onChange={(e) => setMin(e.target.value)} /></label>
           </details>
           <InlineError message={err} />
@@ -86,7 +87,7 @@ function ProjectBonus({ row, canEdit, hasRule, onChange }: { row: BonusProjectRo
   return (
     <div className="simple-item" data-project={row.code}>
       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
-        <strong>{row.code}{row.title ? ` · ${row.title}` : ''}</strong>
+        <span className="simple-item__main"><strong>{row.title || row.code}</strong>{row.title ? <><br /><span className="mono muted small">{row.code}</span></> : null}</span>
         {row.outcome !== 'open' ? <span className="muted small">Tahsil edilmiş kâr: <strong>{money(row.base, row.currency)}</strong> · tahsilat {pct(row.collectedRatio)}</span> : null}
       </div>
       {row.lines.length ? (
@@ -116,6 +117,7 @@ function PersonLine({ row, line, canEdit, onChange }: { row: BonusProjectRow; li
     try {
       const biometric = decision === 'approved' ? (webauthnSupported() && !import.meta.env.DEV ? await biometricAssertion() : { method: 'dev' }) : undefined;
       await v05bApi.decideBonus({ projectId: row.projectId, userId: line.userId, decision, note: note.trim() || undefined, biometric });
+      if (decision === 'approved') void hapticSuccess(); // store app: short confirmation tap (no-op on web)
       toast(decision === 'approved' ? 'Prim onaylandı ve kesinleşti' : 'Karar kaydedildi');
       await onChange();
     } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }

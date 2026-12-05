@@ -2,6 +2,20 @@
 // Claude service's post-validation. Turkish-first, with English and basic Russian support.
 import { CURRENCIES, type Currency, type Language } from '@mice/shared';
 
+/** v0.5-C (yabancı belge okuma): DE / ES / FR / PT letters and Arabic-Indic / Persian digits fold 1:1 too, so foreign offers and
+ *  invoices ("März", "emisión", "échéance", "١٥/٠٣/٢٠٢٧") match the same regexes. */
+const FOREIGN_FOLD: Record<string, string> = {
+  'ä': 'a', 'á': 'a', 'à': 'a', 'ã': 'a', 'å': 'a', 'é': 'e', 'è': 'e', 'ê': 'e', 'ë': 'e', 'í': 'i', 'ì': 'i', 'ï': 'i',
+  'ó': 'o', 'ò': 'o', 'ô': 'o', 'õ': 'o', 'ú': 'u', 'ù': 'u', 'ñ': 'n', 'ý': 'y',
+  '٠': '0', '١': '1', '٢': '2', '٣': '3', '٤': '4', '٥': '5', '٦': '6', '٧': '7', '٨': '8', '٩': '9',
+  '۰': '0', '۱': '1', '۲': '2', '۳': '3', '۴': '4', '۵': '5', '۶': '6', '۷': '7', '۸': '8', '۹': '9', '٫': ',', '٬': '.',
+};
+const DIGIT_MAP: Record<string, string> = Object.fromEntries(Object.entries(FOREIGN_FOLD).filter(([k]) => /[٠-٩۰-۹٫٬]/.test(k)));
+/** Arabic-Indic / Persian digits and separators → ASCII (length-preserving). */
+export function normalizeDigits(s: string): string {
+  return /[٠-٩۰-۹٫٬]/.test(s) ? s.replace(/[٠-٩۰-۹٫٬]/g, (c) => DIGIT_MAP[c] ?? c) : s;
+}
+
 /** Turkish-aware lowercase + diacritic folding (ç→c, ğ→g, ı/İ→i, ö→o, ş→s, ü→u, â/î/û→a/i/u). Length-preserving. */
 export function fold(s: string): string {
   let out = '';
@@ -10,7 +24,7 @@ export function fold(s: string): string {
       'İ': 'i', 'I': 'ı', 'Ç': 'ç', 'Ğ': 'ğ', 'Ö': 'ö', 'Ş': 'ş', 'Ü': 'ü', 'Â': 'â', 'Î': 'î', 'Û': 'û',
     };
     const lower = (map[ch] ?? ch).toLowerCase();
-    const f: Record<string, string> = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u' };
+    const f: Record<string, string> = { 'ç': 'c', 'ğ': 'g', 'ı': 'i', 'ö': 'o', 'ş': 's', 'ü': 'u', 'â': 'a', 'î': 'i', 'û': 'u', ...FOREIGN_FOLD };
     const r = f[lower] ?? lower;
     // keep 1:1 length so indexes in folded text map back to the original
     out += r.length === ch.length ? r : ch.length === 1 ? r.slice(0, 1) : r;
@@ -32,7 +46,7 @@ export function round2(n: number): number {
  * "1.500" → 1500, "1.500,50" → 1500.5, "1,500.50" → 1500.5, "12,5" → 12.5, "120" → 120.
  */
 export function parseNumber(raw: string): number | null {
-  const s = raw.replace(/[\s\u00a0']/g, '').replace(/[^\d.,-]/g, '');
+  const s = normalizeDigits(raw).replace(/[\s\u00a0']/g, '').replace(/[^\d.,-]/g, '');
   if (!/\d/.test(s)) return null;
   let norm: string;
   const lastDot = s.lastIndexOf('.');
@@ -52,12 +66,12 @@ export function parseNumber(raw: string): number | null {
 
 // ---------------------------------------------------------------- currency
 const CURRENCY_TOKENS: [RegExp, Currency][] = [
-  [/^(eur|euro|avro|€|евро)$/i, 'EUR'],
+  [/^(eur|euro|euros|avro|€|евро|يورو)$/i, 'EUR'],
   [/^(tl|try|₺|türk lirası|turk lirasi|lira|руб)$/i, 'TRY'],
-  [/^(usd|\$|dolar|dollar|доллар)$/i, 'USD'],
+  [/^(usd|us\$|\$|dolar|dollar|dollars|доллар|دولار)$/i, 'USD'],
   [/^(gbp|£|sterlin|pound)$/i, 'GBP'],
 ];
-export const CURRENCY_RE_SRC = '(?:EUR|EURO|Euro|euro|Avro|avro|€|TL|TRY|₺|USD|\\$|dolar|Dolar|GBP|£|sterlin)';
+export const CURRENCY_RE_SRC = '(?:EUROS|Euros|euros|EUR|EURO|Euro|euro|Avro|avro|€|يورو|TL|TRY|₺|USD|US\\$|\\$|dolar|Dolar|دولار|GBP|£|sterlin)';
 
 export function toCurrency(token: string | null | undefined): Currency | null {
   if (!token) return null;
@@ -67,11 +81,14 @@ export function toCurrency(token: string | null | undefined): Currency | null {
   return (CURRENCIES as readonly string[]).includes(up) ? (up as Currency) : null;
 }
 
-const NUM_SRC = '\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?';
+// v0.5-C: also "1 234,56" (FR / DE with space thousands — only with decimals, so "Tag 1 150 EUR" stays 150), "1 234" with a
+// no-break / narrow no-break space, and Swiss "1'234.50"
+const NUM_SRC = '\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|\\d{1,3}(?: \\d{3})+[.,]\\d{2}|\\d{1,3}(?:[\\u00a0\\u202f]\\d{3})+(?:[.,]\\d{1,2})?|\\d{1,3}(?:\'\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?';
 /** Finds money amounts: "120 EUR", "€120", "1.500,00 TL", "EUR 1,500". */
-export function findMoney(line: string): { amount: number; currency: Currency; index: number; length: number }[] {
+export function findMoney(raw: string): { amount: number; currency: Currency; index: number; length: number }[] {
+  const line = normalizeDigits(raw);
   const out: { amount: number; currency: Currency; index: number; length: number }[] = [];
-  const after = new RegExp(`(${NUM_SRC})\\s*(${CURRENCY_RE_SRC})(?![A-Za-zğüşıöç])`, 'g');
+  const after = new RegExp(`(${NUM_SRC})\\s*(${CURRENCY_RE_SRC})(?![A-Za-zğüşıöç\\u0600-\\u06ff])`, 'g');
   const before = new RegExp(`(${CURRENCY_RE_SRC})\\s*(${NUM_SRC})`, 'g');
   for (const m of line.matchAll(after)) {
     const amount = parseNumber(m[1]);
@@ -95,6 +112,10 @@ const MONTHS: Record<string, number> = {
   january: 1, february: 2, march: 3, april: 4, may: 5, june: 6, july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
   jan: 1, feb: 2, mar: 3, apr: 4, jun: 6, jul: 7, aug: 8, sep: 9, sept: 9, oct: 10, nov: 11, dec: 12,
   'января': 1, 'февраля': 2, 'марта': 3, 'апреля': 4, 'мая': 5, 'июня': 6, 'июля': 7, 'августа': 8, 'сентября': 9, 'октября': 10, 'ноября': 11, 'декабря': 12,
+  // v0.5-C foreign documents: DE / ES / FR month names (folded: März → marz, février → fevrier, août → aout)
+  januar: 1, februar: 2, marz: 3, mai: 5, juni: 6, juli: 7, oktober: 10, dezember: 12,
+  enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12,
+  janvier: 1, fevrier: 2, mars: 3, avril: 4, juin: 6, juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12,
   'январь': 1, 'февраль': 2, 'март': 3, 'апрель': 4, 'май': 5, 'июнь': 6, 'июль': 7, 'август': 8, 'сентябрь': 9, 'октябрь': 10, 'ноябрь': 11, 'декабрь': 12,
 };
 /** month-name alternation for regexes, matched against folded text; longest first */
@@ -156,7 +177,10 @@ export interface DateMention {
  * "12.03.2027", "12/03/2027", "12.03.2027 - 14.03.2027", "12-14.03.2027", "2027-03-12".
  */
 export function findDates(text: string, today: string): DateMention[] {
-  const f = fold(text);
+  // v0.5-C: Spanish / Portuguese "15 de marzo de 2027" → "15    marzo    2027" (length-preserving, indexes stay valid)
+  const f = fold(text)
+    .replace(new RegExp(`\\b(\\d{1,2})(\\s+de\\s+)(?=(?:${MONTH_SRC})(?![a-z]))`, 'g'), (_m, d: string, sp: string) => d + ' '.repeat(sp.length))
+    .replace(new RegExp(`\\b(${MONTH_SRC})(\\s+de)(?=\\s+\\d{4})`, 'g'), (_m, mo: string, sp: string) => mo + ' '.repeat(sp.length));
   const found: DateMention[] = [];
   const taken = (i: number, len: number) => found.some((x) => i < x.index + x.length && x.index < i + len);
   const push = (m: RegExpMatchArray, start: string | null, end: string | null, explicitYear: boolean) => {
@@ -183,7 +207,11 @@ export function findDates(text: string, today: string): DateMention[] {
     push(m, isoDate(y, +m[3], +m[1]), isoDate(y, +m[3], +m[2]), true);
   }
   // dd.mm.yyyy
-  for (const m of f.matchAll(/\b(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2}(?![\d.]))/g)) push(m, isoDate(normYear(m[3])!, +m[2], +m[1]), null, true);
+  // dd.mm.yyyy; a US-style mm/dd/yyyy is recognised only when it cannot be a day-first date (second number > 12)
+  for (const m of f.matchAll(/\b(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2}(?![\d.]))/g)) {
+    const y = normYear(m[3])!;
+    push(m, isoDate(y, +m[2], +m[1]) ?? (+m[2] > 12 && m[0].includes('/') ? isoDate(y, +m[1], +m[2]) : null), null, true);
+  }
   // 12 Mart - 2 Nisan 2027
   for (const m of f.matchAll(new RegExp(`\\b(\\d{1,2})\\.?\\s+(${MONTH_SRC})${MSUF}${sep}(\\d{1,2})\\.?\\s+(${MONTH_SRC})${MSUF}${ySrc}`, 'g'))) {
     const m1 = MONTHS[m[2]], m2 = MONTHS[m[4]];
@@ -237,7 +265,8 @@ export function detectLanguage(text: string): Language {
 }
 
 export function splitLines(text: string): string[] {
-  return text.split(/\r?\n|(?<=[.;])\s+(?=[A-ZÇĞİÖŞÜ%])/).map((l) => l.trim()).filter(Boolean);
+  // v0.5-C: no sentence split after abbreviations ("inkl. Frühstück", "zzgl. MwSt", "Nr. 12") or a day ordinal ("15. Januar")
+  return text.split(/\r?\n|(?<=[.;])(?<!\b(?:inkl|zzgl|exkl|incl|excl|ca|bzw|evtl|Nr|nr|No|no|Tel|tel|St|approx|vs)\.)(?<!\b\d{1,2}\.)\s+(?=[A-ZÇĞİÖŞÜÄÉ%])/).map((l) => l.trim()).filter(Boolean);
 }
 
 export function mean(xs: number[]): number {

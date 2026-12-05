@@ -3,12 +3,14 @@ import { date, eur, humanizeKey, num, pct } from '../lib/format';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
 const FRACTION_KEY = /(margin|markup|rate|advantage|pct|percent|confidence|share)$/i;
-const MONEY_KEY = /(eur|amount|price|cost|sale|total|profit)$/i;
+const MONEY_KEY = /(eur|amount|price|cost|sale|total|profit|penalty)$/i;
 
 /** Known labels for decision.detail keys; unknown keys are humanized. */
 const LABELS: Record<string, string> = {
   // PRD v0.5 §20 kurallar A
-  markupStatus: 'Markup durumu (renk)', markupReason: 'Hedef altı gerekçesi', fxBufferSuggestion: 'Kur payı önerisi', compliance: 'Müşteri uyum kuralları',
+  enteredBy: 'Giren', perItemLimitTry: 'Kalem limiti', perProjectLimitTry: 'Proje limiti', projectTotalBeforeTry: 'Projedeki önceki ekstralar',
+  type: 'Tür', fx: 'Kur', source: 'Kaynak', date: 'Tarih', rule: 'Kural', penalty: 'Ceza', baseAmount: 'Esas tutar', daysBefore: 'Etkinliğe kalan gün', baseCurrency: 'Para birimi', rateDate: 'Kur tarihi', rateSource: 'Kur kaynağı', items: 'Kalemler',
+  markupStatus: 'Markup durumu (renk)', markupReason: 'Hedef altı gerekçesi', fxBufferSuggestion: 'Kur payı önerisi', compliance: 'Müşteri uyum kuralları', complianceWarnings: 'Müşteri kuralı uyarısı',
   currencySelection: 'Para birimi seçimi', parts: 'Para birimi parçaları', band: 'Renk', belowTarget: 'Hedefin altında', target: 'Hedef',
   applied: 'Uygulandı', labels: 'Nedenler', bankSpreadPct: 'Banka farkı', bufferPct: 'Kur payı', estimate: 'Ceza hesabı', supplierPenaltyTotal: 'Tedarikçi cezası',
   chargeAmountRequired: 'Tutarı yönetici yazar', customerHasNoCancellationClause: 'Teklifte iptal maddesi yok', unverified: 'Doğrulanmamış takvim',
@@ -35,6 +37,8 @@ const VALUE_LABELS: Record<string, string> = {
   supplier_rfq_hours: 'Tedarikçiye özel RFQ süreleri', target_margin: 'Hedef marj', customer_option_days: 'Müşteri opsiyon süresi',
   supplierSeasonMarkups: 'Tedarikçi/sezon markup', supplierRfqHours: 'Tedarikçi RFQ süreleri', markupTiers: 'Markup kademeleri',
   targetMarginMin: 'Hedef minimum marj', rfqReminderHours: 'RFQ hatırlatma (saat)', customerOptionBusinessDays: 'Müşteri opsiyonu (iş günü)',
+  volume: 'Hacim (grup büyüklüğü / gelecek iş)', relationship: 'Uzun vadeli ilişki', flexible_dates: 'Esnek tarih', payment_ease: 'Ödeme kolaylığı',
+  proposed: 'Önerildi', verified: 'Doğrulandı', none: 'Yok', missing: 'Yok', cancellation: 'İptal', pax_drop: 'Kişi sayısı düşüşü',
   accredited: 'Akredite', candidate: 'Aday', passive: 'Pasif', error: 'Hata', warning: 'Uyarı', info: 'Bilgi', critical: 'Kritik',
 };
 
@@ -134,6 +138,8 @@ export function formatValue(key: string, v: unknown): ReactNode {
     }
     const cols = Array.from(new Set(v.flatMap((x) => (x && typeof x === 'object' ? Object.keys(x) : []))))
       .filter((c) => !(/(^id|Id)$/.test(c) && v.every((x) => isUuidish((x as Record<string, unknown>)?.[c]))))
+      // names first (who / what), then the figures
+      .sort((a, b) => (LEAD_COLS.indexOf(a) + 1 || 99) - (LEAD_COLS.indexOf(b) + 1 || 99))
       .slice(0, 6);
     return (
       <div className="table-wrap">
@@ -154,6 +160,7 @@ export function formatValue(key: string, v: unknown): ReactNode {
   return String(v);
 }
 
+const LEAD_COLS = ['supplierName', 'customerName', 'userName', 'fullName', 'name', 'title', 'description', 'label', 'field'];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function isUuidish(v: unknown): boolean {
   if (typeof v === 'string') return UUID.test(v);
@@ -161,10 +168,17 @@ function isUuidish(v: unknown): boolean {
   return v === null;
 }
 
+/** Machine flags / codes that only steer the card (e.g. `type: 'cancellation_penalty'`, `impact: true`) — not for the decider. */
+function isTechnical(k: string, v: unknown): boolean {
+  if (k === 'impact' || k === 'chargeAmountRequired') return typeof v === 'boolean';
+  if (k === 'type') return typeof v === 'string' && !VALUE_LABELS[v] && /^[a-z]+(_[a-z]+)+$/.test(v);
+  return false;
+}
+
 /** Generic, readable rendering of Decision.detail (Record<string, unknown>). */
 export function DetailView({ data, nested = false, flat = false }: { data: Record<string, unknown>; nested?: boolean; flat?: boolean }) {
   // internal UUID references (userId, supplierIds, …) mean nothing to the decider
-  let entries = Object.entries(data ?? {}).filter(([k, v]) => !(/(^id|Id|Ids)$/.test(k) && isUuidish(v)));
+  let entries = Object.entries(data ?? {}).filter(([k, v]) => !(/(^id|Id|Ids)$/.test(k) && isUuidish(v)) && !isTechnical(k, v));
   // `flat`: lift plain nested objects (e.g. totals) into this list so a card reads as one aligned column of figures
   if (flat) {
     entries = entries.flatMap(([k, v]) => (v && typeof v === 'object' && !Array.isArray(v) && !isEvidence(v) ? Object.entries(v as Record<string, unknown>) : [[k, v]]));
@@ -173,7 +187,7 @@ export function DetailView({ data, nested = false, flat = false }: { data: Recor
   return (
     <dl className={`kv ${nested ? 'kv--nested' : ''} ${flat ? 'kv--figures' : ''}`}>
       {entries.map(([k, v]) => {
-        const block = Array.isArray(v) && v.some((x) => x !== null && typeof x === 'object');
+        const block = (Array.isArray(v) && v.some((x) => x !== null && typeof x === 'object')) || (!!v && typeof v === 'object' && !Array.isArray(v));
         return (
           <div key={k} className={`kv__row ${block ? 'kv__row--block' : ''} ${typeof v === 'number' ? 'kv__row--num' : ''}`}>
             <dt>{labelFor(k)}</dt>

@@ -12,6 +12,7 @@ import { IntakePage } from './pages/Intake';
 import { ProjectPage } from './pages/project/ProjectPage';
 import { FieldPanelPage } from './pages/FieldPanel';
 import { WeeklyReportPage } from './pages/WeeklyReport';
+import { DepositExceptionsPage } from './pages/DepositExceptions';
 import { FinancePage } from './pages/FinancePage';
 import { AdminLayout } from './pages/admin/AdminLayout';
 import { RulesPage } from './pages/admin/RulesPage';
@@ -73,6 +74,7 @@ export function App() {
           <Route path="projeler/:id/:tab?" element={<ProjectPage />} />
           <Route path="saha" element={<FieldPanelPage />} />
           <Route path="rapor" element={<WeeklyReportPage />} />
+          <Route path="kapora-istisnalari" element={<DepositExceptionsPage />} />
           <Route path="finans" element={<FinancePage />} />
           <Route path="benim" element={<MyDashboardPage />} />
           <Route path="prim" element={<BonusPage />} />

@@ -5,7 +5,7 @@ import type { BankTransaction, FinanceEntry } from '@mice/shared';
 import { api, ApiClientError, errorMessage } from '../api/client';
 import { moneyApi } from '../api/moneyClient';
 import { useT } from '../i18n';
-import { money, todayISO } from '../lib/format';
+import { moneyDetail, todayISO } from '../lib/format';
 import { Button, InlineError } from './ui';
 
 export function MarkPaidAction({ entry, onDone }: { entry: FinanceEntry; onDone: (e: FinanceEntry) => void }) {
@@ -106,7 +106,7 @@ export function ReconcileAction({ entry, onDone }: { entry: FinanceEntry; onDone
 
 /** Label for a finance entry in a picker: kind · invoice/reference · amount. */
 export function entryLabel(e: FinanceEntry, kindLabel: string): string {
-  return `${kindLabel} · ${e.invoiceNo ?? e.reference ?? '—'} · ${money(e.amount, e.currency)}`;
+  return `${kindLabel} · ${e.invoiceNo ?? e.reference ?? '—'} · ${moneyDetail(e.amount, e.currency)}`;
 }
 
 /** Manual match of a bank transaction to a finance entry of the same direction (correction = learning data). */

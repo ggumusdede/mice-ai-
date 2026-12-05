@@ -3,9 +3,9 @@ import { DEFAULT_RULES, type FieldExtra, type FieldExtraInput, type FieldIssueIn
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
 import { useT } from '../i18n';
-import { dateRange, dateTime, todayISO, tl } from '../lib/format';
+import { date, dateRange, dateTime, todayISO, tl } from '../lib/format';
 import { extraLimitStatus } from '../lib/fieldLimits';
-import { isToday, isUpcoming } from '../lib/fieldDates';
+import { dualTime, eventLocalToday, isToday, isUpcoming, wallTimeIn } from '../lib/fieldDates';
 import { useOfflineQueue } from '../lib/OfflineQueueProvider';
 import { FieldPackCard } from '../components/FieldPackCard';
 import { Icon } from '../components/Icon';
@@ -17,9 +17,11 @@ export function FieldPanelPage() {
   const today = todayISO();
   const projects = useApi(() => api.projects.list({ outcome: 'won' }), []);
   const rules = useApi(() => api.rules.get().catch(() => DEFAULT_RULES), []);
-  const todays = useMemo(() => (projects.data ?? []).filter((p) => isToday(p, today)), [projects.data, today]);
+  const OFFICE_TZ = rules.data?.businessHours?.timezone ?? DEFAULT_RULES.businessHours.timezone;
+  // v0.5-C §20.11: "today" is the event's local date (an event abroad may already / still be on another day)
+  const todays = useMemo(() => (projects.data ?? []).filter((p) => isToday(p, eventLocalToday(p))), [projects.data, today]);
   const upcoming = useMemo(
-    () => (projects.data ?? []).filter((p) => isUpcoming(p, today)).sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? '')),
+    () => (projects.data ?? []).filter((p) => isUpcoming(p, eventLocalToday(p))).sort((a, b) => (a.startDate ?? '').localeCompare(b.startDate ?? '')),
     [projects.data, today],
   );
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -30,7 +32,8 @@ export function FieldPanelPage() {
         <span className="fproj__code mono">{p.code}</span>
         <span className="fproj__name">{p.customerName ?? p.title}</span>
         <span className="fproj__meta">{p.venueName ?? p.city ?? ''} · {dateRange(p.startDate, p.endDate)}</span>
-        {isToday(p, today) ? <Pill tone="success">{t.common.today}</Pill> : null}
+        {isToday(p, eventLocalToday(p)) ? <Pill tone="success">{t.common.today}</Pill> : null}
+        {p.eventTimezone && p.eventTimezone !== OFFICE_TZ ? <span className="fproj__meta">Yerel saat {wallTimeIn(new Date().toISOString(), p.eventTimezone)}</span> : null}
       </button>
     </li>
   );
@@ -65,7 +68,7 @@ export function FieldPanelPage() {
 
       {selected ? (
         <>
-          <FieldChecklist projectId={selected.id} />
+          <FieldChecklist projectId={selected.id} eventTz={selected.eventTimezone} officeTz={OFFICE_TZ} />
           <IssueForm projectId={selected.id} />
           <ExtraForm projectId={selected.id} limits={limits} />
         </>
@@ -109,7 +112,7 @@ function QueueIndicator() {
   );
 }
 
-function FieldChecklist({ projectId }: { projectId: string }) {
+function FieldChecklist({ projectId, eventTz, officeTz }: { projectId: string; eventTz?: string | null; officeTz: string }) {
   const t = useT();
   const toast = useToast();
   const q = useOfflineQueue();
@@ -143,7 +146,7 @@ function FieldChecklist({ projectId }: { projectId: string }) {
                 }}
               >
                 <span className="checklist__icon" aria-hidden><Icon name={isDone ? 'check' : 'plus'} size={16} /></span>
-                <span className="checklist__text">{task.title}{task.dueAt ? <span className="muted small"> · {dateTime(task.dueAt)}</span> : null}</span>
+                <span className="checklist__text">{splitCode(task.title)}{task.dueAt ? <span className="muted small"> · {date(task.dueAt, { day: 'numeric', month: 'short', ...(eventTz ? { timeZone: eventTz } : {}) })} {dualTime(task.dueAt, eventTz, officeTz)}</span> : null}</span>
               </button>
             </li>
           );
@@ -199,6 +202,7 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
   const [amount, setAmount] = useState('');
   const [phone, setPhone] = useState('');
   const [link, setLink] = useState<string | null>(null);
+  const [compliance, setCompliance] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const queuedForProject = q.pending
@@ -219,6 +223,8 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
       toast(r.queued ? t.common.offlineSaved : t.common.saved, r.queued ? 'neutral' : 'success');
       // without a customer phone the one-time approval link is shared manually (e.g. WhatsApp)
       setLink(!r.queued && r.result?.approvalLink ? r.result.approvalLink : null);
+      // v0.5-C §20.8: the customer's compliance rules only warn (the extra is recorded) unless a rule says "engelle"
+      setCompliance(!r.queued ? (r.result?.complianceWarnings ?? []).map((w) => w.message) : []);
       setDesc('');
       setAmount('');
       if (!r.queued) void extras.reload();
@@ -260,6 +266,12 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
         ) : null}
       </div>
       <InlineError message={error} />
+      {compliance.length ? (
+        <Callout tone="warning" icon="alert" title="Müşteri kuralı uyarısı">
+          <ul className="bullets">{compliance.map((m, i) => <li key={i}>{m}</li>)}</ul>
+          <span className="small">Ekstra kaydedildi; yönetici bilgilendirildi.</span>
+        </Callout>
+      ) : null}
       <Button type="submit" size="lg" className="btn--block" icon="send" busy={busy} disabled={!desc.trim() || !(amt > 0)}>{t.field.extraSubmit}</Button>
       {link ? (
         <div className="stack stack--sm">
@@ -272,7 +284,7 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
         <ul className="list small">
           {extras.data.map((x) => (
             <li key={x.id} className="list__row">
-              <span>{x.description}<span className="muted"> · {tl(x.amountTry)}</span></span>
+              <span>{x.description}<span className="muted"> · {tl(x.amountTry)}</span>{x.complianceWarnings?.length ? <> <Pill tone="warning" icon="alert">Müşteri kuralı</Pill></> : null}</span>
               {x.customerApprovedAt ? <Pill tone="success" icon="check">{x.customerApproverName ?? t.ops.customerApproval}</Pill> : <Pill tone="warning">{t.ops.waitingApproval}</Pill>}
             </li>
           ))}
@@ -280,4 +292,10 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
       ) : null}
     </form>
   );
+}
+
+/** Task titles start with the project code ("PRJ-0004-…: Etkinlik günü kontrol listesi"): keep it for screen readers / search only. */
+function splitCode(title: string) {
+  const m = /^(PRJ-[\w-]+:\s*)(.+)$/.exec(title);
+  return m ? <><span className="sr-only">{m[1]}</span>{m[2]}</> : title;
 }

@@ -14,7 +14,7 @@ export type SetName = keyof typeof SETS;
 export interface EvalFixture {
   id: string;
   docType: DocType;
-  language: 'tr' | 'en' | 'ru';
+  language: 'tr' | 'en' | 'ru' | 'de' | 'es' | 'fr' | 'ar';
   /** how the document reaches the model: plain text, a text-like file (csv/eml) or a PDF (base64) */
   source: 'text' | 'csv' | 'pdf';
   today: string;

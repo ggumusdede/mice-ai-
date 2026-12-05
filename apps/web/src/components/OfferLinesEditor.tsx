@@ -1,7 +1,7 @@
 import type { OfferLine, ServiceKind } from '@mice/shared';
 import { SERVICE_KINDS } from '@mice/shared';
 import { useT } from '../i18n';
-import { money } from '../lib/format';
+import { moneyDetail } from '../lib/format';
 import { Button } from './ui';
 
 export function emptyLine(kind: ServiceKind, defaults: Partial<OfferLine> = {}): OfferLine {
@@ -107,7 +107,7 @@ export function OfferLinesEditor({
               ) : null}
             </div>
             <div className="lines__foot">
-              <span className="muted small">{money(lineTotal, currency)}</span>
+              <span className="muted small">{moneyDetail(lineTotal, currency)}</span>
               {!readOnly && lines.length > 1 ? (
                 <Button variant="ghost" size="sm" icon="x" onClick={() => onChange(lines.filter((_, j) => j !== i))}>
                   {t.common.remove}
@@ -124,7 +124,7 @@ export function OfferLinesEditor({
       ) : null}
       <div className="lines__total">
         <span>{t.common.total}</span>
-        <strong>{money(linesTotal(lines), currency)}</strong>
+        <strong>{moneyDetail(linesTotal(lines), currency)}</strong>
       </div>
     </div>
   );

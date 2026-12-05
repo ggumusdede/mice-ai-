@@ -5,6 +5,7 @@ import type {
 } from '@mice/shared';
 import { round2 } from './pricing.js';
 import { supplierTaxIdRequirement } from './event-scope.js';
+import { IBAN_LENGTHS, bankingSchemeFor, supplierBankingCheck } from './outbound.js';
 
 const DAY = 86_400_000;
 const pctTxt = (x: number) => `%${(Math.round(x * 1000) / 10).toString().replace('.', ',')}`;
@@ -233,6 +234,10 @@ export function validateIban(raw: string | null | undefined): { ok: boolean; nor
   const iban = raw.replace(/\s+/g, '').toUpperCase();
   if (!/^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(iban)) return { ok: false, normalized: iban, reason: 'IBAN biçimi geçersiz' };
   if (iban.startsWith('TR') && iban.length !== 26) return { ok: false, normalized: iban, reason: 'TR IBAN 26 karakter olmalı' };
+  // v0.5-C §20.11: every registry country has a fixed IBAN length (DE 22, GB 22, AE 23, FR 27 …)
+  const len = IBAN_LENGTHS[iban.slice(0, 2)];
+  if (len && iban.length !== len) return { ok: false, normalized: iban, reason: `${iban.slice(0, 2)} IBAN ${len} karakter olmalı` };
+  if (!len) return { ok: false, normalized: iban, reason: `${iban.slice(0, 2)} ülkesinde IBAN kullanılmıyor — SWIFT/BIC + hesap no girin` };
   const moved = iban.slice(4) + iban.slice(0, 4);
   let rem = 0;
   for (const ch of moved) {
@@ -248,13 +253,20 @@ const ACCREDITATION_FIELDS: { key: keyof SupplierAccreditationFields; label: str
   { key: 'contactPhone', label: 'muhatap telefonu' }, { key: 'contactEmail', label: 'muhatap e-postası' }, { key: 'signatoryName', label: 'imza yetkilisi' },
 ];
 /** Missing accreditation fields — WARNING only (never blocks; IBAN is enforced separately at payment request). */
-export function supplierAccreditationGaps(f: SupplierAccreditationFields & { country?: string | null; foreignTaxId?: string | null }): string[] {
+export function supplierAccreditationGaps(f: SupplierAccreditationFields & { country?: string | null; foreignTaxId?: string | null; swiftBic?: string | null; accountNumber?: string | null; bankName?: string | null; bankAddress?: string | null; beneficiaryName?: string | null }): string[] {
   // v0.5 §20.11 (rules B): a foreign supplier has no VKN / vergi dairesi — its foreign tax id is checked instead
   const foreign = supplierTaxIdRequirement(f.country) === 'foreign_tax_id';
+  // v0.5-C: a supplier in a non-IBAN country (US, CN, JP …) is paid via SWIFT — its bank gaps replace "Eksik: IBAN"
+  const swift = bankingSchemeFor(f.country) === 'swift';
   const out = ACCREDITATION_FIELDS.filter((x) => !(foreign && (x.key === 'taxNumber' || x.key === 'taxOffice')))
+    .filter((x) => !(swift && x.key === 'iban'))
     .filter((x) => !String(f[x.key] ?? '').trim()).map((x) => `Eksik: ${x.label}`);
   if (foreign && !String(f.foreignTaxId ?? '').trim()) out.unshift('Eksik: yabancı vergi no');
   if (f.iban && !validateIban(f.iban).ok) out.push(`IBAN geçersiz (${validateIban(f.iban).reason})`);
+  if (swift && !(f.iban && validateIban(f.iban).ok)) {
+    const b = supplierBankingCheck({ country: f.country, iban: f.iban, swiftBic: f.swiftBic, accountNumber: f.accountNumber, bankName: f.bankName, bankAddress: f.bankAddress, beneficiaryName: f.beneficiaryName }, validateIban);
+    out.push(...b.missing.map((m) => `Eksik: ${m}`));
+  }
   return out;
 }
 

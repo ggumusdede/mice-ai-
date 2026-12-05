@@ -37,6 +37,7 @@ export function SidePanel() {
   const { detail, reload } = useProject();
   const toast = useToast();
   const [busyDoc, setBusyDoc] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   // Q9: a pricing change cannot be "regenerated" — the quote is revised instead (doc id → quote id)
   const [reviseFor, setReviseFor] = useState<Record<string, string>>({});
   const navigate = useNavigate();
@@ -131,7 +132,7 @@ export function SidePanel() {
         <h2 className="card__title">{t.project.activity}</h2>
         {detail.recentActivity.length ? (
           <ol className="timeline">
-            {detail.recentActivity.slice(0, 12).map((a) => (
+            {detail.recentActivity.slice(0, showAll ? 12 : 4).map((a) => (
               <li key={a.id} className={`timeline__item timeline__item--${a.actorType}`}>
                 <span className="timeline__dot" aria-hidden />
                 <div>
@@ -144,6 +145,9 @@ export function SidePanel() {
             ))}
           </ol>
         ) : <p className="muted">—</p>}
+        {!showAll && detail.recentActivity.length > 4 ? (
+          <Button variant="ghost" size="sm" onClick={() => setShowAll(true)}>Daha fazla göster</Button>
+        ) : null}
       </section>
     </aside>
   );

@@ -43,11 +43,12 @@ describe('eval harness — comparators and statistics', () => {
 });
 
 describe('eval harness on the mock provider', () => {
-  it('loads ≥ 20 labelled TR/EN/RU fixtures across all four document types', async () => {
+  it('loads ≥ 20 labelled TR/EN/RU (+ v0.5-C foreign DE/ES/FR/AR) fixtures across all four document types', async () => {
     const fx = await loadFixtures(['requests', 'offers', 'contracts', 'invoices']);
     expect(fx.length).toBeGreaterThanOrEqual(20);
     expect(new Set(fx.map((f) => f.docType))).toEqual(new Set(['request', 'offer', 'contract', 'invoice']));
-    expect(new Set(fx.map((f) => f.language))).toEqual(new Set(['tr', 'en', 'ru']));
+    expect(new Set(fx.map((f) => f.language))).toEqual(new Set(['tr', 'en', 'ru', 'de', 'es', 'fr', 'ar']));
+    expect(fx.filter((f) => f.tags?.includes('outbound')).length).toBeGreaterThanOrEqual(6);
     expect(new Set(fx.map((f) => f.id)).size).toBe(fx.length);
     expect(fx.find((f) => f.source === 'csv')?.input.file?.base64).toBeTruthy();
   });
@@ -67,7 +68,9 @@ describe('eval harness on the mock provider', () => {
     }
     expect(report.byDocType.offer.lineF1).toBeGreaterThan(0.8);
     expect(report.overall.accuracy).toBeGreaterThanOrEqual(0.8);
-    expect(report.byLanguage.map((l) => l.field).sort()).toEqual(['en', 'ru', 'tr']);
+    expect(report.byLanguage.map((l) => l.field).sort()).toEqual(['ar', 'de', 'en', 'es', 'fr', 'ru', 'tr']);
+    // v0.5-C: foreign supplier offers / invoices (MwSt / IVA / TVA, 1.234,56 · 1 234,56 · Arabic-Indic digits) are read by the mock
+    for (const l of report.byLanguage.filter((x) => ['de', 'es', 'fr', 'ar'].includes(x.field))) expect(l.accuracy).toBeGreaterThanOrEqual(0.9);
     // known mock weakness stays visible: Russian amounts are misread with high confidence (a leak above 0.8)
     expect(report.errors.some((e) => e.docId.startsWith('req-ru') && e.field === 'budget')).toBe(true);
     const dir = await mkdtemp(path.join(os.tmpdir(), 'mice-eval-'));

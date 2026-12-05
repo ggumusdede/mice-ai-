@@ -15,15 +15,18 @@ export function ComplianceRulesEditor({ value, onChange }: { value: CustomerComp
   const [amount, setAmount] = useState('');
   const [keyword, setKeyword] = useState('');
   const [text, setText] = useState('');
+  // v0.5-C: on field extras the rule warns by default; "engelle" only when the customer asks for a hard stop
+  const [block, setBlock] = useState(false);
   const add = () => {
     const r: CustomerComplianceRule = {
       id: `r${Date.now().toString(36)}`, type, text: text.trim() || (type === 'max_per_person' ? `Kişi başı en fazla ${amount} EUR` : type === 'forbidden_keyword' ? `${keyword} yok` : ''),
       ...(type === 'max_per_person' ? { amount: Number(amount) || null, currency: 'EUR' as const } : {}),
       ...(type === 'forbidden_keyword' ? { keyword: keyword.trim() } : {}),
+      ...(type !== 'note' && block ? { enforcement: 'block' as const } : {}),
     };
     if (!r.text) return;
     onChange([...value, r]);
-    setAmount(''); setKeyword(''); setText('');
+    setAmount(''); setKeyword(''); setText(''); setBlock(false);
   };
   return (
     <details className="more span-full">
@@ -31,7 +34,7 @@ export function ComplianceRulesEditor({ value, onChange }: { value: CustomerComp
       <ul className="bullets">
         {value.map((r) => (
           <li key={r.id} className="row">
-            <span className="small"><Pill tone="purple">{v5.customer.ruleType[r.type]}</Pill> {r.text}</span>
+            <span className="small"><Pill tone="purple">{v5.customer.ruleType[r.type]}</Pill> {r.text}{r.enforcement === 'block' ? <> <Pill tone="danger">Sahada engeller</Pill></> : null}</span>
             <button type="button" className="link-btn small" onClick={() => onChange(value.filter((x) => x.id !== r.id))}>Kaldır</button>
           </li>
         ))}
@@ -44,6 +47,12 @@ export function ComplianceRulesEditor({ value, onChange }: { value: CustomerComp
         {type === 'forbidden_keyword' ? <TextInput label={v5.customer.keyword} value={keyword} onChange={(e) => setKeyword(e.target.value)} /> : null}
         <TextInput label={v5.customer.text} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
+      {type !== 'note' ? (
+        <label className="checkbox small">
+          <input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} />
+          <span>Sahada ekstra girişini engelle (varsayılan: yalnız uyar)</span>
+        </label>
+      ) : null}
       <div className="row-end"><Button size="sm" variant="secondary" icon="plus" onClick={add}>{v5.customer.addRule}</Button></div>
     </details>
   );

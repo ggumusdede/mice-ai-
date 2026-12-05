@@ -4,7 +4,7 @@ import { CURRENCIES, type OfferLine, type PublicOfferInput } from '@mice/shared'
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { useT } from '../../i18n';
-import { dateRange, dateTime, money } from '../../lib/format';
+import { dateRange, dateTime, moneyDetail } from '../../lib/format';
 import { PublicLayout } from '../../components/PublicLayout';
 import { emptyLine, linesTotal, OfferLinesEditor, unitLabel } from '../../components/OfferLinesEditor';
 import { Button, Callout, Card, FilePicker, InlineError, Loading, Select, TextInput } from '../../components/ui';
@@ -122,7 +122,7 @@ export function SupplierRfqPage() {
         <InlineError message={error} />
         {!ro ? (
           <div className="public__submit">
-            <span className="muted">{t.common.total}: <strong>{money(linesTotal(form.lines), form.currency)}</strong></span>
+            <span className="muted">{t.common.total}: <strong>{moneyDetail(linesTotal(form.lines), form.currency)}</strong></span>
             <Button type="submit" size="lg" icon="send" busy={busy} disabled={!form.lines.length || form.lines.some((l) => !l.description)}>{t.publicPages.submitOffer}</Button>
           </div>
         ) : null}
@@ -134,7 +134,7 @@ export function SupplierRfqPage() {
             {[...v.previousVersions].reverse().map((p) => (
               <li key={p.version} className="list__row">
                 <span>v{p.version} · {dateTime(p.createdAt)}</span>
-                <span className="muted">{p.lines.length} satır · {money(linesTotal(p.lines), form.currency)}</span>
+                <span className="muted">{p.lines.length} satır · {moneyDetail(linesTotal(p.lines), form.currency)}</span>
               </li>
             ))}
           </ul>

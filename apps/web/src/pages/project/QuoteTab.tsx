@@ -14,6 +14,7 @@ import { canRevise, initialLine, offersForItem, prefillFromQuote, revisionLabel,
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, CopyLink, EmptyState, InlineError, Pill, Select, TextArea, type Tone } from '../../components/ui';
 import { useProject } from './ProjectContext';
+import { TaxRuleNotes } from '../../components/EventScopeCards';
 import { supplierName, useSuppliers } from './useSuppliers';
 
 const STATUS_TONE: Record<string, Tone> = {
@@ -215,7 +216,7 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
                         <input type="checkbox" checked={l.include} onChange={(e) => setLine(oi, li, { include: e.target.checked })} />
                         <span><strong>{t.serviceKind[item.kind]}</strong> · {item.description}</span>
                       </label>
-                      {item.valueAdd ? <Pill tone="purple">Katma değer</Pill> : ev ? <span className="small muted">{eur(l.costEur)}</span> : null}
+                      {item.valueAdd ? <Pill tone="purple">Katma değer</Pill> : ev ? <span className="small muted">{eur(l.costEur, 'detail')}</span> : null}
                     </div>
                     {l.include ? (
                       item.valueAdd ? (
@@ -397,6 +398,8 @@ function QuoteCard({ q, onRevise }: { q: Quote; onRevise?: () => void }) {
         <Callout tone="danger" icon="alert" title={t.quote.blockReasons}><ul className="bullets">{q.blockReasons.map((r, i) => <li key={i}>{r}</li>)}</ul></Callout>
       ) : null}
       {q.markupReason ? <p className="small"><strong>{v5.markupReason.replace(' (zorunlu)', '')}</strong> {q.markupReason}</p> : null}
+      {/* v0.5-C §20.11: foreign-service tax rule not verified yet — info only, never blocks the quote */}
+      <TaxRuleNotes projectId={q.projectId} />
       {q.complianceWarnings?.length ? (
         <Callout tone="warning" icon="alert" title={v5.compliance}><ul className="bullets">{q.complianceWarnings.map((c, i) => <li key={i}>{c.message}</li>)}</ul></Callout>
       ) : null}
