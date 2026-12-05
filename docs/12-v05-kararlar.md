@@ -47,6 +47,11 @@ Kaynak: [11-uzman-paneli.md](11-uzman-paneli.md) soruları S-01…S-26 + gelişt
 | P-1 | Pazarlık mesajı onayı (PRD v0.5 §20.5) | **Teyit edildi:** pazarlık yetkisi olan satışçı kendisi onaylar; sonuç proje markup'ını %15'in altına indiriyorsa onay yöneticiye gider | 29.11.2026 |
 | P-2 | Pazarlık yetkisi kimde | **Yönetici atar** (kullanıcı ayarı); sistem veriyle (ör. 20 düzeltmesiz taslak) öneri yapar, karar yöneticinin | 29.11.2026 |
 
+| V5-Q1 | §22.2 sistem bildirimleri | KVKK rıza bildirimi (misafire) ve yöneticiye kritik bildirim yedeği **istisna** — otomatik gider; ana çatı 6'ya yazıldı | 05.12.2026 |
+| V5-Q2 | `outboundAutoSendRequiresStandingApproval` | **Kaldırıldı** — terfi etmiş dış mesaj da tek dokunuşla onaya gelir | 05.12.2026 |
+| V5-Q3 | Bölünmüş teklif kararı | **Her seçenek kendi maliyetine göre ayrı** değerlendirilir (biri tek para birimi, diğeri bölünmüş olabilir) | 05.12.2026 |
+| V5-Q4 | Ceza yansıtma önerisi | **Öneri yok** — sistem tedarikçi cezasını gösterir, müşteriye yansıtılacak tutarı yönetici yazar | 05.12.2026 |
+
 ## Kapsam etkisi
 Panelin v0.5 tahmini (≈95–110 geliştirici-haftası) üç büyütmeyle artar: S-04 tam kongre (+≈15–25), S-16 GDS ile bilet kesimi (+≈15–20, lisans/sertifikasyon süresi hariç), S-19 acenta para birimi (+≈4–6). Önerilen sıralama `docs/11` §v0.5 tablosunda güncellenecek; GDS ve kongre kaydı için ayrı alt fazlar (v0.5-A çekirdek, v0.5-B kongre, v0.5-C bilet) önerilir.
 

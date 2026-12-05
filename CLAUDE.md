@@ -25,7 +25,9 @@ geldikçe geliştirme bu sürümlere göre devam eder.
 6. AI yetkisi kapalı liste (`packages/shared/src/ai-authority.ts`); yasak işlemler hem kodda hem DB guard'larında engelli;
    AI yalnız `aiGate` / `createAiService` üzerinden; dışarıya giden her mesaj insan onaylı ve insanın adresinden. **Hiçbir dış
    mesaj otonom gitmez — RFQ hatırlatması dahil** (`supplier_rfq_reminder` istisnası kaldırıldı; worker hızlı onay kartı oluşturur)
-   (PRD v0.5 §22.2, 29.11.2026).
+   (PRD v0.5 §22.2, 29.11.2026). Yalnız iki **sistem bildirimi** istisnadır (ürün sahibi kararı 05.12.2026): misafire giden KVKK
+   rıza bildirimi (geri çekme linkiyle) ve acentanın kendi yöneticisine giden kritik bildirim yedeği (WhatsApp/SMS). Terfi etmiş dış
+   mesajları otomatik gönderen ayar yoktur.
 7. Para birimi: her acenta ana para birimini (TL / EUR / USD) kendisi seçer ve değiştirebilir; değişiklik yeni projelere
    uygulanır, her proje oluşturulduğu andaki ana para birimiyle sabittir, raporlar çevrimle gösterir (ürün sahibi kararı
    22.11.2026, S-19; PRD v0.5 §22.5 ile teyit 29.11.2026). Markup (Kâr÷Alış) ve marj (Kâr÷Satış) her yerde ayrı.
