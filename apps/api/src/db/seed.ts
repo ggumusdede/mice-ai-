@@ -16,7 +16,7 @@ import { registerAll } from '../services/registry.js';
 import { runIntake } from '../services/intake.js';
 import { manualOffer } from '../services/offers.js';
 import { createItem, selectOffer } from '../services/items.js';
-import { buildQuote, publicAccept, sendQuote } from '../services/quotes.js';
+import { approveQuote, buildQuote, publicAccept, sendQuote } from '../services/quotes.js';
 import { createContract, parseContract } from '../services/contracts.js';
 import { assignProject } from '../services/projects.js';
 
@@ -86,6 +86,13 @@ export async function seedDemoProjects(deps: AppDeps, t: SeededTenant): Promise<
         { title: 'Bomonti — ses-ışık dahil', lines: [...lines.map((l) => ({ ...l })), { serviceItemId: value.id, offerId: null, unitPriceEur: 900 }] },
       ],
     });
+    // PRD v0.5 §20.5: every customer quote goes through the admin's approval card (Face ID in the app). The demo seed records
+    // that decision as the admin (seed actor) via the same effect — no shortcut around the gate in application code.
+    const card = (await ctx.db.query(`SELECT id FROM decisions WHERE kind = 'quote_approval' AND entity_id = $1 AND status = 'open'`, [q.id])).rows[0];
+    if (card) {
+      await approveQuote(ctx, q.id, t.users.admin.id, card.id);
+      await ctx.db.query(`UPDATE decisions SET status = 'approved', action = 'approve', decided_by = $2, decided_at = now(), reason = 'demo verisi (seed)' WHERE id = $1`, [card.id, t.users.admin.id]);
+    }
     const sent = await sendQuote(ctx, q.id);
     quoteToken = sent.approvalLink?.split('/q/')[1] ?? null;
   });
