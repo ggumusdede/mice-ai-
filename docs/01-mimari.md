@@ -95,7 +95,7 @@ flowchart LR
 **Kritik nokta:** Dışarıya giden her mesaj tek bir yoldan geçer: **Giden mesaj geçidi** — `services/drafts.ts` `sendDraft()` → `EmailProvider.send()` (`services/email.ts`; kanal yönlendirmesi `services/delivery.ts`: varsayılan `OutboxEmailProvider`, `EMAIL_PROVIDER=smtp` ile `SmtpEmailProvider`). Geçit şunları gönderir:
 
 - `message_drafts` taslağı; `requires_approval=true` ise yalnızca `status='approved'` olduktan sonra (onay bir karar kartından gelir: `rfq_send`, `negotiation_message`, `outbound_message`, `contract_diff` …). Gönderim, sorumlu insan kullanıcının adresinden (`from_address`) yapılır. Fiyat içermeyen eksik bilgi sorusu (`missing_info`) `requires_approval=false` olarak açılır; clerk kendisi gönderir (`POST /api/drafts/:id/send`) veya `POST /api/drafts/:id/request-approval` ile onaya yollar.
-- §6'daki tek istisna: işçinin `supplier_reminder` eylemi. Metin AI tarafından üretilmez; kodda sabit, dil bazlı şablondur (`worker.ts` `RFQ_REMINDER_TEMPLATE`), yeni link içermez, `outbox.autonomous=true` olarak işaretlenir ve `ai_actions`'a `supplier_rfq_reminder` olarak yazılır. RFQ'nun `sent` olması (yani insan onaylı `rfq_send`) ön koşuldur.
+- (PRD v0.5 §22.2 ile kaldırıldı — artık istisna yok: `supplier_reminder` şablondan taslak + hızlı onay kartı üretir, hiçbir şey otomatik gitmez.) Eski tanım: Metin AI tarafından üretilmez; kodda sabit, dil bazlı şablondur (`worker.ts` `RFQ_REMINDER_TEMPLATE`), yeni link içermez, `outbox.autonomous=true` olarak işaretlenir ve `ai_actions`'a `supplier_rfq_reminder` olarak yazılır. RFQ'nun `sent` olması (yani insan onaylı `rfq_send`) ön koşuldur.
 - Herkese açık tek kullanımlık linkler (token) mesaj gövdesine gönderim anında eklenir ve outbox kopyasında `[gizli-bağlantı]` olarak maskelenir (`redact`).
 
 ## 3. Çalışma zamanı topolojisi
@@ -200,7 +200,7 @@ Tüm uç noktalar `/api` önekiyle; tam liste `apps/api/src/routes/*.ts`.
    - `contract_lock` — imzalı (`locked`) sözleşmede yalnızca `signed → amended` ve `superseded_by` değişebilir (`MI002`).
    - `documents_send_guard` / `quotes_send_guard` — eski (stale) belge gönderilemez; onaysız veya belgesi güncel olmayan teklif `sent` olamaz (`MI003`/`MI005`).
    - Rol kontrolleri (yalnızca admin akredite eder, `can_sign` imzalar, yalnızca admin kural/yetki değiştirir) **uygulama katmanındadır** (`roleCan`, `canDecide`, rota korumaları); DB korumaları aktör tipini denetler.
-5. **Giden geçit:** İnsan onayı gerektiren taslak onaylanmadan gönderilemez (`DRAFT_NOT_APPROVED`). Tek otonom istisna adıyla tanımlıdır (`supplier_rfq_reminder`) ve koddaki sabit şablona bağlıdır.
+5. **Giden geçit:** İnsan onayı gerektiren taslak onaylanmadan gönderilemez (`DRAFT_NOT_APPROVED`). v0.5 §22.2 ile otonom dış istisna yoktur (RFQ hatırlatması da hızlı onay kartıyla gider).
 
 ## 6. Kesişen konular
 

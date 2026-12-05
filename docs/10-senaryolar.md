@@ -155,6 +155,21 @@ Bu doküman PRD'nin iş kurallarını **API düzeyinde uçtan uca** sınayan sen
 | M-06 | v0.5 S-03 K-13 | 1./2. opsiyon, T-3 kartı → uzatma taslağı; uzatılınca teklif belgesi eskir, revize yeni opsiyon tarihiyle | `v05-money-procurement.test.ts` |
 | M-07 | v0.5 S-06 | kapora önce: blok kuralında 409; uyar kuralında gerekçe zorunlu, kart "KAPORA ÖNCE", Face ID; kaporasız müşteride uyarı yok | `v05-money-procurement.test.ts` |
 | M-08 | v0.5 D-1 | kabul edilmiş teklif revize → Rev.N yeni link; kabul edilene kadar eski geçerli; kabulde eski `superseded`, imzalı sözleşmede ek protokol görevi | `v05-money-procurement.test.ts` |
+| V5-01 | v0.5 §20.1 | para birimi sırası: müşteri tercihi → maliyetin ≥%60'ı → bölünmüş teklif (EUR + TRY parça); onay kartı, müşteri sayfası ve PDF para birimi başına toplam | `v05-rules-a.test.ts` |
+| V5-02 | v0.5 §20.1/§20.2 | müşteri isteğiyle tek para birimine birleştirme → Rev.N+1, +%3 öneri (birleştirme + para birimi farkı), satışçı uyguladı → kartta görünür; tek parçalı teklif `QUOTE_NOT_SPLIT` | `v05-rules-a.test.ts` |
+| V5-03 | v0.5 §20.2 | TCMB döviz satış (gelecek bülten asla) × (1 + %1 banka farkı); kaynak / tarih / fark kayıtlı; finans yalnız `fxBankSpread`'i değiştirir; `quoteFxBufferDefault` 0 | `v05-rules-a.test.ts` |
+| V5-04 | v0.5 §20.2 | kur riski acentada: güncel kur teklif kurunu %3'ten fazla aşınca kâr yeniden hesaplanır + yönetici kartı, eşik adımı başına bir kez | `v05-rules-a.test.ts` |
+| V5-05 | v0.5 §20.3 | iptal metninden AI takvim önerir (hesaplanmaz, DB guard: kişisiz `verified` yok) → ekip doğrular → %50 ceza, müşteriye önerilen tutar, iptal maddesi yok uyarısı → yönetici düzeltir → görev | `v05-rules-a.test.ts` |
+| V5-06 | v0.5 §20.3 | tedarikçi link formunda yapılandırılmış takvim (`supplier_form`); kazanılmış projede kişi 80 → 60 → attrition cezası kartı | `v05-rules-a.test.ts` |
+| V5-07 | v0.5 §20.5 | yöneticinin teklifi dahil her teklif onay kartı + Face ID; `neverAutomateKinds` boşaltılsa da otomatik onay yok | `v05-rules-a.test.ts` |
+| V5-08 | v0.5 §20.5 P-1/P-2 | pazarlık taslağı: yetkisiz → yönetici; N temiz taslak → "yetki ver" önerisi; yetkiliyse kendisi onaylar; proje markup'ı hedef altındaysa yine yönetici | `v05-rules-a.test.ts` |
+| V5-09 | v0.5 §20.6 | eksik akreditasyon alanları yalnız uyarı; IBAN kontrol hanesi (400 `INVALID_IBAN`); IBAN'sız tedarikçiye ödeme talebi 409 `SUPPLIER_IBAN_REQUIRED` | `v05-rules-a.test.ts` |
+| V5-10 | v0.5 §20.7 | RFQ e-postası + portal "kontrat fiyatımız geçerli mi?"; kontrat fiyat sınıfını belirlemez; yıllık hacim + hedef → pazarlık argümanı | `v05-rules-a.test.ts` |
+| V5-11 | v0.5 §20.8 | PO zorunlu → fatura taslağı 409 `PO_REQUIRED`; vade 30 gün → fatura vadesi; gecikmede ekip sonra yönetici hatırlatma kartı, otomatik gönderim yok | `v05-rules-a.test.ts` |
+| V5-12 | v0.5 §20.8 | müşteriye verilen belge son geçerliliği: yaklaşınca ve dolunca birer uyarı kartı | `v05-rules-a.test.ts` |
+| V5-13 | v0.5 §20.8 | müşteri uyum kuralları (satışçı ekler; diğer müşteri kuralları yönetici): kişi başı limit + yasak kalem → teklif / kart uyarısı, blok yok | `v05-rules-a.test.ts` |
+| V5-14 | v0.5 §20.6 | ilk yükleme tedarikçi şablonunda akreditasyon sütunları | `v05-rules-a.test.ts` |
+| S1-05 / S3-02…05 / G-03 | v0.5 §20.4/§20.5/§22.2 | (güncellendi) RFQ hatırlatması hızlı onay kartı; marj bloğu yerine renk + zorunlu gerekçe; kişi bazlı yetki tekliflere uygulanmaz | `step1-rfq`, `step3-quote`, `governance` |
 | V5B-01 | v0.5 §20.9 | prim paneli yalnız yönetici + mali müşavir; satış / ops / saha / finans ve primi alacak kişi 403 `BONUS_HIDDEN`; DB RESTRICTIVE politikası satır göstermez; satışçı proje kârını görür; `showEstimatedBonus` gizli | `v05-rules-b.test.ts` |
 | V5B-02 | v0.5 §20.9 | taban = gerçekleşen kâr × tahsilat oranı; tahsilatsız onay 409; Face ID'siz 403; onay kesin (2. karar `BONUS_FINAL`, UPDATE/DELETE DB'de yasak, pay değişse de tutar sabit); gerekçesiz "prim verme" 400; denetim satırları | `v05-rules-b.test.ts` |
 | V5B-03 | v0.5 §20.13 | mali müşavir finans / prim / kur okur; kapsam dışı GET `ACCOUNTANT_SCOPE`, her yazma `ACCOUNTANT_READ_ONLY` + `audit_log` `access/denied`; kendi şifresi değişir | `v05-rules-b.test.ts` |

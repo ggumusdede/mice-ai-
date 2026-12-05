@@ -36,7 +36,7 @@ export function mapSupplier(r: Row): Supplier {
     contactPhone: r.contact_phone ?? null, contactEmail: r.contact_email ?? null, signatoryName: r.signatory_name ?? null, signatoryTitle: r.signatory_title ?? null,
     accreditationWarnings: supplierAccreditationGaps({
       taxOffice: r.tax_office, taxNumber: r.tax_number, invoiceTitle: r.invoice_title, invoiceAddress: r.invoice_address, iban: r.iban,
-      contactName: r.contact_name, contactPhone: r.contact_phone ?? r.phone, contactEmail: r.contact_email ?? r.email, signatoryName: r.signatory_name,
+      contactName: r.contact_name, contactPhone: r.contact_phone ?? r.phone, contactEmail: r.contact_email ?? r.email, signatoryName: r.signatory_name, country: r.country ?? 'TR', foreignTaxId: r.foreign_tax_id ?? null,
     }),
   };
 }

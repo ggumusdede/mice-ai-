@@ -5,13 +5,55 @@ kural olarak konmuş karar; `[Doğrulanmalı]` = avukat / mali müşavir / tedar
 Cevaplar iki mühendis tarafından yazıldı: **kurallar A** (1, 2, 3, 5, 6, 12, 13) ve **kurallar B** (4, 7, 8, 9, 10, 11, 14, 15, 16, 17).
 
 ## 1. Bölünmüş teklif
-_(kurallar A)_
+_(kurallar A — uygulandı; senaryolar V5-01, V5-02)_
+
+- **Veri modeli (eklemeli, migration 023):** `quote_parts` (teklif × parça no × para birimi, kendi `fx_rate` ve `fx_policy`), `quote_lines.part_currency`
+  (kalemin hangi parçada fiyatlandığı) ve `quote_lines.cost_currency` (tedarikçi teklifinin para birimi). `quotes.currency` korunur: bölünmüş
+  teklifte en büyük paydaki para birimi (birincil parça), `quotes.fx_rate` onun kuru. **Tek para birimli teklifte `quote_parts` satırı yoktur** —
+  her şey bugünkü gibi çalışır (geriye uyum). Seçim gerekçesi `quotes.currency_selection` (`requested / customer_preferred / dominant_share /
+  split / merged`, maliyet payları, eşik).
+- **Seçim sırası** (`chooseQuoteCurrency`): satışçının açık seçimi → müşteri kartındaki tercih (`preferredCurrency`; `null` = tercih yok, yeni
+  müşterilerde varsayılan) → 1. seçeneğin maliyetinin ≥ `quoteCurrencyDominantShare` (0,60) payı → aksi halde maliyet para birimi başına bir
+  parça. Katma değer kalemleri birincil parçaya gider. [Ürün kararı] pay hesabı 1. seçenek üzerinden (seçenekler alternatif olduğundan).
+- **Müşteri onay sayfası / PDF:** her kalem kendi para biriminde; seçenek altında para birimi başına ara toplam, KDV, konaklama vergisi ve
+  genel toplam. İç P&L ana para biriminde kalır.
+- **Birleştirme:** `POST /api/quotes/:id/merge-currency {currency, applyFxBufferSuggestion}` → tek para birimli yeni revizyon (Rev.N+1,
+  onay kapısı yeniden); +%3 kur payı **önerisi** (`merged_split`) gösterilir, uygulamak satışçının seçimi, onay kartında görünür.
+  Not: birleştirilen para birimi ana para birimiyse kur dönüşümü olmadığından kur payı uygulanamaz (öneri çıkmaz).
 
 ## 2. TCMB kuru
-_(kurallar A)_
+_(kurallar A — uygulandı; V5-03, V5-04)_
+
+- **Kaynak:** TCMB `today.xml` / arşiv bülteni, **döviz satış** (`fx_rates.rate_type = 'tcmb_forex_selling'`, mevcut `importTcmbRates`).
+  Worker her iş günü `fxAutoImportAfter` (vars. **15:45** İstanbul; TCMB 15:30'da yayımlar) sonrasında bir kez dener (`fxAutoImportEnabled`).
+  **Hafta sonu / tatil:** bülten yoktur (404) → kayıt yazılmaz, günde tek deneme işaretlenir; teklif **son yayımlanmış** bülteni kullanır,
+  hiçbir zaman gelecek tarihli kuru kullanmaz. TCMB'nin kapsamadığı para birimi / kayıt yoksa iç kur tablosu kullanılır ve kaynak öyle yazılır.
+- **Banka farkı:** kur tablosuna değil **teklif kur politikasına** uygulanır: müşteri kuru = TCMB döviz satış × (1 + `fxBankSpread` %1) ×
+  (1 + kur payı). Ham TCMB kuru tabloda kalır (raporlar / gerçekleşen kâr ham kuru kullanır). Teklif para birimi = ana para birimi ise fark 0.
+  Her teklifte (ve her parçada) kaynak, tarih, kur türü, piyasa kuru, uygulanan fark ve teklif anı kur tablosu (`fxPolicy.rateTable`) kayıtlı.
+  `fxBankSpread` kuralını **finans rolü de** değiştirebilir (yalnız bu anahtar; `FINANCE_EDITABLE_RULE_KEYS`), diğer kurallar yöneticide.
+- **+%3 öneri:** `quoteFxBufferDefault` = 0 kalır; `quoteFxBufferSuggestion` (0,03) (a) teklif ≠ maliyet para birimi, (b) bölünmüş teklif
+  birleştirildi, (c) etkinlik `quoteFxBufferLeadDays` (90) günden uzak ise oluşturucuda öneri ve onay kartında "uygulandı / uygulanmadı".
+- **Kur riski acentada:** kabul edilmiş teklifte müşteri X, tedarikçi Y ≠ X ödüyorsa worker teklif anı tablosu ile güncel tabloyu karşılaştırır;
+  Y'nin X cinsinden fiyatı `fxRiskAlertThreshold` (%3) üstünde artmışsa kâr yeniden hesaplanır ve yöneticiye kart (`condition_risk`,
+  `detail.type='fx_risk'`) açılır; her eşik adımında bir kez.
 
 ## 3. Ceza takvimi
-_(kurallar A)_
+_(kurallar A — uygulandı; V5-05, V5-06)_
+
+- **Şema:** `supplier_offers.penalty_schedule` = `{cancellation: [{minDaysBefore, pct}], attrition: {freePct, penaltyPct} | null, note}`;
+  durum `penalty_schedule_status`: `none / proposed (AI okudu) / verified (ekip doğruladı) / supplier_form (tedarikçi link formundan)`.
+  Takvim teklifin içeriği değil, okunma / doğrulama notudur: değişmezlik tetikleyicisi yalnız bu sütunlara izin verir; DB guard'ı
+  doğrulayan kişi olmadan `verified` yazdırmaz. Metin değişmeyen yeni sürüme doğrulanmış takvim taşınır.
+- **Kaynak:** link formunda isteğe bağlı (katlanmış) kademe tablosu; form kullanılmazsa `cancellation_terms` / `attrition_terms` metninden
+  `extractPenaltySchedule` (mock: kural tabanlı; Claude: JSON şema + sezgisel karşılaştırma ile güven) **öneri** üretir. Doğrulama ekranı:
+  Teklifler sekmesi → "İptal / attrition takvimi" (kademeler düzenlenir, "Doğrula ve kaydet"). **Doğrulanmamış takvimden ceza hesaplanmaz**
+  (satır "doğrulanmamış" olarak listelenir).
+- **Hesap:** iptal → etkinliğe kalan gün için `minDaysBefore ≤ gün` olan en büyük kademe × kabul edilen seçenekteki tedarikçi maliyeti;
+  kişi düşüşü → (düşen − serbest pay) / ilk adet × maliyet × ceza %. Müşteriye önerilen = tedarikçi cezası × (1 + `penaltyPassThroughMarkup`,
+  vars. 0 — aynen yansıtma) [Ürün kararı]. Kazanılmış projede kişi sayısı düşünce kart otomatik; iptalde teklif kartındaki "Müşteri iptal etti".
+  Karar yöneticinin (`condition_risk`, `detail.type='cancellation_penalty'`): onay / düzelt (tutar) → ekip görevi, ret → yansıtılmaz.
+  Müşteri teklifinde iptal maddesi yoksa kart bunu açıkça yazar. Allotment altyapısı korunur.
 
 ## 4. Prim paneli (kurallar B — uygulandı)
 
@@ -45,10 +87,26 @@ yazım. Risk: açık kiracıda satışçı tahmini görür — ürün sahibinin 
 Satışçı kendi hazırladığı projenin **kârını** görmeye devam eder (prim değil; saha rolü hariç) — V5B-01.
 
 ## 5. Marj renk eşikleri
-_(kurallar A)_
+_(kurallar A — uygulandı; S3-02, S3-03, G-03, e2e 06)_
+
+- Kurallar: `targetMarkup` 0,15 ve `markupBands {lightYellow: 0,10, yellow: 0,05}` → ≥ hedef yeşil · ≥ açık sarı · ≥ sarı · altı kırmızı;
+  proje (seçenek) toplam markup'ı (Kâr ÷ Alış), marj (Kâr ÷ Satış) ayrı gösterilir; bant 0,01 puan yuvarlanmış markup üzerinden.
+- **Blok yok:** `below_target_margin` blok mantığı kaldırıldı, yerine bloklamayan `below_target_markup`. Hedef altında gerekçe zorunlu:
+  `markupReason` (eski `marginOverrideReason` takma ad) yoksa 400 `MARKUP_REASON_REQUIRED`; arayüzde gerekçe yazılmadan "Teklifi doğrula" pasif.
+  `margin_override` kartı artık açılmaz (eski açık kartlar için etki korunur); renk + gerekçe teklif onay kartında. Kanal avantaj tablosu bilgi:
+  satır varsayılan markup'ı `targetMarkup`, kademe önerisi "Öneri" olarak gösterilir. `targetMarginMin` kuralı kullanımdan kalktı (eski kural
+  önerileri için duruyor). Testler: domain `quote-validation`, API S3-02/03/04/05, G-03, Q9-01, quotes.test; e2e steps0-5 4b ve 06.
 
 ## 6. Akreditasyon alanları
-_(kurallar A)_
+_(kurallar A — uygulandı; V5-09, V5-14)_
+
+- `suppliers`: `tax_office`, `invoice_title`, `invoice_address`, `iban`, `contact_phone`, `contact_email`, `signatory_name`, `signatory_title`
+  (+ mevcut `tax_number`, `contact_name`). Eksikler **yalnız uyarı** (`accreditationWarnings`, Tedarikçiler → "Akreditasyon bilgileri");
+  yurt dışı tedarikçide (kurallar B `supplierTaxIdRequirement`) VKN / vergi dairesi yerine yabancı vergi no aranır. IBAN girilirse
+  ISO 13616 mod-97 + TR 26 karakter kontrolü (400 `INVALID_IBAN`), boşluksuz büyük harf saklanır. Akreditasyon kararı yine yalnız yönetici.
+- **Ödeme talebi:** tedarikçide geçerli IBAN yoksa 409 `SUPPLIER_IBAN_REQUIRED` (açık mesajla kart yolu).
+- **İlk yükleme şablonu:** Tedarikçiler sayfasına Vergi dairesi, Fatura unvanı, Fatura adresi, IBAN, Muhatap telefonu / e-postası,
+  İmza yetkilisi sütunları; geçersiz IBAN satır uyarısı ve boş aktarım.
 
 ## 7. Yurt dışı (outbound) Faz 1 (kurallar B)
 
@@ -153,10 +211,27 @@ onay düğmesi yok (e2e 25). RLS kiracı izolasyonu değişmedi; rol kiracı iç
 kiracı başına ayrı kullanıcı) [Ürün kararı].
 
 ## 12. Kurumsal müşteri
-_(kurallar A)_
+_(kurallar A — uygulandı; V5-11, V5-12, V5-13)_
+
+- **PO:** müşteri kuralı `poRequired` → kabul edilmiş teklifte PO numarası yoksa müşteri fatura taslağı 409 `PO_REQUIRED`.
+- **Belgeler:** `customer_documents` (tür: etik / NDA / vergi levhası / diğer, son geçerlilik, arşiv — silinmez). Worker
+  `customerDocumentWarningDays` (30) kala "yakında doluyor", sonra "süresi doldu" uyarı kartı (aşama başına bir kez, satış ekibine).
+- **Vade:** müşteri kuralı `paymentTermDays` (30 / 60 / 90) → vadesi verilmeyen müşteri faturasına vade. Gecikmede kademeli hatırlatma:
+  `collectionReminderAfterDays` sonra ekip (finans) kartı, `collectionReminderAdminAfterDays` (15) sonra yönetici kartı; ikisi de hızlı onaylı
+  taslak, otomatik gönderim yok.
+- **Uyum kuralları:** müşteri kuralı `complianceRules` (kişi başı limit, yasak kalem anahtar kelimesi, not) — satışçı da ekleyebilir (diğer
+  müşteri kuralları yönetici). Teklifte ve onay kartında uyarı (blok değil). [Ürün kararı] operasyonda (saha ekstrası) anahtar kelime denetimi
+  domain'de hazır (`keywordViolations`), saha ekranına bağlanması v0.5-B işleriyle.
 
 ## 13. Kontrat fiyatı
-_(kurallar A)_
+_(kurallar A — uygulandı; V5-10)_
+
+- docs/12 K-11'deki "kanal / geçmiş yoksa fiyat sınıfını kontrat belirler" davranışı **korunmadı**: kontrat fiyatı artık yalnız bütçe
+  öngörüsü ve referanstır (`contractBenchmark` + risk satırı "fiyat sınıfını belirlemez — otelden teyit alın"); fiyat sınıfı bilinmiyorsa
+  "bilmiyorum" kalır. RFQ e-postasına ve tedarikçi portalına "Kontrat fiyatımız: X (oda tipi / pansiyon) — bu tarihler için geçerli mi?" satırı
+  eklenir; RFQ atlanmaz.
+- **Yıllık hacim:** `supplier_volume_targets` (yıl, hedef oda-gece / ciro); gerçekleşen = o yıl kabul edilen tekliflerdeki tedarikçi kalemleri
+  (oda-gece, alış). Pazarlık taslağında "hacim" argümanı seçilince "2027 yılında sizinle X oda-gece … çalıştık (hedefimiz Y)" cümlesi eklenir.
 
 ## 14. Resmi tatil kaynağı (kurallar B — uygulandı)
 

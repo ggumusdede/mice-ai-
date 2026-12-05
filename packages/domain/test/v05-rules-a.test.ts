@@ -147,3 +147,13 @@ describe('§20.7 / §20.8 / §20.5 helpers', () => {
     expect(negotiationApprover({ authorCanApprove: true, projectedMarkup: 0.12, targetMarkup: 0.15 })).toBe('admin');
   });
 });
+
+describe('§20.6 × §20.11 foreign supplier accreditation', () => {
+  it('a foreign supplier is not warned for VKN / tax office, but for its foreign tax id', () => {
+    const g = supplierAccreditationGaps({ country: 'DE', iban: 'DE89370400440532013000' });
+    expect(g).not.toContain('Eksik: vergi no');
+    expect(g).not.toContain('Eksik: vergi dairesi');
+    expect(g).toContain('Eksik: yabancı vergi no');
+    expect(supplierAccreditationGaps({ country: 'DE', foreignTaxId: 'DE123' })).not.toContain('Eksik: yabancı vergi no');
+  });
+});

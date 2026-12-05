@@ -337,17 +337,16 @@ try {
       console.log(`   quote v${q.version} status=${q.status} blocks=${JSON.stringify(q.blockReasons)}`);
       return q;
     };
-    // force a below-target margin on option 2 so the server-side validation blocks it
+    // PRD v0.5 §20.4: a below-target markup is NOT blocked — the option turns red and a reason becomes mandatory
     for (const input of await builder.locator('.qb__opt').nth(1).locator('.inline-field--num input').all()) await input.fill('2');
+    await builder.locator('.qb__opt').nth(1).getByText('Kırmızı').first().waitFor();
+    expect(await builder.getByRole('button', { name: 'Teklifi doğrula' }).isDisabled(), 'build waits for the reason below target');
+    await builder.getByLabel('Neden hedefin altında? (zorunlu)').fill('Stratejik müşteri — ilk iş');
     let q = await build();
     await shot(clerk, 'project-quote-desktop', true);
-    if (q.status === 'blocked') {
-      expect(q.blockReasons.length > 0, 'block reasons listed');
-      // raise every markup to 22 % and rebuild
-      for (const input of await builder.locator('.inline-field--num input').all()) await input.fill('22');
-      q = await build();
-    }
-    expect(q.status === 'pending_approval' || q.status === 'approved', `quote not blocked after fixing markup (${q.status})`);
+    expect(q.status !== 'blocked', `no margin block (v0.5 §20.4), got ${q.status}`);
+    expect(q.markupReason === 'Stratejik müşteri — ilk iş', 'reason stored on the quote');
+    expect(q.status === 'pending_approval', `every quote waits for the admin + Face ID (v0.5 §20.5): ${q.status}`);
     if (q.status === 'pending_approval') {
       await adminDecide(admin, `${projectCode}`, { shotName: 'inbox-sheet-quote' });
     }

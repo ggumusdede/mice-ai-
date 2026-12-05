@@ -4,6 +4,7 @@ import type {
   ProfitSummary, QuoteCurrencyReason, SupplierAccreditationFields, TenantRules,
 } from '@mice/shared';
 import { round2 } from './pricing.js';
+import { supplierTaxIdRequirement } from './event-scope.js';
 
 const DAY = 86_400_000;
 const pctTxt = (x: number) => `%${(Math.round(x * 1000) / 10).toString().replace('.', ',')}`;
@@ -195,8 +196,12 @@ const ACCREDITATION_FIELDS: { key: keyof SupplierAccreditationFields; label: str
   { key: 'contactPhone', label: 'muhatap telefonu' }, { key: 'contactEmail', label: 'muhatap e-postası' }, { key: 'signatoryName', label: 'imza yetkilisi' },
 ];
 /** Missing accreditation fields — WARNING only (never blocks; IBAN is enforced separately at payment request). */
-export function supplierAccreditationGaps(f: SupplierAccreditationFields): string[] {
-  const out = ACCREDITATION_FIELDS.filter((x) => !String(f[x.key] ?? '').trim()).map((x) => `Eksik: ${x.label}`);
+export function supplierAccreditationGaps(f: SupplierAccreditationFields & { country?: string | null; foreignTaxId?: string | null }): string[] {
+  // v0.5 §20.11 (rules B): a foreign supplier has no VKN / vergi dairesi — its foreign tax id is checked instead
+  const foreign = supplierTaxIdRequirement(f.country) === 'foreign_tax_id';
+  const out = ACCREDITATION_FIELDS.filter((x) => !(foreign && (x.key === 'taxNumber' || x.key === 'taxOffice')))
+    .filter((x) => !String(f[x.key] ?? '').trim()).map((x) => `Eksik: ${x.label}`);
+  if (foreign && !String(f.foreignTaxId ?? '').trim()) out.unshift('Eksik: yabancı vergi no');
   if (f.iban && !validateIban(f.iban).ok) out.push(`IBAN geçersiz (${validateIban(f.iban).reason})`);
   return out;
 }

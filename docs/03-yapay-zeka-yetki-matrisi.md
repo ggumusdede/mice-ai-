@@ -26,13 +26,13 @@
 | `internal_reminder` — Ekibe iç hatırlatma | `NotificationService.deliver` (`services/notifications.ts`) → `notifications`; kritik anında, rutin 08:30 / 18:00 özetinde | İşçi, karar oluşturma (`onDecisionCreated`) | Yalnızca acenta içi kullanıcılara gider. VAPID anahtarı verilirse Web Push (`services/push.ts`), aksi halde konsol uygulaması | — | Uygulanmaz |
 | `draft_generation` — Taslak üretimi | `AiService.draftMessage`, `ask`, `summarizeStyle` → `message_drafts` | Tüm taslak üreten akışlar (`aiDraft`, `services/drafts.ts`) | Taslak AI tarafından **gönderilemez**. Onay gerektiren taslak `pending_approval` açılır; gönderim bir `suggest` işleminin onayına veya clerk'in kendi gönderimine bağlıdır | — | Uygulanmaz |
 | `shortlist_suggestion` — Kısa liste önerisi | `domain.rankSuppliers` | `GET /api/items/:id/shortlist`, intake ön eşleştirme | Aday (`candidate`) tedarikçi işaretlenir; aday tedarikçi teklifi bloklar | — | Uygulanmaz |
-| `supplier_rfq_reminder` — **Tek dış istisna** | `domain.dueFollowups` → `{type:'supplier_reminder'}` → `EmailProvider` | İşçi (24 saat sonra, `rfqReminderHours`) | Ön koşullar: (1) `rfqs.status='sent'`, yani RFQ insan tarafından onaylanmış; (2) metin kodda sabit, dil bazlı şablondur (`worker.ts` `RFQ_REMINDER_TEMPLATE`), AI üretmez ve yeni link içermez; (3) RFQ'yu gönderen kullanıcının adresinden. RFQ başına en fazla 1 hatırlatma (`reminder_sent_at`); `outbox.autonomous=true`. 48 saatte `call_supplier` görevi açılır | — (şablon kod incelemesiyle onaylanır; acentanın düzenleyebileceği şablon tablosu henüz yok [Ürün kararı]) | Uygulanmaz |
 
 ## 2. Öneri (insan onaylar)
 
 | İşlem | Servis / fonksiyon | Akış | Onaylayan rol (`requiredRole`) | Onay ekranı (`DecisionKind`) | Biyometrik | Terfi |
 |---|---|---|---|---|---|---|
 | `customer_missing_info_question` — Müşteriye eksik bilgi sorusu | `draftMessage(kind:'missing_info')` + `missingFromChecklist` | Intake → taslak (`requires_approval=false`) → clerk `POST /api/drafts/:id/send` ile gönderir; isterse `POST /api/drafts/:id/request-approval` | Proje sahibi clerk. §7 Adım 0: fiyat içermediği için yönetici onayı gerekmez | Yok; onaya yollanırsa `outbound_message` (admin) | Hayır | Sayaç yok (`aiGate`'ten geçmez) |
+| `supplier_rfq_reminder` — RFQ hatırlatması (PRD v0.5 §20.5 / §22.2: **tek dış istisna kaldırıldı**) | `domain.dueFollowups` → `{type:'supplier_reminder'}` → `services/v05-rules-a.ts` `rfqReminderCard` | İşçi (24 saat sonra, `rfqReminderHours`): şablondan taslak (RFQ'yu gönderenin adresinden, güvenli referans) + `outbound_message` hızlı onay kartı; **hiçbir şey otomatik gönderilmez** | `clerk_sales` (hızlı onay / nöbetçi) | `outbound_message` | Hayır | Uygulanmaz (aiGate'ten geçmez, terfi edemez) |
 | `rfq_send` — RFQ gönderimi | `rankSuppliers` + `draftMessage(kind:'rfq')` + tek kullanımlık token | `POST /api/items/:id/rfqs` → `aiGate` → kart → Giden geçit (kullanıcının adresi) | `clerk_sales`. 3–5 tedarikçi dışı seçim `overrideReason` ister | `rfq_send` | Hayır | Evet |
 | `negotiation_message` — Pazarlık mesajı | `draftMessage(kind:'negotiation')` + `canNegotiate` + `negotiationDraftViolations` (rakip adı veya fiyatı içeren taslak gönderilemez; ihlal şüphesinde `forceApproval`) | `POST /api/offers/:id/negotiate` → `negotiation_rounds` | `admin` (veya vekil). İlk taslakta `clerk_sales` önerilmişti; uygulama admin seçti [Ürün kararı] | `negotiation_message` | Hayır | Evet (ihlal varsa her zaman kart) |
 | `team_assignment` — Ekip ataması | `domain.suggestAssignee` | Intake sonrası `aiGate` | `admin` / vekil | `assignment` | Hayır | Evet |
@@ -57,7 +57,7 @@ Bu işlemlerin AI aktörü için **hiçbir kod yolu yoktur** (`aiGate` ve `asser
 | `supplier_accreditation` — Tedarikçi akreditasyonu | `PATCH /api/suppliers/:id` (`status:'accredited'`) → karar; yalnızca admin karar verir (vekil **veremez**) | `supplier_accreditation` | Performans skoru, düşük skor uyarısı | DB: **`supplier_accreditation_guard`** — AI/tedarikçi/müşteri aktörü `accredited` yapamaz; CHECK `accredited ⇒ accredited_by`. Admin rolü kontrolü uygulama katmanında (`ADMIN_ONLY_DECISIONS`) |
 | `rule_change` — Kural / eşik / yetki değişikliği | `PATCH /api/rules` (admin + insan aktör; anahtarlar `DEFAULT_RULES`'a göre doğrulanır, sürümlü), `PATCH /api/users/:id` (admin; kendi yetkisini düşüremez). Otomasyon terfisi `automation_promotion` kararıyla | `rule_suggestion` (kart türü ve etkisi var; öneri üreticisi henüz yok), `automation_promotion` | Kanıtlı öneri (`rule_suggestions`) | DB: **`rules_change_guard`** — `actor_type='ai'` iken `rules` tablosuna yazılamaz. `users.authority_level` ve `automation_counters.mode` için kontrol uygulama katmanındadır (admin rotaları, `promoteAction` yalnız `isPromotable`) |
 | `record_deletion` — Kayıt silme | Yok. Durum değişikliği kullanılır (iptal/pasif/sonlandır) | — | — | `mice_app` rolünde `DELETE`/`TRUNCATE` yetkisi yok + `forbid_delete` tetikleyicisi (`MI001`) |
-| `external_message_unapproved` — Onaysız dış mesaj | Her dış mesaj insan kullanıcının gönderdiği veya onayladığı bir taslaktan çıkar | `outbound_message`, `rfq_send`, `negotiation_message`, `contract_diff` … | Taslak | Giden mesaj geçidi (`sendDraft`) tek gönderim noktasıdır; `requires_approval` taslak onaysız `DRAFT_NOT_APPROVED`. Tek istisna `supplier_rfq_reminder` |
+| `external_message_unapproved` — Onaysız dış mesaj | Her dış mesaj insan kullanıcının gönderdiği veya onayladığı bir taslaktan çıkar | `outbound_message`, `rfq_send`, `negotiation_message`, `contract_diff` … | Taslak | Giden mesaj geçidi (`sendDraft`) tek gönderim noktasıdır; `requires_approval` taslak onaysız `DRAFT_NOT_APPROVED`. İstisna yok (v0.5 §22.2: RFQ hatırlatması da hızlı onay kartıyla) |
 
 Diğer DB korumaları: **eski belge gönderim koruması** (`documents_send_guard`: `stale` belge `sent_at` alamaz) ve **teklif gönderim koruması** (`quotes_send_guard`: onaysız veya belgesi güncel olmayan teklif `sent` olamaz) — `409 DOCUMENT_STALE` / `QUOTE_NOT_APPROVED`.
 
@@ -93,3 +93,17 @@ Kaynak: servislerdeki `createDecision` / `aiGate` çağrılarının `requiredRol
 ## 5. Denetlenebilirlik
 
 Her AI işlemi `logAiAction()` ile `ai_actions` tablosuna yazılır: `action_type`, `authority`, `mode` (`autonomous`/`approval`/`auto`/`blocked`), `model`, `confidence`, `input_summary`, `output`, `tokens` (jsonb: input/output/cacheRead/cacheWrite), bağlı `entity_type/entity_id`, `decision_id`, `sampled`, `outcome` ve düzeltme alanları (`corrected`, `correction`, `corrected_by`, `corrected_at`). İstem sürümü ve maliyet alanı henüz yoktur. Haftalık rapor (§16.6) ve otomasyon sayaçları (06) bu tablodan ve `automation_events`'ten beslenir. Bir AI işleminin hangi karara bağlandığı ve kimin onayladığı (`decisions.decided_by`, `decided_device`, `via_delegation`, `biometric_method`, `webauthn_credential_id`) tek sorguyla izlenebilir.
+
+
+## v0.5 kurallar A değişiklikleri (PRD §20.5, §22.1–§22.3 — 29.11.2026)
+- `customer_quote`: her müşteri teklifi yönetici / vekil onayına gider ve **her seferinde Face ID**; kişi bazlı yetki (tam / kapsamlı)
+  tekliflere uygulanmaz; `aiGate(..., forceApproval)` — `neverAutomateKinds` değişse de otomatik onay yok.
+- `margin_override`: ayrı biyometrik kapı değil (`requiresBiometric` listesinden çıktı) ve artık açılmıyor; markup rengi + gerekçe teklif onay
+  kartının içinde (`detail.markupStatus`, `detail.markupReason`).
+- `negotiation_message`: yöneticinin verdiği `canApproveNegotiation` yetkisi olan satışçı kendi taslağını onaylar (`detail.selfApproverId`);
+  proje markup'ı `targetMarkup` altındaysa kart yöneticide kalır. Sistem N (`negotiationGrantSuggestAfter`, 20) düzeltmesiz taslaktan sonra
+  yöneticiye yalnız **öneri** kartı açar.
+- `supplier_rfq_reminder`: `autonomous` → `suggest`; worker taslak + hızlı onay kartı üretir.
+- [Ürün kararı] Kalan otonom gönderimler iç / yasal niteliktedir ve değiştirilmedi: kritik bildirimin yöneticiye WhatsApp yedeği ve KVKK rıza
+  bildirimi (`outbox.autonomous`). Acenta kuralı `outboundAutoSendRequiresStandingApproval` (vars. kapalı) yöneticinin kalıcı onayıyla terfi
+  etmiş dış mesajları göndermeye izin verir — §22.2 ile birlikte kaldırılması ürün sahibine sorulmalı.
