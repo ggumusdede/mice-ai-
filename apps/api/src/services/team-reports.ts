@@ -64,7 +64,8 @@ export async function myPerformance(ctx: Ctx, q: { from?: string; to?: string })
   const mine = rep.rows.find((r) => r.userId === user.id) ?? null;
   const team = (await ctx.db.query('SELECT t.name FROM users u JOIN teams t ON t.id = u.team_id AND t.active WHERE u.id = $1', [user.id])).rows[0];
   let bonus: MyPerformance['estimatedBonus'] = null;
-  if (rules.showEstimatedBonus && mine && (await canSeeFinancials(ctx))) {
+  // PRD v0.5 §20.9 / §23-4: feature hidden unless the platform enabled it for the tenant (estimatedBonusFeatureAvailable)
+  if (rules.estimatedBonusFeatureAvailable && rules.showEstimatedBonus && mine && (await canSeeFinancials(ctx))) {
     const collected = (await ctx.db.query(
       `SELECT sum(ci.s - COALESCE(si.s, 0)) AS profit FROM projects p
          JOIN LATERAL (SELECT sum(amount_eur) AS s, bool_and(status IN ('paid', 'matched')) AS all_paid FROM finance_entries

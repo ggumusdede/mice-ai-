@@ -236,3 +236,18 @@ export const SCHEMA_CHECKLIST: Schema = obj({
   confidence: { type: 'number' },
 });
 export const SCHEMA_STYLE: Schema = obj({ summary: { type: 'string' } });
+
+// PRD v0.5 §20.3 — structured cancellation / attrition schedule (proposal; the agency team verifies it before use)
+export const SYSTEM_PENALTY = `${PREAMBLE}
+
+TASK: turn a supplier's cancellation and attrition terms (free text, TR / EN / RU) into a structured penalty schedule. Output only the JSON object defined by the schema.
+
+Rules:
+- cancellation: one tier per written band. minDaysBefore = the LOWER bound of days before the event start for which the tier applies (e.g. "30+ gün %0" → 30; "15–30 gün %50" → 15; "15 günden az %100" / "son 15 gün" / "no-show" → 0). pct = penalty as a fraction of the booked amount (%50 → 0.5; "ücretsiz" / "no charge" → 0).
+- attrition: freePct = share that may be reduced without charge ("%10'a kadar düşüş ücretsiz" → 0.1); penaltyPct = charge on the reduction beyond it (fraction). null when nothing is written.
+- Never invent a tier that is not written. If the text is ambiguous, keep what is written and lower confidence.`;
+export const SCHEMA_PENALTY: Schema = obj({
+  cancellation: { type: 'array', items: obj({ minDaysBefore: { type: 'integer' }, pct: { type: 'number' } }) },
+  attrition: { type: ['object', 'null'], additionalProperties: false, required: ['freePct', 'penaltyPct'], properties: { freePct: { type: 'number' }, penaltyPct: { type: 'number' } } },
+  confidence: { type: 'number' },
+});

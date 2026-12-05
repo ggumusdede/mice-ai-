@@ -86,16 +86,18 @@ describe('S-03 contract rates (K-11)', () => {
     expect(findContractRate(rates, { supplierId: 's2', kind: 'accommodation', date: '2026-05-10' })).toBeNull();
     expect(findContractRate(rates, { supplierId: 's1', kind: 'accommodation', date: null })).toBeNull();
   });
-  it('evaluation shows the contract price as anchor; above contract → risk line; decides the class without channel data', () => {
+  it('evaluation shows the contract price as reference; above contract → risk line; v0.5 §20.7: never decides the class', () => {
     const n = { offerId: 'o', supplierId: 's1', totalNetExVatEur: 2400, accommodationTaxEur: 0, vatEur: 0, perPersonEur: null, perPersonPerDayEur: null, perRoomNightEur: 120, fxRate: 1, hiddenCosts: [] };
     const ev = evaluateOffer({ kind: 'accommodation', normalized: n, supplierStatus: 'accredited', channel: null, rules: DEFAULT_RULES, contract: { contractRateId: 'b', price: 100 } });
     expect(ev.contractBenchmark).toMatchObject({ contractRateId: 'b', price: 100, basis: 'room_night' });
     expect(ev.contractBenchmark!.advantage).toBeCloseTo(-0.2, 10);
-    expect(ev.benchmark.type).toBe('contract');
-    expect(ev.priceClass).toBe('normal');
+    expect(ev.benchmark.type).toBe('none');
+    expect(ev.priceClass).toBe('unknown');
     expect(ev.risks.join(' ')).toMatch(/kontrat fiyatının %20 üzerinde/);
+    expect(ev.risks.join(' ')).toMatch(/yalnız bütçe öngörüsüdür/);
     const cheaper = evaluateOffer({ kind: 'accommodation', normalized: { ...n, perRoomNightEur: 90 }, supplierStatus: 'accredited', rules: DEFAULT_RULES, contract: { contractRateId: 'b', price: 100 } });
-    expect(cheaper.priceClass).toBe('good');
+    expect(cheaper.priceClass).toBe('unknown');
+    expect(cheaper.contractBenchmark!.advantage).toBeCloseTo(0.1, 10);
     // channel data present: the channel still decides the class / markup, contract only shown
     const withChannel = evaluateOffer({ kind: 'accommodation', normalized: n, supplierStatus: 'accredited', channel: { priceEur: 150, conditionsMatch: true }, rules: DEFAULT_RULES, contract: { contractRateId: 'b', price: 100 } });
     expect(withChannel.benchmark.type).toBe('channel');

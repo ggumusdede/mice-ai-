@@ -45,6 +45,8 @@ export interface OfferInput {
   fileName?: string | null;
   aiActionId?: string | null;
   verifiedBy?: string | null;
+  /** (additive, PRD v0.5 §20.3) structured schedule from the supplier link form */
+  penaltySchedule?: import('@mice/shared').PenaltySchedule | null;
 }
 
 export async function getOfferRow(ctx: Ctx, id: string, forUpdate = false): Promise<Row> {
@@ -90,6 +92,16 @@ export async function createOfferVersion(ctx: Ctx, item: Row, input: OfferInput)
   if (prev && item.selected_offer_id === prev.id) {
     // the selected version was revised → the item now points at the newest version (documents become stale via trigger)
     await ctx.db.query('UPDATE service_items SET selected_offer_id = $2 WHERE id = $1', [item.id, row.id]);
+  }
+  // PRD v0.5 §20.3: structured schedule from the supplier form; otherwise the AI proposes one from the free text (team verifies).
+  // A verified schedule of the previous version is carried over when the terms text did not change.
+  const v5 = await import('./v05-rules-a.js');
+  if (input.penaltySchedule) await v5.storeSupplierFormSchedule(ctx, row.id, input.penaltySchedule);
+  else if (prev?.penalty_schedule && ['verified', 'supplier_form'].includes(prev.penalty_schedule_status) && (prev.cancellation_terms ?? '') === (row.cancellation_terms ?? '') && (prev.attrition_terms ?? '') === (row.attrition_terms ?? '')) {
+    await ctx.db.query(`UPDATE supplier_offers SET penalty_schedule = $2, penalty_schedule_status = $3, penalty_schedule_verified_by = $4, penalty_schedule_verified_at = $5 WHERE id = $1`,
+      [row.id, JSON.stringify(prev.penalty_schedule), prev.penalty_schedule_status, prev.penalty_schedule_verified_by, prev.penalty_schedule_verified_at]);
+  } else if (row.cancellation_terms || row.attrition_terms) {
+    try { await v5.extractPenaltySchedule(ctx, row.id, row); } catch { /* reading is best-effort; the team can enter the schedule */ }
   }
   await writePriceHistory(ctx, item, supplier, row, round > 0 ? 'negotiated' : 'initial');
   await ctx.db.query(`UPDATE service_items SET status = 'offered' WHERE id = $1 AND status IN ('open','rfq')`, [item.id]);
@@ -415,12 +427,16 @@ export async function negotiate(ctx: Ctx, offerId: string, args: NegotiationArgu
   const ownerId = p.owner_id ?? user.id;
   const owner = (await ctx.db.query('SELECT full_name FROM users WHERE id = $1', [ownerId])).rows[0];
   const offer = mapOffer(o);
+  // PRD v0.5 §20.7: yearly volume with this supplier as an argument ("bu yıl sizinle X oda-gece"); §20.5 / P-1 approval routing
+  const { negotiationRouting, volumeNoteFor } = await import('./v05-rules-a.js');
+  const volumeNote = args.includes('volume') ? await volumeNoteFor(ctx, o.supplier_id) : null;
+  const routing = await negotiationRouting(ctx, o.id, user.id);
   // facts deliberately exclude any competitor information (§7 Adım 2: rakip fiyatı argüman olarak kullanılmaz)
   const draft = await aiDraft(ctx, {
     kind: 'negotiation', language: 'tr', senderName: owner?.full_name, recipientName: supplier.contact_name ?? supplier.name,
     facts: {
       projectCode: await supplierRef(ctx, p.code), item: item.description, pax: p.pax, dates: [item.date_from, item.date_to], round: current + 1,
-      arguments: args.map((a) => ARG_LABELS[a]), currentOffer: { currency: offer.currency, lines: offer.lines.map((l) => ({ description: l.description, unitPrice: l.unitPrice, quantity: l.quantity })) },
+      arguments: args.map((a) => ARG_LABELS[a]), ...(volumeNote ? { volumeNote } : {}), currentOffer: { currency: offer.currency, lines: offer.lines.map((l) => ({ description: l.description, unitPrice: l.unitPrice, quantity: l.quantity })) },
     },
   }, { projectId: p.id, to: supplier.email, status: 'pending_approval', requiresApproval: true, fromUserId: ownerId, entityType: 'supplier_offer', entityId: o.id });
   const violations = negotiationDraftViolations(`${draft.subject ?? ''}\n${draft.body}`, others);
@@ -432,8 +448,11 @@ export async function negotiate(ctx: Ctx, offerId: string, args: NegotiationArgu
   const gate = await aiGate(ctx, 'negotiation_message', {
     projectId: p.id, kind: 'negotiation_message', badge: violations.length ? 'critical' : 'within_rules',
     summary: `${p.code}: ${supplier.name} — ${current + 1}. tur pazarlık mesajı`,
-    detail: { offerId: o.id, roundId: round.id, round: current + 1, arguments: args, violations, draftId: draft.id, to: supplier.email },
-    aiNote: violations.length ? `Kural ihlali şüphesi: ${violations.join('; ')}` : `Argümanlar: ${args.map((a) => ARG_LABELS[a]).join(', ')}`,
+    detail: {
+      offerId: o.id, roundId: round.id, round: current + 1, arguments: args, violations, draftId: draft.id, to: supplier.email,
+      selfApproverId: violations.length ? null : routing.selfApproverId, projectedMarkup: routing.projectedMarkup, approvalRouting: routing.reason, volumeNote,
+    },
+    aiNote: `${violations.length ? `Kural ihlali şüphesi: ${violations.join('; ')}` : `Argümanlar: ${args.map((a) => ARG_LABELS[a]).join(', ')}`} · ${routing.reason}`,
     requiredRole: 'admin', entityType: 'message_draft', entityId: draft.id, draft: { subject: draft.subject, body: draft.body },
     aiActionId: draft.ai_action_id, forceApproval: violations.length > 0,
   });

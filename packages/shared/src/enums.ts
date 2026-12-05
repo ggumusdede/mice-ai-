@@ -2,7 +2,9 @@
 // PRD references: MICE AI Operations OS v0.4.
 
 /** §4 Acenta içi roller */
-export const ROLES = ['admin', 'clerk_sales', 'clerk_ops', 'field', 'finance', 'signatory'] as const;
+/** v0.5 §20.13 (additive): `accountant` = mali müşavir / dış finans yöneticisi — salt okuma (finans + prim), hiçbir şeyi
+ *  değiştiremez, her erişimi denetim kaydında (apps/api services/accountant.ts + salt okunur DB işlemi). */
+export const ROLES = ['admin', 'clerk_sales', 'clerk_ops', 'field', 'finance', 'signatory', 'accountant'] as const;
 export type Role = (typeof ROLES)[number];
 
 /** §4 Kişi bazlı yetki seviyesi: "her teklif onaya" → "belirli müşteri/etkinlik tipinde serbest" → "tam yetki" */

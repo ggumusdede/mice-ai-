@@ -14,8 +14,13 @@ import { importRoutes } from './import.js';
 import { integrationRoutes } from './integrations.js';
 import { teamRoutes } from './team.js';
 import { procurementRoutes } from './procurement.js';
+import { v05bRoutes } from './v05b.js';
+import { registerAccountantGuard } from '../services/accountant.js';
+import { v05RulesARoutes } from './v05-rules-a.js';
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
+  // v0.5 §20.13: read-only accountant — allowlist + audit of every request (root hook, before any route)
+  registerAccountantGuard(app);
   // GET /api/health (liveness + db status), GET /api/ready (readiness)
   await app.register(healthRoutes);
   // Web Push subscriptions (§15)
@@ -40,4 +45,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(teamRoutes);
   // v0.5-A para ve tedarik çekirdeği: settings (base currency), contract rates, allotments, supplier options
   await app.register(procurementRoutes);
+  // PRD v0.5 §20 kurallar A: split quote merge, penalty schedules, supplier volume, customer documents
+  await app.register(v05RulesARoutes);
+  // PRD v0.5 kurallar B: prim paneli, etkinlik sonrası, program, kapsam (tatiller / yurt dışı / IATA), SSO
+  await app.register(v05bRoutes);
 }

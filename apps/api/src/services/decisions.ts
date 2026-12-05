@@ -130,6 +130,9 @@ const SELECT_DECISION = `SELECT d.*, p.code AS project_code, au.full_name AS ass
 
 /** v0.5 S-01 / S-13: a card routed to this user (on-call / escalation / busy-deputy) — see routedDecisionAllowed. */
 function routedTo(row: Row, userId: string): boolean {
+  // PRD v0.5 §20.5 / P-1: a negotiation draft whose author holds canApproveNegotiation (and the project markup stays at or above
+  // target) is approved by that author — routed at creation (detail.selfApproverId); the admin can always decide too
+  if (row.kind === 'negotiation_message' && row.detail?.selfApproverId === userId) return true;
   return routedDecisionAllowed({ kind: row.kind, requiresBiometric: row.requires_biometric, assignedTo: row.assigned_to ?? null, deputyId: row.deputy_id ?? null, deadlineAt: row.deadline_at ?? null }, userId);
 }
 

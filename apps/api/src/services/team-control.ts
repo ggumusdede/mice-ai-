@@ -281,35 +281,42 @@ export async function runCollectionReminders(ctx: Ctx, now: Date): Promise<strin
   const days = rules.collectionReminderAfterDays;
   if (!(days > 0)) return [];
   const today = localDate(now, rules.businessHours.timezone);
-  const { rows } = await ctx.db.query(
-    `SELECT f.id, f.project_id, f.amount, f.currency, f.due_date, p.code, p.owner_id, c.name AS customer_name, c.contacts
-       FROM finance_entries f JOIN projects p ON p.id = f.project_id LEFT JOIN customers c ON c.id = p.customer_id
-      WHERE f.kind = 'customer_invoice' AND f.status IN ('open', 'approved') AND f.due_date IS NOT NULL AND f.due_date <= $1::date - $2::int
-        AND NOT EXISTS (SELECT 1 FROM message_drafts m WHERE m.kind = 'collection_reminder' AND m.entity_type = 'finance_entry' AND m.entity_id = f.id
-                          AND m.created_at > $3::timestamptz - interval '7 days')
-      ORDER BY f.due_date LIMIT 50`, [today, days, now]);
-  if (!rows.length) return [];
   const tpl = quickTemplates(rules).find((t) => t.key === 'collection_reminder')!;
   const agency = (await ctx.db.query('SELECT name FROM tenants WHERE id = $1', [ctx.tenantId])).rows[0]?.name ?? '';
+  // PRD v0.5 §20.8 staged reminders: stage 1 (team, finance card) after collectionReminderAfterDays; stage 2 (admin card) after
+  // collectionReminderAdminAfterDays — both one-tap human-approved messages, never sent automatically
+  const stages: { stage: 'team' | 'admin'; days: number; role: 'finance' | 'admin' }[] = [{ stage: 'team', days, role: 'finance' }];
+  if (rules.collectionReminderAdminAfterDays > days) stages.push({ stage: 'admin', days: rules.collectionReminderAdminAfterDays, role: 'admin' });
   let n = 0;
-  for (const r of rows) {
-    const to = (r.contacts ?? []).find((c: { email?: string }) => c.email)?.email ?? null;
-    const sender = r.owner_id ? (await ctx.db.query('SELECT full_name FROM users WHERE id = $1', [r.owner_id])).rows[0]?.full_name : null;
-    const vars = { projectCode: r.code, customerName: r.customer_name ?? '', senderName: sender ?? agency, agencyName: agency,
-      amount: `${Number(r.amount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${r.currency}`, dueDate: String(r.due_date).slice(0, 10) };
-    const draft = await createDraft(ctx, {
-      projectId: r.project_id, kind: 'collection_reminder', channel: 'email', to, subject: renderTemplate(tpl.subject, vars).text, body: renderTemplate(tpl.body, vars).text,
-      status: 'pending_approval', requiresApproval: true, fromUserId: r.owner_id, entityType: 'finance_entry', entityId: r.id,
-    });
-    await ctx.db.query(`UPDATE message_drafts SET template_key = 'collection_reminder', recipient_type = 'customer' WHERE id = $1`, [draft.id]);
-    await createDecision(ctx, {
-      projectId: r.project_id, kind: 'outbound_message', badge: 'suggestion', summary: `${r.code}: ödeme hatırlatması (${vars.amount}, vade ${vars.dueDate})`,
-      detail: { draftId: draft.id, to, channel: 'email', template: tpl.label }, draft: { subject: draft.subject, body: draft.body },
-      requiredRole: 'finance', entityType: 'message_draft', entityId: draft.id, primaryActionLabel: 'Hatırlatmayı gönder',
-    });
-    n++;
+  for (const st of stages) {
+    const { rows } = await ctx.db.query(
+      `SELECT f.id, f.project_id, f.amount, f.currency, f.due_date, p.code, p.owner_id, c.name AS customer_name, c.contacts
+         FROM finance_entries f JOIN projects p ON p.id = f.project_id LEFT JOIN customers c ON c.id = p.customer_id
+        WHERE f.kind = 'customer_invoice' AND f.status IN ('open', 'approved') AND f.due_date IS NOT NULL AND f.due_date <= $1::date - $2::int
+          AND ($4 = 'admin' OR NOT EXISTS (SELECT 1 FROM message_drafts m WHERE m.kind = 'collection_reminder' AND m.entity_type = 'finance_entry' AND m.entity_id = f.id
+                            AND m.created_at > $3::timestamptz - interval '7 days'))
+          AND ($4 = 'team' OR NOT EXISTS (SELECT 1 FROM decisions d WHERE d.kind = 'outbound_message' AND d.detail->>'collectionStage' = 'admin' AND d.detail->>'entryId' = f.id::text))
+        ORDER BY f.due_date LIMIT 50`, [today, st.days, now, st.stage]);
+    for (const r of rows) {
+      const to = (r.contacts ?? []).find((c: { email?: string }) => c.email)?.email ?? null;
+      const sender = r.owner_id ? (await ctx.db.query('SELECT full_name FROM users WHERE id = $1', [r.owner_id])).rows[0]?.full_name : null;
+      const vars = { projectCode: r.code, customerName: r.customer_name ?? '', senderName: sender ?? agency, agencyName: agency,
+        amount: `${Number(r.amount).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${r.currency}`, dueDate: String(r.due_date).slice(0, 10) };
+      const draft = await createDraft(ctx, {
+        projectId: r.project_id, kind: 'collection_reminder', channel: 'email', to, subject: renderTemplate(tpl.subject, vars).text, body: renderTemplate(tpl.body, vars).text,
+        status: 'pending_approval', requiresApproval: true, fromUserId: r.owner_id, entityType: 'finance_entry', entityId: r.id,
+      });
+      await ctx.db.query(`UPDATE message_drafts SET template_key = 'collection_reminder', recipient_type = 'customer' WHERE id = $1`, [draft.id]);
+      await createDecision(ctx, {
+        projectId: r.project_id, kind: 'outbound_message', badge: st.stage === 'admin' ? 'critical' : 'suggestion',
+        summary: `${r.code}: ${st.stage === 'admin' ? `ödeme ${st.days} gündür gecikmede — yönetici hatırlatması` : 'ödeme hatırlatması'} (${vars.amount}, vade ${vars.dueDate})`,
+        detail: { draftId: draft.id, to, channel: 'email', template: tpl.label, entryId: r.id, collectionStage: st.stage }, draft: { subject: draft.subject, body: draft.body },
+        requiredRole: st.role, entityType: 'message_draft', entityId: draft.id, primaryActionLabel: 'Hatırlatmayı gönder',
+      });
+      n++;
+    }
   }
-  return [`collection_reminders:${n}`];
+  return n ? [`collection_reminders:${n}`] : [];
 }
 
 // ================================================================== D-2 ekipler

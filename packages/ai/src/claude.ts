@@ -26,8 +26,10 @@ import { collectNamesFromFacts, Pseudonymizer } from './pii.js';
 import {
   SCHEMA_ASK, SCHEMA_CHECKLIST, SCHEMA_COMMAND, SCHEMA_CONTRACT, SCHEMA_DRAFT, SCHEMA_INVOICE, SCHEMA_OFFER,
   SCHEMA_REQUEST, SCHEMA_STYLE, SYSTEM_ASK, SYSTEM_CHECKLIST, SYSTEM_COMMAND, SYSTEM_DRAFT, SYSTEM_EXTRACT_REQUEST,
-  SYSTEM_PARSE_CONTRACT, SYSTEM_PARSE_INVOICE, SYSTEM_PARSE_OFFER, SYSTEM_STYLE,
+  SYSTEM_PARSE_CONTRACT, SYSTEM_PARSE_INVOICE, SYSTEM_PARSE_OFFER, SYSTEM_STYLE, SYSTEM_PENALTY, SCHEMA_PENALTY,
 } from './prompts.js';
+import { heuristicPenaltySchedule } from './penalty.js';
+import type { PenaltySchedule } from '@mice/shared';
 import { clamp01, isValidIsoDate, round2 } from './text.js';
 
 export const DEFAULT_MODEL = 'claude-sonnet-5-5';
@@ -382,6 +384,26 @@ export class ClaudeAiService implements AiService {
     });
     const d = pii.restoreDeep(r.data);
     return this.result({ summary: vStr(d.summary) ?? '' }, 0.8, r, 'draft_generation');
+  }
+
+  async extractPenaltySchedule(input: { cancellationTerms?: string | null; attritionTerms?: string | null }): Promise<AiResult<PenaltySchedule | null>> {
+    const text = [input.cancellationTerms?.trim() ? `<cancellation>\n${input.cancellationTerms}\n</cancellation>` : '', input.attritionTerms?.trim() ? `<attrition>\n${input.attritionTerms}\n</attrition>` : ''].filter(Boolean).join('\n');
+    if (!text) return { data: null, confidence: 0, model: this.model, action: 'document_reading' };
+    const pii = new Pseudonymizer();
+    const r = await this.call<Obj>({
+      op: 'extractPenaltySchedule', model: this.model, system: SYSTEM_PENALTY, schema: SCHEMA_PENALTY, maxTokens: 2000, effort: 'low',
+      content: [{ type: 'text', text: pii.mask(text) }],
+    });
+    const d = r.data;
+    const cancellation = asArr(d.cancellation).map((x) => { const o = asObj(x); return { minDaysBefore: Math.max(0, Math.round(vNum(o.minDaysBefore) ?? 0)), pct: clamp01(vNum(o.pct) ?? 0) }; });
+    const a = d.attrition ? asObj(d.attrition) : null;
+    const attrition = a ? { freePct: clamp01(vNum(a.freePct) ?? 0), penaltyPct: clamp01(vNum(a.penaltyPct) ?? 0) } : null;
+    const schedule: PenaltySchedule | null = cancellation.length || attrition ? { cancellation, attrition, note: null } : null;
+    // cross-check with the deterministic reading: disagreement lowers confidence (team verifies either way)
+    const h = heuristicPenaltySchedule(input).schedule;
+    const agree = !!h && JSON.stringify(h.cancellation) === JSON.stringify([...cancellation].sort((x, y) => y.minDaysBefore - x.minDaysBefore));
+    const conf = Math.min(clamp01(vNum(d.confidence) ?? 0.7), agree ? 0.95 : 0.7);
+    return this.result(schedule, conf, r, 'document_reading');
   }
 }
 

@@ -157,6 +157,8 @@ export function templateDraft(req: DraftRequest): Draft {
       subject = L(`${ev || 'Teklifiniz'} – fiyat hakkında`, `${ev || 'Your offer'} – pricing`, `${ev || 'Ваше предложение'} – по цене`);
       body.push(L('Teklifiniz için teşekkürler.', 'Thank you for your offer.', 'Спасибо за предложение.'));
       const reasons = args.map((a) => ARG_TEXT[a][lang]);
+      // PRD v0.5 §20.7: yearly volume with this supplier as an argument ("bu yıl sizinle X oda-gece")
+      if (typeof f.volumeNote === 'string' && f.volumeNote.trim()) reasons.push(f.volumeNote.trim());
       const target = money(f.targetUnitPrice ?? f.targetPrice, f.currency);
       const ask = target
         ? L(`${target} seviyesine inebilirseniz hemen ilerleyebiliriz.`, `If you can meet ${target}, we can move ahead right away.`, `Если сможете предложить ${target}, сразу двигаемся дальше.`)

@@ -13,6 +13,8 @@ import { runWeeklyRuleSuggestions } from './services/rule-suggestions.js';
 import { runBusyDelegation, runCollectionReminders, runEscalations } from './services/team-control.js';
 import { runPlannedHandovers } from './services/handover.js';
 import { runProcurementJobs } from './services/procurement.js';
+import { runV05RulesAJobs } from './services/v05-rules-a.js';
+import { runPostEventJobs } from './services/post-event.js';
 
 /** Before the follow-up scheduler: state the scheduler depends on. */
 export async function runPreJobs(ctx: Ctx, now: Date): Promise<string[]> {
@@ -45,6 +47,10 @@ export async function runPostJobs(ctx: Ctx, now: Date, followupsDone: { type: st
   out.push(...(await runCollectionReminders(ctx, now)));
   // v0.5 S-03: T-x allotment release cards and T-3 supplier option cards (idempotent; never an automatic release)
   out.push(...(await runProcurementJobs(ctx, now)));
+  // PRD v0.5 §20 kurallar A: daily TCMB import, agency FX-risk cards, customer document expiry, negotiation-authority suggestion
+  out.push(...(await runV05RulesAJobs(ctx, now)));
+  // PRD v0.5 §20.10: thank-you + survey card on event end + N days, recurring-event reminder (task + draft); one-tap cards only
+  out.push(...(await runPostEventJobs(ctx, now)));
   return out;
 }
 

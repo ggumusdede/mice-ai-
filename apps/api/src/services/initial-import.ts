@@ -591,10 +591,11 @@ export async function commitBatch(ctx: Ctx, batchId: string): Promise<ImportBatc
           if (r.resolved.existingId) { await mark(r, r.resolved.existingId, 'linked'); break; }
           const s = (await ctx.db.query(
             `INSERT INTO suppliers (tenant_id, name, kinds, city, district, status, segment, email, phone, contact_name, capacity_pax, room_count,
-               payment_terms, tax_number, created_by, import_batch_id)
-             VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id, name`,
+               payment_terms, tax_number, created_by, import_batch_id, tax_office, invoice_title, invoice_address, iban, contact_phone, contact_email, signatory_name)
+             VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id, name`,
             [d.name, d.kinds, d.city, d.district, d.status, d.segment, d.email, d.phone, d.contactName, d.capacityPax, d.roomCount, d.paymentTerms,
-              d.vkn, user.id, batchId])).rows[0];
+              d.vkn, user.id, batchId, d.taxOffice ?? null, d.invoiceTitle ?? null, d.invoiceAddress ?? null, d.iban ?? null, d.contactPhone ?? null,
+              d.contactEmail ?? null, d.signatoryName ?? null])).rows[0];
           if (d.accredit) accredit.push(s);
           await mark(r, s.id, 'created');
           break;

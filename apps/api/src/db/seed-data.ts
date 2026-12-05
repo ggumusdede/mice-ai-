@@ -82,14 +82,19 @@ export async function seedBaseTenant(db: Db, o: SeedOptions): Promise<SeededTena
   for (const s of SUPPLIERS) {
     suppliers[s.key] = await one(db,
       `INSERT INTO suppliers (tenant_id, name, kinds, city, district, room_count, capacity_pax, halls, status, segment, email, phone, contact_name,
-         commission, payment_terms, performance_score, avg_response_hours, accredited_by, accredited_at)
-       VALUES ($1,$2,$3,'İstanbul',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING id`,
+         commission, payment_terms, performance_score, avg_response_hours, accredited_by, accredited_at,
+         tax_office, tax_number, invoice_title, invoice_address, iban, contact_phone, contact_email, signatory_name, signatory_title)
+       VALUES ($1,$2,$3,'İstanbul',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING id`,
       [tenantId, s.name, s.kinds, s.district, s.rooms, s.pax,
         JSON.stringify((s.kinds as readonly string[]).includes('hall') ? [{ name: 'Ana Salon', capacityTheatre: s.pax, capacityClassroom: s.pax ? Math.round(s.pax * 0.6) : undefined, capacityBanquet: s.pax ? Math.round(s.pax * 0.7) : undefined }] : []),
         s.status, s.segment, `satis@${s.key}.example.com`, '+90 212 555 00 00', 'Satış Müdürü',
         JSON.stringify((s.kinds as readonly string[]).includes('accommodation') ? { rate: 0.1, vatIncluded: false, billedSeparately: true } : null),
         '%30 ön ödeme, bakiye etkinlikten 7 gün önce', s.score, s.resp,
-        s.status === 'accredited' ? users.admin.id : null, s.status === 'accredited' ? new Date() : null]);
+        s.status === 'accredited' ? users.admin.id : null, s.status === 'accredited' ? new Date() : null,
+        // PRD v0.5 §20.6 accreditation fields (candidates: none yet — warnings only; IBAN is needed at payment request)
+        ...(s.status === 'candidate' ? [null, null, null, null, null, null, null, null, null]
+          : [`${s.district ?? 'Beşiktaş'} V.D.`, String(1000000000 + SUPPLIERS.indexOf(s) * 7919).slice(0, 10), `${s.name} Turizm A.Ş.`, `${s.district ?? ''} / İstanbul`,
+            demoTrIban(SUPPLIERS.indexOf(s) + 1), '+90 532 555 00 00', `muhasebe@${s.key}.example.com`, 'Genel Müdür', 'Genel Müdür'])]);
   }
   const customers = {} as SeededTenant['customers'];
   customers.new = await one(db,
@@ -160,4 +165,13 @@ async function loadSeeded(db: Db, tenantId: string, domain: string): Promise<See
   }
   const c = async (code: string) => (await db.query('SELECT id FROM customers WHERE tenant_id = $1 AND short_code = $2', [tenantId, code])).rows[0]?.id;
   return { tenantId, users, suppliers, customers: { new: await c('ANADOLUILAC'), trusted: await c('MARMARATEK'), deposit: await c('EGEOTO') } };
+}
+
+/** Valid (checksum) demo TR IBAN: TR + check digits + 5-digit bank code + reserve 0 + 16-digit account. */
+export function demoTrIban(n: number): string {
+  const bban = `00061` + '0' + String(n).padStart(16, '0');
+  const digits = (bban + 'TR00').replace(/[A-Z]/g, (c) => String(c.charCodeAt(0) - 55));
+  let rem = 0;
+  for (const d of digits) rem = (rem * 10 + Number(d)) % 97;
+  return `TR${String(98 - rem).padStart(2, '0')}${bban}`;
 }

@@ -14,11 +14,12 @@ export const AI_ACTIONS = {
   internal_reminder: { authority: 'autonomous', label: 'Ekibe iç hatırlatma' },
   draft_generation: { authority: 'autonomous', label: 'Taslak üretimi' },
   shortlist_suggestion: { authority: 'autonomous', label: 'Kısa liste önerisi' },
-  /** Tek dış istisna: onaylanmış RFQ için önceden onaylı şablonla tedarikçiye yanıt hatırlatması */
-  supplier_rfq_reminder: { authority: 'autonomous', label: 'Onaylı RFQ için tedarikçi hatırlatması (onaylı şablon)' },
 
   // ---- Öneri (insan onaylar) ----
   customer_missing_info_question: { authority: 'suggest', label: 'Müşteriye eksik bilgi sorusu' },
+  /** PRD v0.5 §20.5 / §22.2 (ürün sahibi onaylı): "tek dış istisna" kaldırıldı — RFQ hatırlatması da hızlı onay kartıyla gider;
+   *  worker şablondan taslak + kart oluşturur, hiçbir dış mesaj otonom gitmez. */
+  supplier_rfq_reminder: { authority: 'suggest', label: 'RFQ hatırlatması (hızlı onay)' },
   rfq_send: { authority: 'suggest', label: 'RFQ gönderimi' },
   negotiation_message: { authority: 'suggest', label: 'Pazarlık mesajı' },
   team_assignment: { authority: 'suggest', label: 'Ekip ataması' },

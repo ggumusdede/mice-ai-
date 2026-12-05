@@ -1,6 +1,7 @@
 // §8 Blok 5 — Kurallar ve eşikler. "Kod değil tablo; yönetici değiştirir."
 // These are the DEFAULT values seeded per tenant into the `rules` table. Runtime code must read
 // the tenant's rules (DB) and fall back to these defaults only when a key is missing.
+import { V05B_DEFAULT_RULES, type V05BRules } from './v05b.js';
 
 export interface MarkupTier {
   /** inclusive lower bound of channel advantage, as fraction (0.05 = 5%) */
@@ -30,10 +31,12 @@ export interface SupplierRfqHours {
   note?: string;
 }
 
-export interface TenantRules {
+/** PRD v0.5 kurallar B (prim, etkinlik sonrası, kapsam, güvenlik) live in v05b.ts and are merged here. */
+export interface TenantRules extends V05BRules {
   /** §9 Kanal fiyatına göre avantaj → markup tablosu */
   markupTiers: MarkupTier[];
-  /** §7 Adım 3 Hedef marj altı bloklanır (Kâr÷Satış). */
+  /** §7 Adım 3 (v0.5 §20.4: artık BLOK DEĞİL — kullanımdan kalktı, yerine targetMarkup + renk). Kâr÷Satış, yalnız bilgi /
+   *  eski kural önerileri için tutulur. */
   targetMarginMin: number;
   /** §7 Adım 2 "iyi fiyat" eşiği: konaklamada kanal avantajı, diğer kalemlerde geçmiş medyana göre indirim */
   goodPriceAdvantage: number;
@@ -52,7 +55,9 @@ export interface TenantRules {
   /** §17.10 teklif süresi hedefi */
   quoteTargetBusinessDays: number;
   /** mesai saatleri */
-  businessHours: { start: string; end: string; days: number[]; timezone: string; holidays: string[] };
+  /** mesai saatleri. `holidays` = yöneticinin eklediği günler. v0.5 §20.11 (additive, computed by the API — never stored):
+   *  `autoHolidays` Türkiye resmi tatilleri, `halfDays` arife / 28 Ekim yarım günleri (mesai `halfDayEnd`'de biter). */
+  businessHours: { start: string; end: string; days: number[]; timezone: string; holidays: string[]; autoHolidays?: string[]; halfDays?: string[]; halfDayEnd?: string };
   /** §17.1 saha ekstra limitleri (TRY) */
   fieldExtraPerItemLimitTry: number;
   fieldExtraPerProjectLimitTry: number;
@@ -172,9 +177,40 @@ export interface TenantRules {
   allotmentReleaseWarningDays: number;
   /** v0.5 S-03 opsiyon: bitişten kaç gün önce "Uzat / Bırak / Konfirme et" kartı (T-3) */
   supplierOptionWarningDays: number;
+  // ---- PRD v0.5 §20 kurallar A — teklif, kur, para, tedarikçi, kurumsal müşteri (temkinli varsayılanlar) ----
+  /** §20.1 teklif para birimi: müşteride tercih yoksa proje maliyetinin bu oranı (vars. %60) hangi para birimindeyse teklif o
+   *  para biriminde; hiçbiri ulaşmazsa teklif para birimi bazında parçalara bölünür. */
+  quoteCurrencyDominantShare: number;
+  /** §20.2 TCMB döviz satış kuru her gün otomatik çekilir (worker); bu saatten sonra (yerel) bülten alınır. Hafta sonu / tatil =
+   *  son bülten. false → yalnız elle / CSV. */
+  fxAutoImportEnabled: boolean;
+  fxAutoImportAfter: string;
+  /** §20.2 sabit banka farkı (0.01 = %1): teklif para birimi ana para biriminden farklıysa TCMB döviz satış × (1 + fark).
+   *  Finans rolü de değiştirebilir (yalnız bu anahtar). */
+  fxBankSpread: number;
+  /** §20.2 kur payı ÖNERİSİ (0.03 = %3) — uygulamak satışçının seçimi; quoteFxBufferDefault 0 kalır. */
+  quoteFxBufferSuggestion: number;
+  /** §20.2 (c): etkinlik tarihi teklif tarihinden bu kadar günden uzaksa kur payı önerilir. */
+  quoteFxBufferLeadDays: number;
+  /** §20.2: kur riskini acentanın taşıdığı projede güncel kur teklif kurunu bu oranın üstünde aşarsa kâr yeniden hesaplanır
+   *  ve karar kartı açılır. 0 = kapalı. */
+  fxRiskAlertThreshold: number;
+  /** §20.4 proje toplamında hedef markup (Kâr ÷ Alış); altında gerekçe zorunlu (blok yok). */
+  targetMarkup: number;
+  /** §20.4 renk eşikleri: ≥ targetMarkup yeşil · ≥ lightYellow açık sarı · ≥ yellow sarı · altı kırmızı. */
+  markupBands: { lightYellow: number; yellow: number };
+  /** §20.5 / P-2: kullanıcı N düzeltmesiz pazarlık taslağından sonra yöneticiye "pazarlık onay yetkisi ver" önerisi (0 = kapalı). */
+  negotiationGrantSuggestAfter: number;
+  /** §20.3: müşteri iptal / kişi düşmede tedarikçi cezasının müşteriye yansıtma önerisi = ceza × (1 + bu oran). Vars. 0 (aynen). */
+  penaltyPassThroughMarkup: number;
+  /** §20.8 müşteriye verilen belgeler: son geçerlilikten N gün önce uyarı kartı. */
+  customerDocumentWarningDays: number;
+  /** §20.8 vade gecikmesi kademeli hatırlatma: vadeden N gün sonra yöneticiye ikinci kart (ilk kart ekibe: collectionReminderAfterDays). */
+  collectionReminderAdminAfterDays: number;
 }
 
 export const DEFAULT_RULES: TenantRules = {
+  ...V05B_DEFAULT_RULES,
   markupTiers: [
     { minAdvantage: 0, markup: 0.05 },
     { minAdvantage: 0.05, markup: 0.1 },
@@ -261,6 +297,23 @@ export const DEFAULT_RULES: TenantRules = {
   quoteFxClauseText: 'Fiyatlar teklif tarihindeki kur esas alınarak hesaplanmıştır; kur politikası alanında belirtilen tarihe kadar sabittir.',
   allotmentReleaseWarningDays: 7,
   supplierOptionWarningDays: 3,
+  // PRD v0.5 §20 kurallar A
+  quoteCurrencyDominantShare: 0.6,
+  fxAutoImportEnabled: true,
+  fxAutoImportAfter: '15:45',
+  fxBankSpread: 0.01,
+  quoteFxBufferSuggestion: 0.03,
+  quoteFxBufferLeadDays: 90,
+  fxRiskAlertThreshold: 0.03,
+  targetMarkup: 0.15,
+  markupBands: { lightYellow: 0.1, yellow: 0.05 },
+  negotiationGrantSuggestAfter: 20,
+  penaltyPassThroughMarkup: 0,
+  customerDocumentWarningDays: 30,
+  collectionReminderAdminAfterDays: 15,
 };
+
+/** §20.2: rule keys the Finance role may change too (admin always). Everything else stays admin-only. */
+export const FINANCE_EDITABLE_RULE_KEYS: readonly RuleKey[] = ['fxBankSpread'];
 
 export type RuleKey = keyof TenantRules;

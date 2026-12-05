@@ -4,6 +4,7 @@ import type {
   GeneratedDocument, InboundMessage, MessageDraft, Project, Quote, QuoteLine, Rfq, ServiceItem, Supplier, SupplierOffer,
   Task, User, AiActionType,
 } from '@mice/shared';
+import { supplierAccreditationGaps } from '@mice/domain';
 import { iso } from './dates.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -15,7 +16,7 @@ export function mapUser(r: Row): User {
   return {
     id: r.id, tenantId: r.tenant_id, email: r.email, fullName: r.full_name, role: r.role,
     authorityLevel: r.authority_level, authorityScope: r.authority_scope ?? {}, canSign: r.can_sign,
-    languages: r.languages ?? ['tr'], active: r.active,
+    languages: r.languages ?? ['tr'], active: r.active, canApproveNegotiation: !!r.can_approve_negotiation,
   };
 }
 
@@ -30,6 +31,13 @@ export function mapSupplier(r: Row): Supplier {
     status: r.status, segment: r.segment, email: r.email, phone: r.phone, contactName: r.contact_name, commission: r.commission,
     paymentTerms: r.payment_terms, performanceScore: num(r.performance_score), avgResponseHours: num(r.avg_response_hours),
     accreditedBy: r.accredited_by, accreditedAt: iso(r.accredited_at), taxNumber: r.tax_number ?? null,
+    // (additive, v0.5 §20.6) accreditation fields; missing ones are warnings only
+    taxOffice: r.tax_office ?? null, invoiceTitle: r.invoice_title ?? null, invoiceAddress: r.invoice_address ?? null, iban: r.iban ?? null,
+    contactPhone: r.contact_phone ?? null, contactEmail: r.contact_email ?? null, signatoryName: r.signatory_name ?? null, signatoryTitle: r.signatory_title ?? null,
+    accreditationWarnings: supplierAccreditationGaps({
+      taxOffice: r.tax_office, taxNumber: r.tax_number, invoiceTitle: r.invoice_title, invoiceAddress: r.invoice_address, iban: r.iban,
+      contactName: r.contact_name, contactPhone: r.contact_phone ?? r.phone, contactEmail: r.contact_email ?? r.email, signatoryName: r.signatory_name,
+    }),
   };
 }
 
@@ -88,6 +96,7 @@ export function mapOffer(r: Row): SupplierOffer {
     prepaymentRate: num(r.prepayment_rate), cancellationTerms: r.cancellation_terms, overtimeTerms: r.overtime_terms,
     notes: r.notes, confidence: num(r.confidence), verifiedBy: r.verified_by, supersededBy: r.superseded_by,
     negotiationRound: r.negotiation_round, createdAt: iso(r.created_at)!,
+    penaltySchedule: r.penalty_schedule ?? null, penaltyScheduleStatus: r.penalty_schedule_status ?? 'none',
   };
 }
 
@@ -98,7 +107,7 @@ export function mapQuoteLine(r: Row): QuoteLine {
     // v0.5 S-19: amounts in the quote's base currency (*_base); *_eur is the deprecated EUR equivalent
     unitCostEur: Number(r.unit_cost_base ?? r.unit_cost_eur),
     unitPriceEur: Number(r.unit_price_base ?? r.unit_price_eur), markup: Number(r.markup), vatRate: Number(r.vat_rate), valueAdd: r.value_add,
-    supplierOptionUntil: r.supplier_option_until,
+    supplierOptionUntil: r.supplier_option_until, costCurrency: r.cost_currency ?? null, partCurrency: r.part_currency ?? null,
   };
 }
 
@@ -116,6 +125,9 @@ export function mapQuoteBase(r: Row): Omit<Quote, 'options'> {
     awaitingSignedForm: !!r.awaiting_signed_form, supersededBy: r.superseded_by ?? null,
     // (additive, v0.5)
     baseCurrency: r.base_currency ?? 'EUR', fxPolicy: r.fx_policy ?? null, revisesAcceptedQuoteId: r.revises_accepted_quote_id ?? null,
+    // (additive, v0.5 §20.1 / §20.2 / §20.4 / §20.8)
+    currencySelection: r.currency_selection ?? null, fxBufferSuggestion: r.fx_buffer_suggestion ?? null, markupReason: r.markup_reason ?? null,
+    complianceWarnings: r.compliance_warnings ?? [],
   };
 }
 

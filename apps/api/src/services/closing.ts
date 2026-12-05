@@ -133,11 +133,16 @@ export async function closeProject(ctx: Ctx, projectId: string, input: { lessons
   if (p.outcome === 'won') {
     effects.push(...(await writeRealizedPrices(ctx, p)));
     effects.push(...(await updateSupplierScores(ctx, p)));
-    const { token, hash } = newPublicToken();
-    await ctx.db.query(`INSERT INTO surveys (tenant_id, project_id, token_hash, questions, created_by) VALUES (app_tenant_id(), $1, $2, $3, $4)`,
-      [projectId, hash, JSON.stringify(SURVEY_QUESTIONS), user.id]);
-    surveyUrl = `${ctx.deps.config.publicBaseUrl}/survey/${token}`;
-    effects.push('survey_created');
+    // v0.5 §20.10: the survey normally goes out the day after the event (post-event thank-you card); closing creates one
+    // only when that did not happen (rule off / closed early)
+    const sent = (await ctx.db.query('SELECT 1 FROM surveys WHERE project_id = $1 LIMIT 1', [projectId])).rows.length > 0;
+    if (!sent) {
+      const { token, hash } = newPublicToken();
+      await ctx.db.query(`INSERT INTO surveys (tenant_id, project_id, token_hash, questions, created_by) VALUES (app_tenant_id(), $1, $2, $3, $4)`,
+        [projectId, hash, JSON.stringify(SURVEY_QUESTIONS), user.id]);
+      surveyUrl = `${ctx.deps.config.publicBaseUrl}/survey/${token}`;
+      effects.push('survey_created');
+    } else effects.push('survey_already_sent');
   }
   if (lessons) effects.push(...(await lessonsToChecklist(ctx, p, lessons)));
   const fresh = await getProjectRow(ctx, projectId);
@@ -267,6 +272,8 @@ export async function publicSurveySubmit(ctx: Ctx, surveyId: string, body: Publi
 // ------------------------------------------------------------------ customer invoice draft (document)
 export function registerClosingDocuments(): void {
   registerDocumentGenerator('customer_invoice_draft', null, async (ctx, { projectId }) => {
+    // PRD v0.5 §20.8: "PO zorunlu" customer → no invoice draft without the customer's PO number
+    await (await import('./v05-rules-a.js')).assertPoForInvoice(ctx, projectId);
     const p = await getProjectRow(ctx, projectId);
     const rules = await ctx.rules();
     const fx = await currentFx(ctx.db, p.base_currency ?? 'EUR');

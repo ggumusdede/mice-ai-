@@ -8,6 +8,7 @@ import { hashPassword, verifyPassword } from '../lib/crypto.js';
 import { mapDelegation, mapUser } from '../lib/mappers.js';
 import { badRequest, forbidden, unauthorized } from '../errors.js';
 import { asUser, parse, requireAuth } from './_helpers.js';
+import { loadRules } from '../services/rules.js';
 import { authenticationOptions, registrationOptions, registrationVerify, verifyAssertion, type RegistrationResponseJSON } from '../auth/webauthn.js';
 import { deviceKeyAuthenticationOptions, deviceKeyRegistrationOptions, deviceKeyRegistrationVerify, listDeviceKeys, revokeDeviceKey } from '../auth/device-key.js';
 
@@ -31,8 +32,12 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     const found = await withoutTenant((db) => db.query('SELECT * FROM auth_lookup_user($1)', [body.email]).then((r) => r.rows[0]));
     if (!found) await verifyPassword(body.password, await (dummyHash ??= hashPassword('timing-equaliser')));
     if (!found || !found.active || !(await verifyPassword(body.password, found.password_hash))) throw unauthorized('E-posta veya şifre hatalı');
-    const row = await withTenant(found.tenant_id, { type: 'user', id: found.user_id }, async (db) =>
-      (await db.query('SELECT * FROM users WHERE id = $1', [found.user_id])).rows[0]);
+    const { row, passwordLogin } = await withTenant(found.tenant_id, { type: 'user', id: found.user_id }, async (db) => ({
+      row: (await db.query('SELECT * FROM users WHERE id = $1', [found.user_id])).rows[0],
+      passwordLogin: (await loadRules(db)).passwordLoginEnabled !== false,
+    }));
+    // v0.5 §20.13: the agency may switch password login off (SSO only); the admin keeps it so an IdP outage cannot lock the agency out
+    if (!passwordLogin && row.role !== 'admin') throw forbidden('Bu acentada giriş Google / Microsoft hesabıyla yapılır', 'PASSWORD_LOGIN_DISABLED');
     const user = mapUser(row);
     return { token: signSession(app, user.id, user.tenantId, user.role, Number(row.token_version ?? 0)), user };
   });

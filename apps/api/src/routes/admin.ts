@@ -2,7 +2,7 @@
 // rule, threshold and authority changes stay with the Admin (never a delegate, never AI).
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { AUTHORITY_LEVELS, DEFAULT_RULES, ROLES, type TenantRules } from '@mice/shared';
+import { AUTHORITY_LEVELS, DEFAULT_RULES, FINANCE_EDITABLE_RULE_KEYS, ROLES, type TenantRules } from '@mice/shared';
 import { asUser, idParam, list, parse, requireAuth } from './_helpers.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { mapChecklist, mapDelegation, mapUser } from '../lib/mappers.js';
@@ -64,9 +64,12 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   app.patch('/api/rules', auth, async (req) => {
     const body = parse(z.record(z.unknown()), req.body);
     return asUser(req, async (ctx) => {
-      assertAdminHuman(ctx);
       const reason = typeof body.reason === 'string' ? body.reason : null;
       const patch = Object.entries(body).filter(([k]) => k !== 'reason');
+      // PRD v0.5 §20.2: the Finance role may change the bank-spread rule (only that key); everything else stays admin-only
+      const financeOnly = ctx.actor.type === 'user' && ctx.user?.role === 'finance' && patch.length > 0
+        && patch.every(([k]) => (FINANCE_EDITABLE_RULE_KEYS as readonly string[]).includes(k));
+      if (!financeOnly) assertAdminHuman(ctx);
       if (!patch.length) throw badRequest('Değişecek kural yok');
       for (const [k, v] of patch) {
         if (!(k in DEFAULT_RULES)) throw badRequest(`Bilinmeyen kural: ${k}`, undefined, 'UNKNOWN_RULE');
@@ -76,6 +79,17 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         // v0.5-A (S-06 / S-07): enum and ratio rules
         if (k === 'depositFirstMode' && !['warn', 'block'].includes(String(v))) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         if ((k === 'quoteFxBufferDefault' || k === 'quoteFxBufferMax') && Number(v) > 0.5) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
+        // PRD v0.5 §20 kurallar A: ratios / bands / time
+        if (['fxBankSpread', 'quoteFxBufferSuggestion', 'fxRiskAlertThreshold', 'quoteCurrencyDominantShare', 'targetMarkup', 'penaltyPassThroughMarkup'].includes(k) && Number(v) > 1) {
+          throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
+        }
+        if (k === 'markupBands') {
+          const b = v as { lightYellow?: unknown; yellow?: unknown };
+          if (typeof b.lightYellow !== 'number' || typeof b.yellow !== 'number' || b.yellow < 0 || b.yellow > b.lightYellow || b.lightYellow > 1) {
+            throw badRequest('Renk eşikleri: 0 ≤ sarı ≤ açık sarı ≤ hedef olmalı', undefined, 'INVALID_RULE_VALUE');
+          }
+        }
+        if (k === 'fxAutoImportAfter' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v))) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         // string-list rules (neverAutomateKinds): only short identifiers
         const def = DEFAULT_RULES[k as keyof TenantRules];
         if (Array.isArray(def) && def.length && def.every((x) => typeof x === 'string')
@@ -102,10 +116,15 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       authorityScope: z.object({ customerIds: z.array(z.string().uuid()).optional(), eventTypes: z.array(z.string()).optional() }).optional(),
       role: z.enum(ROLES).optional(), canSign: z.boolean().optional(), active: z.boolean().optional(), fullName: z.string().min(1).max(200).optional(),
       languages: z.array(z.enum(['tr', 'en', 'ru'])).optional(),
+      // PRD v0.5 §20.5 / P-2: admin grants "approves own negotiation drafts"
+      canApproveNegotiation: z.boolean().optional(),
     }), req.body);
     return asUser(req, async (ctx) => {
       assertAdminHuman(ctx);
       const cur = (await ctx.db.query('SELECT * FROM users WHERE id = $1', [id])).rows[0];
+      if (body.canApproveNegotiation !== undefined && body.canApproveNegotiation !== !!cur?.can_approve_negotiation) {
+        await (await import('../services/v05-rules-a.js')).setNegotiationAuthority(ctx, id, body.canApproveNegotiation, ctx.user!.id);
+      }
       if (!cur) throw notFound('Kullanıcı');
       if (id === ctx.user!.id && ((body.role && body.role !== 'admin') || body.active === false)) throw conflict('Yönetici kendi rolünü düşüremez / kendini pasife alamaz', 'SELF_DEMOTION');
       // G-17: a role / authority / signing / active change ends the user's existing sessions (token_version + 1)
@@ -113,6 +132,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         || (body.authorityLevel !== undefined && body.authorityLevel !== cur.authority_level)
         || (body.authorityScope !== undefined && JSON.stringify(body.authorityScope) !== JSON.stringify(cur.authority_scope ?? {}))
         || (body.canSign !== undefined && body.canSign !== cur.can_sign)
+        || (body.canApproveNegotiation !== undefined && body.canApproveNegotiation !== !!cur.can_approve_negotiation)
         || (body.active !== undefined && body.active !== cur.active);
       const { rows } = await ctx.db.query(
         `UPDATE users SET authority_level = COALESCE($2, authority_level), authority_scope = COALESCE($3, authority_scope), role = COALESCE($4, role),

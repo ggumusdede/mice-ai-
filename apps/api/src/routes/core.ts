@@ -180,6 +180,10 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
     halls: z.array(z.record(z.unknown())).optional(), segment: z.string().nullish(), email: z.string().nullish(), phone: z.string().nullish(),
     contactName: z.string().nullish(), commission: z.record(z.unknown()).nullish(), paymentTerms: z.string().nullish(),
     taxNumber: z.string().regex(/^\d{10,11}$/, 'VKN (10) / TCKN (11 hane)').nullish(),
+    // PRD v0.5 §20.6 accreditation fields (missing = warning only)
+    taxOffice: z.string().max(120).nullish(), invoiceTitle: z.string().max(300).nullish(), invoiceAddress: z.string().max(1000).nullish(),
+    iban: z.string().max(50).nullish(), contactPhone: z.string().max(50).nullish(), contactEmail: z.string().max(200).nullish(),
+    signatoryName: z.string().max(200).nullish(), signatoryTitle: z.string().max(200).nullish(),
     status: z.enum(['candidate', 'accredited', 'passive']).optional(), reason: z.string().optional(),
   });
   app.post('/api/suppliers', auth, async (req) => {
@@ -273,7 +277,7 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
     const { id } = parse(idParam, req.params);
     const body = parse(z.object({
       currency: z.string().optional(), optionUntil: isoDate.optional(), marginOverrideReason: z.string().optional(),
-      options: quoteOptions, fxPolicy,
+      options: quoteOptions, fxPolicy, markupReason: z.string().max(1000).optional(), splitMode: z.enum(['auto', 'single']).optional(),
     }), req.body);
     return asUser(req, (ctx) => buildQuote(ctx, id, body as never));
   });
@@ -282,6 +286,7 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
     const { id } = parse(idParam, req.params);
     const body = parse(z.object({
       currency: z.string().optional(), optionUntil: isoDate.optional(), marginOverrideReason: z.string().optional(), options: quoteOptions.optional(), fxPolicy,
+      markupReason: z.string().max(1000).optional(), splitMode: z.enum(['auto', 'single']).optional(),
     }), req.body);
     return asUser(req, async (ctx) => {
       await assertFinancialsVisible(ctx);

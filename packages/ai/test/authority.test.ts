@@ -6,7 +6,11 @@ describe('assertAiMayPerform (§6 closed list)', () => {
   it('autonomous actions run in both modes', () => {
     expect(assertAiMayPerform('request_extraction', 'autonomous')).toBe('autonomous');
     expect(assertAiMayPerform('draft_generation', 'draft')).toBe('autonomous');
-    expect(assertAiMayPerform('supplier_rfq_reminder', 'autonomous')).toBe('autonomous');
+  });
+  it('PRD v0.5 §22.2: the RFQ reminder is no longer an autonomous external exception — draft only, human approves', () => {
+    expect(assertAiMayPerform('supplier_rfq_reminder', 'draft')).toBe('suggest');
+    expect(() => assertAiMayPerform('supplier_rfq_reminder', 'autonomous')).toThrow(AiAuthorityError);
+    expect(Object.entries(AI_ACTIONS).filter(([, v]) => v.authority === 'autonomous').map(([k]) => k)).not.toContain('supplier_rfq_reminder');
   });
   it('suggest actions: draft ok, autonomous only when promoted (§16)', () => {
     expect(assertAiMayPerform('rfq_send', 'draft')).toBe('suggest');

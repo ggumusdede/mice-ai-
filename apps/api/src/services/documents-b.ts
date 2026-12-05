@@ -9,6 +9,7 @@ import ExcelJS from 'exceljs';
 import type { ProfitSummary, RealizedFx } from '@mice/shared';
 import { roleCan } from '@mice/domain';
 import type { Ctx } from '../context.js';
+import { programDocumentData } from './programme.js';
 import { conflict } from '../errors.js';
 import { addDaysIso, isoDate, nightsBetween } from '../lib/dates.js';
 import type { Row } from '../lib/mappers.js';
@@ -232,11 +233,22 @@ export function realizedFxSections(r: RealizedPnl): PdfSpec['sections'] {
 export function registerPhaseBDocuments(): void {
   registerDocumentGenerator('program', null, async (ctx, { projectId }) => {
     const { p, days, undated } = await buildProgram(ctx, projectId);
-    if (!days.length && !undated.length) throw conflict('Program için etkinlik tarihi veya hizmet kalemi gerekli', 'PROGRAM_EMPTY');
+    // v0.5 §20.11: structured hour-by-hour agenda + speakers (programme.ts) — the document is regenerated from this data
+    const prog = await programDocumentData(ctx, projectId);
+    if (!days.length && !undated.length && !prog.sessions.length) throw conflict('Program için etkinlik tarihi veya hizmet kalemi gerekli', 'PROGRAM_EMPTY');
+    const speakersOf = (ids: string[]) => ids.map((id) => prog.people.get(id)).filter((x) => x && x.status === 'active')
+      .map((x) => `${x!.fullName}${x!.role === 'moderator' ? ' (moderatör)' : ''}`).join(', ');
+    const agendaDays = [...new Set(prog.sessions.map((x) => x.day))].sort();
+    const agenda = agendaDays.map((d) => ({
+      date: d, label: dayLabel(d),
+      sessions: prog.sessions.filter((x) => x.day === d).map((x) => ({ start: x.start, end: x.end, title: x.title, room: x.room, description: x.description, speakers: speakersOf(x.personIds) })),
+    }));
     const content = {
       projectCode: p.code, title: p.title, venue: p.venue_name, pax: p.pax, startDate: p.start_date, endDate: p.end_date,
-      days, undated,
+      days, undated, agenda,
+      speakers: [...prog.people.values()].filter((x) => x.status === 'active').map((x) => ({ fullName: x.fullName, role: x.role, organisation: x.organisation, title: x.title })),
     };
+    const agendaCols = [{ label: 'Saat', width: 75 }, { label: 'Oturum', width: 200 }, { label: 'Salon', width: 90 }, { label: 'Konuşmacı', width: 150 }];
     const cols = [{ label: 'Hizmet', width: 85 }, { label: 'Açıklama', width: 190 }, { label: 'Tedarikçi', width: 120 }, { label: 'Miktar', width: 120 }];
     const pdf = await renderPdf({
       header: {
@@ -244,6 +256,10 @@ export function registerPhaseBDocuments(): void {
         meta: [['Müşteri', p.customer_name ?? '-'], ['Mekân', p.venue_name ?? '-'], ['Tarih', `${p.start_date ?? '?'} – ${p.end_date ?? '?'}`], ['Kişi', String(p.pax ?? '-')], ['Belge tarihi', isoDate(ctx.now())]],
       },
       sections: [
+        ...agenda.map((d) => ({
+          kind: 'table' as const,
+          table: { title: `Saat saat akış — ${d.label}`, columns: agendaCols, rows: d.sessions.map((x) => [`${x.start}–${x.end}`, x.title + (x.description ? ` (${x.description})` : ''), x.room ?? '—', x.speakers || '—']) },
+        })),
         ...days.map((d) => ({
           kind: 'table' as const,
           table: { title: d.label, columns: cols, rows: d.entries.length ? d.entries.map((e) => [e.kind, e.description + (e.notes ? ` (${e.notes})` : ''), e.supplier ?? '—', e.quantity]) : [['—', 'Planlanmış hizmet yok', '', '']] },

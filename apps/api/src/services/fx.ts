@@ -75,3 +75,24 @@ export function rateFor(fx: FxSnapshot, currency: string): number {
 export function toEur(fx: FxSnapshot, amount: number, currency: string): number {
   return amount / rateFor(fx, currency);
 }
+
+/**
+ * PRD v0.5 §20.2 — the quote FX source: the latest TCMB **döviz satış** bulletin (weekend / holiday = last bulletin, never a future
+ * one), rebased on the project's base currency; currencies TCMB does not cover fall back to the internal table (source says which).
+ * The fixed bank spread (rule fxBankSpread) is applied in the quote FX policy, not stored in the rate table.
+ */
+export async function quoteMarketFx(db: Db, base: string, today: string): Promise<FxSnapshot & { rateType: 'tcmb_forex_selling' | 'internal' }> {
+  const internal = await currentFx(db, base);
+  const { rows } = await db.query<{ currency: string; rate: number; rate_date: string }>(
+    `SELECT DISTINCT ON (currency) currency, rate, rate_date::text AS rate_date FROM fx_rates
+      WHERE rate_type = 'tcmb_forex_selling' AND rate_date <= $1::date ORDER BY currency, rate_date DESC, created_at DESC`, [today]);
+  if (!rows.length) return { ...internal, rateType: 'internal' };
+  const eur: Record<string, number> = { ...(internal.eurRates ?? internal.rates), EUR: 1 };
+  let date = '1970-01-01';
+  for (const r of rows) {
+    eur[r.currency] = Number(r.rate);
+    if (r.rate_date > date) date = r.rate_date;
+  }
+  if (base !== 'EUR' && !eur[base]) return { ...internal, rateType: 'internal' };
+  return { rates: base === 'EUR' ? eur : rebaseRates(eur, base), source: 'TCMB döviz satış', date, base, eurRates: eur, rateType: 'tcmb_forex_selling' };
+}

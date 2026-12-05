@@ -1,4 +1,4 @@
-// Follow-up worker (§7 Adım 1/4/7/8): RFQ 24h reminder (autonomous, pre-approved template), 48h call task,
+// Follow-up worker (§7 Adım 1/4/7/8): RFQ 24h reminder (PRD v0.5 §22.2: a one-tap approval CARD — no autonomous send), 48h call task,
 // quote follow-up drafts, option expiry alarms (+ extension draft), unbilled-payment escalation, closing overdue.
 // Runs per tenant in its own withTenant() transaction. `runFollowupsOnce(now)` is callable from tests.
 import { fileURLToPath } from 'node:url';
@@ -21,13 +21,10 @@ import { logAiAction } from './services/ai-log.js';
 import { supplierRef } from './services/visibility.js';
 import { iso } from './lib/dates.js';
 import { runPostJobs, runPreJobs } from './jobs.js';
+import { rfqReminderCard } from './services/v05-rules-a.js';
 
-/** §6 single external exception: pre-approved template, no AI-generated text, no new link. */
-export const RFQ_REMINDER_TEMPLATE: Record<string, (v: { contact: string; code: string; item: string; sender: string }) => { subject: string; body: string }> = {
-  tr: (v) => ({ subject: `Hatırlatma: ${v.code} fiyat talebi`, body: `Merhaba ${v.contact},\n\n${v.code} referanslı "${v.item}" fiyat talebimiz için yanıtınızı bekliyoruz. Teklif formu bağlantısı ilk e-postamızdadır; dilerseniz bu e-postaya yanıt olarak da iletebilirsiniz.\n\nTeşekkürler,\n${v.sender}` }),
-  en: (v) => ({ subject: `Reminder: ${v.code} request for quotation`, body: `Dear ${v.contact},\n\nWe are looking forward to your quotation for "${v.item}" (ref. ${v.code}). The offer form link is in our first e-mail; you may also simply reply to this e-mail.\n\nThank you,\n${v.sender}` }),
-  ru: (v) => ({ subject: `Напоминание: запрос ${v.code}`, body: `Здравствуйте, ${v.contact}!\n\nНапоминаем о нашем запросе цены «${v.item}» (${v.code}). Ссылка на форму — в нашем первом письме; можно ответить и на это письмо.\n\nСпасибо,\n${v.sender}` }),
-};
+/** PRD v0.5 §22.2: the former "single external exception" is gone — the template now only fills a draft for a one-tap card. */
+export { RFQ_REMINDER_TEMPLATE } from './services/v05-rules-a.js';
 
 async function buildState(ctx: Ctx, now: Date): Promise<FollowupState> {
   const q = (sql: string) => ctx.db.query(sql).then((r) => r.rows);
@@ -59,20 +56,9 @@ async function task(ctx: Ctx, t: { projectId: string | null; assigneeId: string 
 
 async function execute(ctx: Ctx, a: FollowupAction, now: Date): Promise<string> {
   switch (a.type) {
-    case 'supplier_reminder': {
-      const r = (await ctx.db.query(
-        `SELECT r.*, s.email, s.contact_name, s.name AS supplier_name, p.code, p.owner_id, si.description, u.email AS sender_email, u.full_name AS sender_name
-           FROM rfqs r JOIN suppliers s ON s.id = r.supplier_id JOIN projects p ON p.id = r.project_id JOIN service_items si ON si.id = r.service_item_id
-           LEFT JOIN users u ON u.id = COALESCE(r.sent_by, p.owner_id) WHERE r.id = $1 FOR UPDATE OF r`, [a.rfqId])).rows[0];
-      if (!r) return 'skip';
-      await ctx.db.query('UPDATE rfqs SET reminder_sent_at = $2 WHERE id = $1', [a.rfqId, now]);
-      if (r.email && r.sender_email) {
-        const tpl = (RFQ_REMINDER_TEMPLATE[r.language] ?? RFQ_REMINDER_TEMPLATE.tr)({ contact: r.contact_name ?? r.supplier_name, code: await supplierRef(ctx, r.code, r.supplier_id), item: r.description, sender: r.sender_name });
-        await ctx.deps.email.send(ctx.db, { tenantId: ctx.tenantId, projectId: r.project_id, from: r.sender_email, to: r.email, subject: tpl.subject, body: tpl.body, autonomous: true });
-        await logAiAction(ctx, { actionType: 'supplier_rfq_reminder', projectId: r.project_id, entityType: 'rfq', entityId: r.id, result: { confidence: 1, model: 'template', data: { template: r.language } } });
-      }
-      return 'supplier_reminder';
-    }
+    case 'supplier_reminder':
+      // PRD v0.5 §20.5 / §22.2: draft from the RFQ sender's address + fast-approval card; nothing leaves without a human
+      return rfqReminderCard(ctx, a.rfqId, now);
     case 'call_task': {
       const r = (await ctx.db.query(`SELECT r.*, s.name AS supplier_name, s.phone, p.code, p.owner_id FROM rfqs r JOIN suppliers s ON s.id = r.supplier_id JOIN projects p ON p.id = r.project_id WHERE r.id = $1`, [a.rfqId])).rows[0];
       if (!r) return 'skip';

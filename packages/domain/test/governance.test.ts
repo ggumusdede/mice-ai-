@@ -119,9 +119,9 @@ describe('authority & delegation (§17.1)', () => {
     expect(requiresBiometric('payment_approval')).toBe(true);
     expect(requiresBiometric('contract_approval')).toBe(true);
     expect(requiresBiometric('field_extra')).toBe(true);
-    // a customer quote is a money commitment (§15) — approval and margin override need Face ID too
+    // a customer quote is a money commitment (§15) — Face ID on every quote; v0.5 §22.1: margin_override is no separate gate
     expect(requiresBiometric('quote_approval')).toBe(true);
-    expect(requiresBiometric('margin_override')).toBe(true);
+    expect(requiresBiometric('margin_override')).toBe(false);
     expect(requiresBiometric('rfq_send')).toBe(false);
     expect(requiresBiometric('assignment')).toBe(false);
     expect(requiresBiometric('checklist_question')).toBe(false);

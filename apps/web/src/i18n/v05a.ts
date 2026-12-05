@@ -1,0 +1,48 @@
+// PRD v0.5 §20 "kurallar A" — plain-Turkish UI strings (kept separate from tr.ts so parallel work does not collide).
+import type { MarkupBand } from '@mice/shared';
+
+export const v5 = {
+  band: { green: 'Yeşil', light_yellow: 'Açık sarı', yellow: 'Sarı', red: 'Kırmızı' } as Record<MarkupBand, string>,
+  bandTone: { green: 'success', light_yellow: 'warning', yellow: 'warning', red: 'danger' } as const,
+  markupTarget: (t: string) => `Hedef markup ${t}`,
+  markupReason: 'Neden hedefin altında? (zorunlu)',
+  markupReasonHint: 'Onaylayan yönetici bu gerekçeyi teklif kartında görür. Teklif bloklanmaz.',
+  currencyAuto: 'Otomatik',
+  currencyAutoHint: 'Müşteri tercihi yoksa maliyetin çoğunun para birimi; hiçbiri %60’a ulaşmazsa teklif para birimlerine bölünür.',
+  fxSuggestion: (p: string, why: string) => `Öneri: ${p} kur payı ekleyin (${why}).`,
+  fxSuggestionApply: 'Öneriyi uygula',
+  fxSuggestionReasons: { mismatch: 'teklif ile maliyet para birimi farklı', lead: 'etkinlik 90 günden uzak' },
+  fxSpread: (p: string) => `TCMB döviz satış + ${p} banka farkı`,
+  split: 'Bölünmüş teklif',
+  splitHint: 'Her kalem kendi para biriminde; müşteri her para birimi için ayrı toplam görür.',
+  merge: 'Tek para birimine birleştir',
+  mergeTitle: 'Müşteri tek para birimi istedi',
+  mergeApply: (p: string) => `${p} kur payı ekle (önerilir)`,
+  mergeDo: 'Birleştir ve yeni sürüm oluştur',
+  mergeDone: 'Tek para birimli yeni sürüm hazır — onaya gitti',
+  fxSuggestionCard: (p: string, applied: boolean) => `Kur payı önerisi ${p}: ${applied ? 'uygulandı' : 'uygulanmadı'}`,
+  compliance: 'Müşteri uyum kuralları',
+  penalty: {
+    title: 'İptal / attrition takvimi',
+    status: { none: 'Takvim yok', proposed: 'Yapay zekâ okudu — doğrulayın', verified: 'Doğrulandı', supplier_form: 'Tedarikçi formdan girdi' },
+    hint: 'Doğrulanmamış takvimden ceza hesaplanmaz.',
+    days: 'Etkinliğe kalan gün (en az)', pct: 'Ceza %', addTier: 'Kademe ekle', attrition: 'Kişi / oda düşüşü',
+    freePct: 'Serbest düşüş %', penaltyPct: 'Aşan kısma ceza %', verify: 'Doğrula ve kaydet', read: 'Metinden oku', saved: 'Takvim doğrulandı',
+    estimateTitle: 'Müşteri iptal etti', estimateHint: 'Tedarikçi cezası hesaplanır, müşteriye yansıtılacak tutar önerilir; karar yöneticinin.',
+    cancelDate: 'İptal tarihi', estimate: 'Cezayı hesapla ve yöneticiye gönder', sent: 'Yönetici kartı oluşturuldu',
+  },
+  supplier: {
+    accreditation: 'Akreditasyon bilgileri', warnings: 'Eksik bilgiler (yalnız uyarı)', taxOffice: 'Vergi dairesi', invoiceTitle: 'Fatura unvanı',
+    invoiceAddress: 'Fatura adresi', iban: 'IBAN', contactPhone: 'Muhatap telefonu', contactEmail: 'Muhatap e-postası', signatoryName: 'İmza yetkilisi',
+    signatoryTitle: 'İmza yetkilisi unvanı', ibanHint: 'Ödeme talebi için zorunlu (TR ile başlayan 26 karakter).',
+    volume: 'Yıllık hacim', roomNights: 'Oda-gece', turnover: 'Ciro', target: 'Hedef', saveTarget: 'Hedefi kaydet',
+  },
+  customer: {
+    corporate: 'Kurumsal müşteri', poRequired: 'PO zorunlu (PO numarası olmadan fatura taslağı oluşmaz)', paymentTerm: 'Vade (gün)',
+    noTerm: 'Vade yok', documents: 'Müşteriye verdiğimiz belgeler', docTitle: 'Belge adı', validUntil: 'Son geçerlilik', addDoc: 'Belge ekle',
+    expiry: { expired: 'Süresi doldu', expiring: 'Yakında doluyor', ok: 'Geçerli', no_expiry: 'Süresiz' },
+    compliance: 'Uyum kuralları (müşteri isterse)', ruleType: { max_per_person: 'Kişi başı limit', forbidden_keyword: 'Yasak kalem', note: 'Not' },
+    addRule: 'Kural ekle', amount: 'Tutar', keyword: 'Yasak kelime (ör. refakatçi)', text: 'Açıklama',
+  },
+  negotiation: { canApprove: 'Pazarlık mesajlarını kendisi onaylar', canApproveHint: 'Proje markup’ı hedefin altına inerse kart yine yöneticiye gider.' },
+};

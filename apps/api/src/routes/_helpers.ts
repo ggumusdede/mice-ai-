@@ -38,7 +38,7 @@ export function asUser<T>(req: FastifyRequest, fn: (ctx: Ctx) => Promise<T>, rol
   return withUserCtx(req.server.deps, req.user, device(req), async (ctx) => {
     if (roles && !roles.includes(ctx.user!.role)) throw forbidden(`Bu işlem için rol gerekli: ${roles.join(' / ')}`);
     return fn(ctx);
-  });
+  }, { allowAccountantWrite: (req as FastifyRequest & { accountantWriteAllowed?: boolean }).accountantWriteAllowed === true });
 }
 
 export function parse<T>(schema: ZodType<T, ZodTypeDef, unknown>, data: unknown): T {

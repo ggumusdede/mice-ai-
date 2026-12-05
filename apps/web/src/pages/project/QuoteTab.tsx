@@ -1,11 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CURRENCIES, DEFAULT_RULES, type BuildQuoteRequest, type Quote } from '@mice/shared';
+import { CURRENCIES, DEFAULT_RULES, type BuildQuoteRequest, type Quote, type TenantRules } from '@mice/shared';
+import { markupBand } from '@mice/domain';
+import { v05aApi } from '../../api/v05aClient';
+import { useApi } from '../../api/hooks';
+import { v5 } from '../../i18n/v05a';
 import { api, errorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { useT } from '../../i18n';
 import { date, dateTime, eur, money, pct } from '../../lib/format';
-import { optionTotals, preCheck, type BuilderLine } from '../../lib/quoteMath';
+import { markupCheck, optionTotals, type BuilderLine } from '../../lib/quoteMath';
 import { canRevise, initialLine, offersForItem, prefillFromQuote, revisionLabel, type OptionState } from '../../lib/quoteRevision';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, CopyLink, EmptyState, InlineError, Pill, Select, TextArea, type Tone } from '../../components/ui';
@@ -82,13 +86,16 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
   const { detail, reload } = useProject();
   const { byId } = useSuppliers();
   const items = detail.items.filter((i) => i.status !== 'cancelled'); // cancelled items are never quoted (server: OFFER_REQUIRED)
-  const [currency, setCurrency] = useState<string>(revising?.currency ?? detail.customer?.rules.preferredCurrency ?? 'EUR');
+  // v0.5 §20.1: '' = automatic (customer preference → ≥60% of cost → split per currency); a split revision re-splits
+  const [currency, setCurrency] = useState<string>((revising && !revising.parts?.length ? revising.currency : null) ?? detail.customer?.rules.preferredCurrency ?? '');
+  const rulesRes = useApi(() => api.rules.get(), []);
+  const rules: TenantRules = { ...DEFAULT_RULES, ...((rulesRes.data as Partial<TenantRules> | undefined) ?? {}) };
   const [options, setOptions] = useState<OptionState[]>(() => {
     if (revising) return prefillFromQuote(items, revising);
     const n = Math.max(DEFAULT_RULES.quoteOptionsMin, Math.min(DEFAULT_RULES.quoteOptionsMax, Math.max(...items.map((i) => offersForItem(i).length), 1)));
     return Array.from({ length: Math.min(n, DEFAULT_RULES.quoteOptionsMin) }, (_, k) => ({ title: `Seçenek ${k + 1}`, lines: items.map((i) => initialLine(i, k)) }));
   });
-  const [overrideReason, setOverrideReason] = useState('');
+  const [overrideReason, setOverrideReason] = useState(revising?.markupReason ?? '');
   // v0.5 S-07 kur politikası: defaults come from the server (rate source/date, validity = option date, rule buffer); only what the
   // user changes is sent
   const base = detail.project.baseCurrency ?? 'EUR';
@@ -99,8 +106,17 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
   const [result, setResult] = useState<Quote | null>(null);
 
   const totals = useMemo(() => options.map((o) => optionTotals(o.lines)), [options]);
-  const issues = totals.map((tt) => preCheck(tt, { targetMarginMin: DEFAULT_RULES.targetMarginMin }));
-  const belowTarget = totals.some((tt) => tt.saleEur > 0 && tt.margin < DEFAULT_RULES.targetMarginMin);
+  // v0.5 §20.4: project-total markup colour; below target a reason is mandatory (never a block)
+  const issues = totals.map((tt) => markupCheck(tt, rules));
+  const bands = totals.map((tt) => markupBand(tt.costEur > 0 ? tt.markup : 0, rules));
+  const belowTarget = bands.some((b) => b !== 'green');
+  // v0.5 §20.2: +%3 kur payı SUGGESTION — (a) quote currency ≠ cost currency, (c) event > N days away; the salesperson decides
+  const costCurrencies = useMemo(() => [...new Set(items.flatMap((i) => i.offers.filter((o) => !o.supersededBy).map((o) => o.currency)))], [items]);
+  const leadDays = detail.project.startDate ? Math.round((Date.parse(detail.project.startDate) - Date.now()) / 86_400_000) : 0;
+  const fxReasons = currency && currency !== base ? [
+    ...(costCurrencies.some((c) => c !== currency) ? [v5.fxSuggestionReasons.mismatch] : []),
+    ...(leadDays > rules.quoteFxBufferLeadDays ? [v5.fxSuggestionReasons.lead] : []),
+  ] : [];
   // candidate (non-accredited) suppliers chosen in the builder → "Akreditasyon iste" when they block the quote (Q6)
   const candidates = useMemo(() => {
     const m = new Map<string, string>();
@@ -119,17 +135,17 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
     setError(null);
     try {
       const body: BuildQuoteRequest = {
-        currency,
+        ...(currency ? { currency } : {}),
         options: options.map((o) => ({
           title: o.title,
           lines: o.lines.filter((l) => l.include).map((l) => ({
             serviceItemId: l.serviceItemId, offerId: l.offerId, markup: l.valueAdd ? undefined : l.markup, unitPriceEur: l.valueAdd ? l.unitPriceEur : undefined,
           })),
         })),
-        marginOverrideReason: overrideReason.trim() || undefined,
+        ...(belowTarget && overrideReason.trim() ? { markupReason: overrideReason.trim() } : {}),
         ...(bufferPct.trim() !== '' || fxValidUntil ? {
           fxPolicy: {
-            ...(bufferPct.trim() !== '' && currency !== base ? { bufferPct: Math.max(0, Number(bufferPct.replace(',', '.')) || 0) / 100 } : {}),
+            ...(bufferPct.trim() !== '' && currency !== base && currency !== '' ? { bufferPct: Math.max(0, Number(bufferPct.replace(',', '.')) || 0) / 100 } : {}),
             ...(fxValidUntil ? { validUntil: fxValidUntil } : {}),
           },
         } : {}),
@@ -157,7 +173,8 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
         <div className="row">
           <label className="inline-field">
             <span className="small muted">{t.quote.currency}</span>
-            <select className="input select input--sm" value={currency} onChange={(e) => setCurrency(e.target.value)}>
+            <select className="input select input--sm" value={currency} title={v5.currencyAutoHint} onChange={(e) => setCurrency(e.target.value)}>
+              <option value="">{v5.currencyAuto}</option>
               {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
             </select>
           </label>
@@ -250,17 +267,23 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
               <div className="qb__total-row"><span>{t.profit.cost}</span><span>{eur(totals[oi].costEur)}</span></div>
               <div className="qb__total-row qb__total-row--strong"><span>{t.profit.sale}</span><span>{eur(totals[oi].saleEur)}</span></div>
               <div className="qb__total-row"><span>{t.profit.profit}</span><span>{eur(totals[oi].profitEur)}</span></div>
-              <div className="qb__total-row"><span title={t.profit.margin}>{t.profit.marginShort}</span><span className={totals[oi].margin < DEFAULT_RULES.targetMarginMin ? 'text-danger' : ''}>{pct(totals[oi].margin)}</span></div>
-              <div className="qb__total-row"><span title={t.profit.markup}>{t.profit.markupShort}</span><span>{pct(totals[oi].markup)}</span></div>
+              <div className="qb__total-row"><span title={t.profit.margin}>{t.profit.marginShort}</span><span>{pct(totals[oi].margin)}</span></div>
+              <div className="qb__total-row"><span title={t.profit.markup}>{t.profit.markupShort}</span><span className="row row--tight">{pct(totals[oi].markup)} <Pill tone={v5.bandTone[bands[oi]]} aria-label={`${v5.band[bands[oi]]} · ${v5.markupTarget(pct(rules.targetMarkup))}`}>{v5.band[bands[oi]]}</Pill></span></div>
               {issues[oi].map((m, i) => <p key={i} className="small text-warning">{m}</p>)}
             </footer>
           </section>
         ))}
       </div>
 
+      {fxReasons.length && rules.quoteFxBufferSuggestion > 0 && bufferPct.trim() === '' ? (
+        <Callout tone="accent" icon="alert">
+          <div className="row"><span className="small">{v5.fxSuggestion(pct(rules.quoteFxBufferSuggestion), fxReasons.join(', '))}</span>
+            <Button size="sm" variant="secondary" onClick={() => setBufferPct(String(Math.round(rules.quoteFxBufferSuggestion * 1000) / 10))}>{v5.fxSuggestionApply}</Button></div>
+        </Callout>
+      ) : null}
       {/* v0.5 S-07: mandatory FX policy — filled with sensible defaults, details only on demand */}
       <details className="more">
-        <summary>{t.quote.fxPolicy}: {currency === base ? t.quote.fxSameCurrency : t.quote.fxSummary(bufferPct.trim() === '' ? null : bufferPct)}</summary>
+        <summary>{t.quote.fxPolicy}: {currency === base ? t.quote.fxSameCurrency : `${t.quote.fxSummary(bufferPct.trim() === '' ? null : bufferPct)} · ${v5.fxSpread(pct(rules.fxBankSpread))}`}</summary>
         <div className="grid-2">
           {currency !== base ? (
             <label className="field">
@@ -277,14 +300,14 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
         </div>
       </details>
 
-      {belowTarget && isAdmin ? (
-        <TextArea label={t.quote.marginOverride} rows={2} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} />
+      {belowTarget ? (
+        <TextArea label={v5.markupReason} hint={v5.markupReasonHint} rows={2} value={overrideReason} onChange={(e) => setOverrideReason(e.target.value)} />
       ) : null}
 
       {result ? <QuoteResult q={result} candidates={result.status === 'blocked' ? candidates : []} projectId={detail.project.id} /> : null}
       <InlineError message={error} />
       <div className="row-end">
-        <Button size="lg" icon="check" busy={busy} disabled={options.length < DEFAULT_RULES.quoteOptionsMin} onClick={() => void build()}>{revising ? t.quote.saveRevision(revisionLabel(Math.max(...detail.quotes.map((x) => x.version)) + 1)) : t.quote.build}</Button>
+        <Button size="lg" icon="check" busy={busy} disabled={options.length < DEFAULT_RULES.quoteOptionsMin || (belowTarget && !overrideReason.trim())} onClick={() => void build()}>{revising ? t.quote.saveRevision(revisionLabel(Math.max(...detail.quotes.map((x) => x.version)) + 1)) : t.quote.build}</Button>
       </div>
     </Card>
   );
@@ -348,7 +371,11 @@ function QuoteCard({ q, onRevise }: { q: Quote; onRevise?: () => void }) {
     >
       <div className="muted small row">
         <span>{t.quote.reference}: <span className="mono">{detail.project.code}</span></span>
-        <span>{q.currency} · 1 {q.baseCurrency ?? 'EUR'} = {q.fxRate} ({q.fxSource}, {date(q.fxDate)})</span>
+        {q.parts?.length
+          ? <span><Pill tone="accent">{v5.split}</Pill> {q.parts.map((p) => `1 ${q.baseCurrency ?? 'EUR'} = ${p.fxRate} ${p.currency}`).join(' · ')} ({q.fxSource}, {date(q.fxDate)})</span>
+          : <span>{q.currency} · 1 {q.baseCurrency ?? 'EUR'} = {q.fxRate} ({q.fxSource}, {date(q.fxDate)})</span>}
+        {q.fxPolicy?.bankSpreadPct ? <span>{v5.fxSpread(pct(q.fxPolicy.bankSpreadPct))}</span> : null}
+        {q.fxBufferSuggestion ? <span>{v5.fxSuggestionCard(pct(q.fxBufferSuggestion.pct), q.fxBufferSuggestion.applied)}</span> : null}
         {q.fxPolicy?.bufferPct ? <span title={t.quote.fxBufferHint}>{t.quote.fxBuffer}: {pct(q.fxPolicy.bufferPct)} · {t.quote.fxHidden}</span> : null}
         {q.revisesAcceptedQuoteId ? <Pill tone="warning">{t.quote.revisionOfAccepted}</Pill> : null}
         {q.optionUntil ? <span>{t.offers.optionUntil}: {date(q.optionUntil)}</span> : null}
@@ -368,6 +395,10 @@ function QuoteCard({ q, onRevise }: { q: Quote; onRevise?: () => void }) {
       ) : null}
       {q.blockReasons.length ? (
         <Callout tone="danger" icon="alert" title={t.quote.blockReasons}><ul className="bullets">{q.blockReasons.map((r, i) => <li key={i}>{r}</li>)}</ul></Callout>
+      ) : null}
+      {q.markupReason ? <p className="small"><strong>{v5.markupReason.replace(' (zorunlu)', '')}</strong> {q.markupReason}</p> : null}
+      {q.complianceWarnings?.length ? (
+        <Callout tone="warning" icon="alert" title={v5.compliance}><ul className="bullets">{q.complianceWarnings.map((c, i) => <li key={i}>{c.message}</li>)}</ul></Callout>
       ) : null}
       <div className="table-wrap">
         <table className="table table--compact">
@@ -390,14 +421,55 @@ function QuoteCard({ q, onRevise }: { q: Quote; onRevise?: () => void }) {
                 <td className="num">{eur(o.totals.saleEur)}</td>
                 <td className="num">{eur(o.totals.profitEur)}</td>
                 <td className="num">{pct(o.totals.margin)}</td>
-                <td className="num">{pct(o.totals.markup)}</td>
-                <td className="num">{money(o.grandTotalCustomerCurrency, q.currency)}</td>
+                <td className="num">{pct(o.totals.markup)}{o.markupStatus ? <> <Pill tone={v5.bandTone[o.markupStatus.band]}>{v5.band[o.markupStatus.band]}</Pill></> : null}</td>
+                <td className="num">{o.parts?.length ? o.parts.map((pt) => money(pt.grandTotal, pt.currency)).join(' + ') : money(o.grandTotalCustomerCurrency, q.currency)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       {link ? <div className="row"><span className="small muted">{t.quote.approvalLink}:</span><CopyLink url={link} /></div> : null}
+      {q.parts?.length && onRevise ? <MergeCurrency q={q} /> : null}
     </Card>
   );
 }
+
+/** v0.5 §20.1: the customer wants ONE currency → new single-currency revision; the +%3 FX buffer is suggested, the salesperson chooses. */
+function MergeCurrency({ q }: { q: Quote }) {
+  const toast = useToast();
+  const { reload } = useProject();
+  const [open, setOpen] = useState(false);
+  const [currency, setCurrency] = useState(q.parts?.[0]?.currency ?? q.currency);
+  const [apply, setApply] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const rules = useApi(() => api.rules.get(), []);
+  const sugg = (rules.data as Partial<TenantRules> | undefined)?.quoteFxBufferSuggestion ?? DEFAULT_RULES.quoteFxBufferSuggestion;
+  if (!open) return <div className="row-end"><Button size="sm" variant="secondary" icon="refresh" onClick={() => setOpen(true)}>{v5.merge}</Button></div>;
+  return (
+    <Callout tone="accent" icon="refresh" title={v5.mergeTitle}>
+      <div className="stack stack--sm">
+        <Select label="Para birimi" value={currency} onChange={(e) => setCurrency(e.target.value as typeof currency)}>
+          {(q.parts ?? []).map((p) => <option key={p.currency}>{p.currency}</option>)}
+        </Select>
+        <label className="check"><input type="checkbox" checked={apply} onChange={(e) => setApply(e.target.checked)} /> <span>{v5.mergeApply(pct(sugg))}</span></label>
+        <div className="row-end">
+          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Vazgeç</Button>
+          <Button size="sm" busy={busy} onClick={async () => {
+            setBusy(true);
+            try {
+              await v05aApi.mergeCurrency(q.id, { currency, applyFxBufferSuggestion: apply });
+              toast(v5.mergeDone);
+              setOpen(false);
+              await reload();
+            } catch (e) {
+              toast(errorMessage(e), 'danger');
+            } finally {
+              setBusy(false);
+            }
+          }}>{v5.mergeDo}</Button>
+        </div>
+      </div>
+    </Callout>
+  );
+}
+

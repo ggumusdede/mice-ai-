@@ -19,6 +19,7 @@ import { registerPhaseB } from './phase-b-registry.js';
 import { baseCurrencyChangeEffect } from './settings.js';
 import { allotmentReleaseEffect, optionExpiryEffect } from './procurement.js';
 import { registerTeamControl } from './team-control.js';
+import { penaltyDecisionEffect, setNegotiationAuthority } from './v05-rules-a.js';
 
 let registered = false;
 
@@ -109,6 +110,14 @@ export function registerAll(): void {
   });
 
   registerDecisionEffect('condition_risk', async (ctx, d, input) => {
+    // PRD v0.5 §20.3 / P-2: penalty-charge and negotiation-authority cards reuse the warning-card kind
+    if (d.detail?.type === 'cancellation_penalty') return penaltyDecisionEffect(ctx, d, input);
+    if (d.detail?.type === 'negotiation_grant') {
+      if (input.action === 'reject') return ['negotiation_grant_declined'];
+      if (input.auto || !input.decidedBy) throw forbidden('Yetki yalnızca yönetici kararıyla verilir', 'AI_FORBIDDEN_ACTION');
+      await setNegotiationAuthority(ctx, String(d.detail.userId), true, input.decidedBy);
+      return ['negotiation_authority_granted'];
+    }
     if (input.action === 'reject') return ['condition_risk_not_accepted'];
     if (d.detail?.impact) return ['acknowledged'];
     return acceptConditionRisk(ctx, d.entity_id, input.decidedBy);

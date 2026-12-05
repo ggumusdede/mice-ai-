@@ -50,23 +50,22 @@ describe('validateQuote', () => {
     expect(validateQuote(input({ options: three })).blocked).toBe(false);
   });
 
-  it('margin below target blocks; admin override with written reason unblocks', () => {
-    const low = [qoption(1, lines(), 100, 105), qoption(2, lines())]; // margin 4.76% < 8%
+  it('v0.5 §20.4: markup below target never blocks — colour warning (reason shown when given)', () => {
+    const low = [qoption(1, lines(), 100, 105), qoption(2, lines())]; // markup 5% < 15% → yellow
     const r = validateQuote(input({ options: low }));
-    expect(r.blocked).toBe(true);
-    expect(r.issues[0]).toMatchObject({ code: 'below_target_margin', optionNo: 1, blocking: true });
-
-    expect(validateQuote(input({ options: low, overrideByAdmin: true, marginOverrideReason: '   ' })).blocked).toBe(true);
-    expect(validateQuote(input({ options: low, overrideByAdmin: false, marginOverrideReason: 'Stratejik müşteri' })).blocked).toBe(true);
-    const ok = validateQuote(input({ options: low, overrideByAdmin: true, marginOverrideReason: 'Stratejik müşteri' }));
-    expect(ok.blocked).toBe(false);
-    expect(ok.issues[0]).toMatchObject({ code: 'below_target_margin', blocking: false });
-    expect(ok.issues[0].message).toContain('Stratejik müşteri');
+    expect(r.blocked).toBe(false);
+    expect(r.issues[0]).toMatchObject({ code: 'below_target_markup', optionNo: 1, blocking: false });
+    expect(r.issues[0].message).toContain('sarı');
+    const withReason = validateQuote(input({ options: low, marginOverrideReason: 'Stratejik müşteri' }));
+    expect(withReason.blocked).toBe(false);
+    expect(withReason.issues[0].message).toContain('Stratejik müşteri');
   });
-  it('margin exactly at target passes; zero sale counts as below target', () => {
-    // margin = 8% exactly: cost 92, sale 100
-    expect(validateQuote(input({ options: [qoption(1, lines(), 92, 100), qoption(2, lines())] })).blocked).toBe(false);
-    expect(validateQuote(input({ options: [qoption(1, lines(), 0, 0), qoption(2, lines())] })).blocked).toBe(true);
+  it('markup exactly at target passes; zero cost/sale is a red warning, not a block', () => {
+    expect(validateQuote(input({ options: [qoption(1, lines(), 100, 115), qoption(2, lines())] })).issues.filter((i) => i.code === 'below_target_markup')).toHaveLength(0);
+    const zero = validateQuote(input({ options: [qoption(1, lines(), 0, 0), qoption(2, lines())] }));
+    expect(zero.blocked).toBe(false);
+    expect(zero.issues[0]).toMatchObject({ code: 'below_target_markup', blocking: false });
+    expect(zero.issues[0].message).toContain('kırmızı');
   });
 
   it('candidate supplier blocks (flagged once per item)', () => {
@@ -111,23 +110,12 @@ describe('validateQuote', () => {
   });
 });
 
-describe('quoteNeedsApproval (§4 kişi bazlı yetki)', () => {
+describe('quoteNeedsApproval (v0.5 §20.5: kişi bazlı yetki tekliflere uygulanmaz)', () => {
   const clerk = (authorityLevel: 'all_need_approval' | 'scoped' | 'full', authorityScope = {}) => ({ role: 'clerk_sales' as const, authorityLevel, authorityScope });
-  it('admin and full authority never need approval', () => {
-    expect(quoteNeedsApproval({ role: 'admin', authorityLevel: 'all_need_approval', authorityScope: {} }, null, null)).toBe(false);
-    expect(quoteNeedsApproval(clerk('full'), null, null)).toBe(false);
-  });
-  it('all_need_approval always needs approval', () => {
+  it('every customer quote needs admin / delegate approval — admin, full and scoped authority included', () => {
+    expect(quoteNeedsApproval({ role: 'admin', authorityLevel: 'all_need_approval', authorityScope: {} }, null, null)).toBe(true);
+    expect(quoteNeedsApproval(clerk('full'), null, null)).toBe(true);
+    expect(quoteNeedsApproval(clerk('scoped', { customerIds: ['c1'] }), { id: 'c1' }, 'kongre')).toBe(true);
     expect(quoteNeedsApproval(clerk('all_need_approval'), { id: 'c1' }, 'toplantı')).toBe(true);
-  });
-  it('scoped: free within customer OR event type scope', () => {
-    const u = clerk('scoped', { customerIds: ['c1'], eventTypes: ['Toplantı'] });
-    expect(quoteNeedsApproval(u, { id: 'c1' }, 'kongre')).toBe(false);
-    expect(quoteNeedsApproval(u, { id: 'c2' }, 'toplantı')).toBe(false);
-    expect(quoteNeedsApproval(u, { id: 'c2' }, 'kongre')).toBe(true);
-    expect(quoteNeedsApproval(u, null, null)).toBe(true);
-  });
-  it('non-sales roles need approval', () => {
-    expect(quoteNeedsApproval({ role: 'finance', authorityLevel: 'full', authorityScope: {} }, null, null)).toBe(true);
   });
 });

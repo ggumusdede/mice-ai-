@@ -3,6 +3,7 @@
 // cost ≤ sale sanity). Database-dependent checks (duplicates vs live data, supplier / customer resolution, FX) live in
 // apps/api/src/services/initial-import.ts. Nothing here touches I/O.
 import { CURRENCIES, SERVICE_KINDS, type ServiceKind } from '@mice/shared';
+import { validateIban } from './v05-rules-a.js';
 import { parseTrDate, parseTrNumber } from './bank-matching.js';
 import { slugTr } from './project-code.js';
 import { deriveMovementRates } from './realized-fx.js';
@@ -47,6 +48,14 @@ export const IMPORT_TEMPLATES: Record<ImportEntity, ImportTemplate> = {
       col('capacity_pax', 'Kapasite (kişi)', '250', { aliases: ['kapasite'] }),
       col('room_count', 'Oda sayısı', '120', { aliases: ['oda'] }),
       col('payment_terms', 'Ödeme koşulu', '%30 ön ödeme', { aliases: ['odeme kosullari'] }),
+      // PRD v0.5 §20.6 accreditation fields (optional; missing = warning only, IBAN needed at payment request)
+      col('tax_office', 'Vergi dairesi', 'Kadıköy V.D.', { aliases: ['vergi dairesi', 'vd'] }),
+      col('invoice_title', 'Fatura unvanı', 'Moda Sahil Turizm A.Ş.', { aliases: ['fatura unvani', 'ticari unvan'] }),
+      col('invoice_address', 'Fatura adresi', 'Caferağa Mah. … Kadıköy / İstanbul', { aliases: ['fatura adresi', 'adres'] }),
+      col('iban', 'IBAN', 'TR33 0006 1005 1978 6457 8413 26', { aliases: ['banka iban', 'hesap no'], hint: 'TR ile başlayan 26 karakter' }),
+      col('contact_phone', 'Muhatap telefonu', '+90 532 555 00 00', { aliases: ['muhatap tel', 'yetkili telefon'] }),
+      col('contact_email', 'Muhatap e-postası', 'muhasebe@otel.example.com', { aliases: ['muhatap eposta', 'yetkili eposta'] }),
+      col('signatory_name', 'İmza yetkilisi', 'Ayşe Yılmaz', { aliases: ['imza yetkilisi', 'imzaya yetkili'] }),
     ],
   },
   customers: {
@@ -443,6 +452,19 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       data.capacityPax = num('capacity_pax', 'Kapasite', { int: true, min: 0 });
       data.roomCount = num('room_count', 'Oda sayısı', { int: true, min: 0 });
       data.paymentTerms = text('payment_terms');
+      data.taxOffice = text('tax_office');
+      data.invoiceTitle = text('invoice_title');
+      data.invoiceAddress = text('invoice_address');
+      data.contactPhone = text('contact_phone');
+      data.contactEmail = text('contact_email');
+      data.signatoryName = text('signatory_name');
+      data.iban = null;
+      if (text('iban')) {
+        const ib = validateIban(String(text('iban')));
+        if (ib.ok) data.iban = ib.normalized;
+        else warn('INVALID_IBAN', `IBAN geçersiz (${ib.reason}) — boş aktarılır, ödeme talebinden önce düzeltin`, 'iban');
+      }
+
       break;
     }
     case 'customers': {

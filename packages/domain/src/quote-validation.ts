@@ -1,5 +1,6 @@
 // §7 Adım 3 — Müşteri teklifi onay kapısı
 import type { CustomerRules, QuoteOption, ServiceItem, SupplierStatus, TenantRules, User, Customer } from '@mice/shared';
+import { markupStatusMessage, markupStatusOf } from './v05-rules-a.js';
 
 export interface QuoteValidationInput {
   options: QuoteOption[];
@@ -8,14 +9,16 @@ export interface QuoteValidationInput {
   supplierStatusByItem: Record<string, SupplierStatus | null>;
   customerOptionUntil: string | null; // ISO date
   customerRules: CustomerRules | null;
-  rules: Pick<TenantRules, 'targetMarginMin' | 'quoteOptionsMin' | 'quoteOptionsMax'>;
+  rules: Pick<TenantRules, 'quoteOptionsMin' | 'quoteOptionsMax'> & Partial<Pick<TenantRules, 'targetMarginMin' | 'targetMarkup' | 'markupBands'>>;
   /** event dates, used to detect missing per-day items (e.g. a day's hall / coffee break forgotten) */
   eventStartDate: string | null;
   eventEndDate: string | null;
+  /** v0.5 §20.4: reason written below the markup target (mandatory then — the API refuses a quote without it) */
   marginOverrideReason?: string | null;
+  /** @deprecated v0.5 §20.4 — the margin is never blocked any more; kept for call-site compatibility */
   overrideByAdmin?: boolean;
 }
-export interface QuoteValidationIssue { code: 'option_exceeds_supplier' | 'below_target_margin' | 'candidate_supplier' | 'option_count' | 'missing_day_item' | 'missing_line' | 'zero_price' | 'customer_rule'; message: string; blocking: boolean; optionNo?: number; serviceItemId?: string }
+export interface QuoteValidationIssue { code: 'option_exceeds_supplier' | 'below_target_margin' | 'below_target_markup' | 'candidate_supplier' | 'option_count' | 'missing_day_item' | 'missing_line' | 'zero_price' | 'customer_rule'; message: string; blocking: boolean; optionNo?: number; serviceItemId?: string }
 export interface QuoteValidationResult { blocked: boolean; issues: QuoteValidationIssue[]; appliedCustomerRules: string[] }
 
 /** §17.2 default for undefined / new customers: signed approval or PO, no deposit. */
@@ -26,6 +29,9 @@ export const DEFAULT_CUSTOMER_RULES: CustomerRules = {
   specialClauses: [],
   preferredLanguage: 'tr',
   preferredCurrency: 'EUR',
+  poRequired: false,
+  paymentTermDays: null,
+  complianceRules: [],
 };
 
 const d10 = (s: string) => s.slice(0, 10);
@@ -49,12 +55,15 @@ export function describeCustomerRules(rules: CustomerRules | null): string[] {
   out.push(r.firmApproval === 'online' ? 'Kesin onay: online onay yeterli' : 'Kesin onay: imzalı onay veya PO şart');
   out.push(r.depositRate > 0 ? `Kapora: ${pct(r.depositRate)}` : 'Kapora yok');
   if (r.omitPaymentCancellationClauses) out.push('Teklifte ödeme / iptal maddesi yer almaz');
+  if (r.poRequired) out.push('PO zorunlu: PO numarası olmadan müşteri faturası taslağı oluşmaz');
+  if (r.paymentTermDays && r.paymentTermDays > 0) out.push(`Vade: ${r.paymentTermDays} gün`);
+  for (const c of r.complianceRules ?? []) if (c.text?.trim()) out.push(`Uyum kuralı: ${c.text.trim()}`);
   for (const c of r.specialClauses) if (c.trim()) out.push(`Özel madde: ${c.trim()}`);
   return out;
 }
 
-/** Blocking: customer option longer than any supplier option; margin below target (unless admin override with reason);
- *  candidate (non-accredited) supplier; option count outside [min,max]. Non-blocking warnings: missing day coverage. */
+/** Blocking: customer option longer than any supplier option; candidate (non-accredited) supplier; option count outside [min,max].
+ *  Non-blocking warnings: missing day coverage, project markup below target (v0.5 §20.4: colour + mandatory reason, NO block). */
 export function validateQuote(input: QuoteValidationInput): QuoteValidationResult {
   const issues: QuoteValidationIssue[] = [];
   const { rules } = input;
@@ -66,7 +75,8 @@ export function validateQuote(input: QuoteValidationInput): QuoteValidationResul
     issues.push({ code: 'option_count', blocking: true, message: `Teklifte ${rules.quoteOptionsMin}–${rules.quoteOptionsMax} seçenek olmalı; şu an ${n}.` });
   }
 
-  const overrideOk = input.overrideByAdmin === true && !!input.marginOverrideReason && input.marginOverrideReason.trim().length > 0;
+  const reason = input.marginOverrideReason?.trim() || null;
+  const markupRules = { targetMarkup: rules.targetMarkup ?? 0.15, markupBands: rules.markupBands ?? { lightYellow: 0.1, yellow: 0.05 } };
   const candidateFlagged = new Set<string>();
 
   for (const opt of input.options) {
@@ -83,17 +93,10 @@ export function validateQuote(input: QuoteValidationInput): QuoteValidationResul
       }
     }
 
-    // 3) margin vs target (Kâr ÷ Satış)
-    const margin = opt.totals.saleEur > 0 ? opt.totals.margin : 0;
-    if (margin < rules.targetMarginMin - 1e-9) {
-      issues.push({
-        code: 'below_target_margin',
-        blocking: !overrideOk,
-        optionNo: o,
-        message: overrideOk
-          ? `Seçenek ${o}: marj ${pct(margin)} hedef ${pct(rules.targetMarginMin)} altında — yönetici gerekçesiyle açıldı: ${input.marginOverrideReason!.trim()}`
-          : `Seçenek ${o}: marj ${pct(margin)} hedef ${pct(rules.targetMarginMin)} altında — yalnızca yönetici gerekçe yazarak açabilir.`,
-      });
+    // 3) v0.5 §20.4: project-total markup vs target — colour band, reason mandatory below target, never blocking
+    const ms = markupStatusOf(o, opt.totals, markupRules);
+    if (ms.belowTarget) {
+      issues.push({ code: 'below_target_markup', blocking: false, optionNo: o, message: `${markupStatusMessage(ms)}${reason ? ` Gerekçe: ${reason}` : ''}` });
     }
 
     // 4) candidate suppliers & zero price lines
@@ -149,21 +152,9 @@ export function validateQuote(input: QuoteValidationInput): QuoteValidationResul
   return { blocked: issues.some((i) => i.blocking), issues, appliedCustomerRules: describeCustomerRules(input.customerRules) };
 }
 
-/** §4 kişi bazlı yetki: does this user's quote need admin approval? */
-export function quoteNeedsApproval(user: Pick<User, 'role' | 'authorityLevel' | 'authorityScope'>, customer: Pick<Customer, 'id'> | null, eventType: string | null): boolean {
-  if (user.role === 'admin') return false;
-  if (user.role !== 'clerk_sales') return true; // only sales clerks send quotes under their own authority
-  switch (user.authorityLevel) {
-    case 'full':
-      return false;
-    case 'scoped': {
-      const scope = user.authorityScope ?? {};
-      const customerOk = !!customer && (scope.customerIds ?? []).includes(customer.id);
-      const norm = (s: string) => s.trim().toLocaleLowerCase('tr-TR');
-      const eventOk = !!eventType && (scope.eventTypes ?? []).some((e) => norm(e) === norm(eventType));
-      return !(customerOk || eventOk);
-    }
-    default:
-      return true;
-  }
+/** §4 kişi bazlı yetki → PRD v0.5 §20.5 / §22.3 (ürün sahibi onaylı): personal authority levels NO LONGER apply to customer quotes —
+ *  every customer quote goes to the admin / delegate with Face ID, whoever prepared it (admin included). Authority levels still
+ *  apply to RFQ, missing-info questions, field work etc. Signature kept for call-site compatibility. */
+export function quoteNeedsApproval(_user: Pick<User, 'role' | 'authorityLevel' | 'authorityScope'>, _customer: Pick<Customer, 'id'> | null, _eventType: string | null): boolean {
+  return true;
 }

@@ -29,3 +29,7 @@ export * from './base-currency.js';
 export * from './procurement.js';
 export * from './money-controls.js';
 export * from './team-control.js';
+export * from './v05-rules-a.js';
+export * from './holidays.js';
+export * from './bonus.js';
+export * from './event-scope.js';

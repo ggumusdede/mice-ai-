@@ -81,18 +81,36 @@ function workingDays(cal: BusinessCalendar): Set<number> {
   return new Set(cal.days.map((d) => (d === 7 ? 0 : d)));
 }
 
-/** Is the local calendar date a working day (weekday in `days`, not in `holidays`)? */
+const daySetCache = new WeakMap<string[], Set<string>>();
+function daySet(list: string[] | undefined): Set<string> {
+  if (!list || !list.length) return new Set();
+  let set = daySetCache.get(list);
+  if (!set) {
+    set = new Set(list.map((h) => h.slice(0, 10)));
+    daySetCache.set(list, set);
+  }
+  return set;
+}
+
+/** Is the local calendar date a working day (weekday in `days`, not in `holidays` / v0.5 §20.11 `autoHolidays`)?
+ *  A half day (arife) IS a working day — only shorter (see windowFor). */
 export function isBusinessDay(y: number, m: number, d: number, cal: BusinessCalendar): boolean {
   const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
   if (!workingDays(cal).has(wd)) return false;
   const iso = isoDate(y, m, d);
-  return !cal.holidays.some((h) => h.slice(0, 10) === iso);
+  return !daySet(cal.holidays).has(iso) && !daySet(cal.autoHolidays).has(iso);
 }
 
-/** Business window [open, close] (UTC ms) for a local date. */
+/** v0.5 §20.11: is the local date a half working day (arife / 28 Ekim)? */
+export function isHalfDay(isoDay: string, cal: BusinessCalendar): boolean {
+  return daySet(cal.halfDays).has(isoDay.slice(0, 10));
+}
+
+/** Business window [open, close] (UTC ms) for a local date; on a half day work ends at `halfDayEnd` (default 13:00). */
 function windowFor(y: number, m: number, d: number, cal: BusinessCalendar): [number, number] {
   const s = parseHm(cal.start);
-  const e = parseHm(cal.end);
+  let e = parseHm(cal.end);
+  if (cal.halfDays?.length && isHalfDay(isoDate(y, m, d), cal)) e = Math.max(s, Math.min(e, parseHm(cal.halfDayEnd ?? '13:00')));
   return [zonedTimeToUtc(y, m, d, Math.floor(s / 60), s % 60, cal.timezone), zonedTimeToUtc(y, m, d, Math.floor(e / 60), e % 60, cal.timezone)];
 }
 

@@ -1,6 +1,6 @@
 // Block 1 — suppliers. New suppliers are ALWAYS 'candidate'; accreditation only by the admin via a decision (§7 Adım 1, §6).
 import type { ServiceKind, Supplier, SupplierRanking } from '@mice/shared';
-import { rankSuppliers, roleCan } from '@mice/domain';
+import { rankSuppliers, roleCan, validateIban } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
@@ -28,13 +28,26 @@ const COLS: Record<string, string> = {
   name: 'name', kinds: 'kinds', city: 'city', district: 'district', lat: 'lat', lng: 'lng', capacityPax: 'capacity_pax',
   roomCount: 'room_count', halls: 'halls', segment: 'segment', email: 'email', phone: 'phone', contactName: 'contact_name',
   commission: 'commission', paymentTerms: 'payment_terms', taxNumber: 'tax_number',
+  // PRD v0.5 §20.6 accreditation fields
+  taxOffice: 'tax_office', invoiceTitle: 'invoice_title', invoiceAddress: 'invoice_address', iban: 'iban', contactPhone: 'contact_phone',
+  contactEmail: 'contact_email', signatoryName: 'signatory_name', signatoryTitle: 'signatory_title',
 };
+
+/** §20.6: an IBAN that is entered must pass the checksum (stored normalised, no spaces); empty clears it. */
+function normalizeIbanInput(input: Partial<Supplier>): void {
+  if (input.iban === undefined || input.iban === null) return;
+  if (!String(input.iban).trim()) { input.iban = null; return; }
+  const v = validateIban(input.iban);
+  if (!v.ok) throw badRequest(`IBAN geçersiz: ${v.reason}`, undefined, 'INVALID_IBAN');
+  input.iban = v.normalized;
+}
 const JSON_COLS = new Set(['halls', 'commission']);
 
 export async function createSupplier(ctx: Ctx, input: Partial<Supplier>): Promise<Supplier> {
   const user = requireUser(ctx);
   if (!roleCan(user.role, 'create_candidate_supplier')) throw forbidden('Tedarikçi kaydı açma yetkiniz yok');
   if (!input.name || !input.city) throw badRequest('Tedarikçi adı ve şehir zorunludur');
+  normalizeIbanInput(input);
   const cols: string[] = ['tenant_id', 'status', 'created_by'];
   const vals: unknown[] = ['candidate', user.id];
   const ph: string[] = ['app_tenant_id()', '$1', '$2'];
@@ -53,6 +66,7 @@ export async function createSupplier(ctx: Ctx, input: Partial<Supplier>): Promis
 export async function patchSupplier(ctx: Ctx, id: string, input: Partial<Supplier> & { reason?: string }): Promise<Supplier> {
   const user = requireUser(ctx);
   const s = await getSupplierRow(ctx, id);
+  normalizeIbanInput(input);
   const sets: string[] = [];
   const vals: unknown[] = [id];
   for (const [k, col] of Object.entries(COLS)) {

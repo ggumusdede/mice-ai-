@@ -38,7 +38,9 @@ export function canDecide(user: Pick<User, 'id' | 'role'>, decision: { kind: Dec
 /** §15 "Para ve sözleşme onaylarında biyometrik doğrulama zorunlu": payments, contracts, field extras (money spent on site) and
  *  customer quotes — a sent quote is a priced commitment to the customer, so its approval and a below-target margin override are
  *  money approvals too. */
-const BIOMETRIC: ReadonlySet<DecisionKind> = new Set<DecisionKind>(['payment_approval', 'contract_approval', 'field_extra', 'quote_approval', 'margin_override', 'base_currency_change']);
+// PRD v0.5 §22.1 (ürün sahibi onaylı): margin_override is no longer a separate biometric gate — the margin status (colour + reason)
+// is shown inside the quote approval card, which keeps Face ID on every quote.
+const BIOMETRIC: ReadonlySet<DecisionKind> = new Set<DecisionKind>(['payment_approval', 'contract_approval', 'field_extra', 'quote_approval', 'base_currency_change']);
 /** Money and contract approvals require biometric (Face ID) step-up (§15). */
 export function requiresBiometric(kind: DecisionKind): boolean {
   return BIOMETRIC.has(kind);
@@ -52,6 +54,8 @@ const ROLE_CAPS: Record<Role, ReadonlySet<Capability>> = {
   field: new Set<Capability>(['field_extra', 'view_guest_pii']),
   finance: new Set<Capability>(['create_payment_request', 'match_invoices']),
   signatory: new Set<Capability>(['sign_contract']),
+  // v0.5 §20.13 read-only accountant: no capability at all (reads are allow-listed in the API)
+  accountant: new Set<Capability>(),
 };
 /** Role capabilities (§17.1): clerk cannot confirm/contract/pay/accredit; finance creates payment requests but cannot approve. */
 export function roleCan(role: Role, capability: Capability): boolean {

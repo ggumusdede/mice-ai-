@@ -1,7 +1,7 @@
 // v0.5-A "Ekip, iletişim ve kontrol" — pure rules (no I/O): quiet hours (S-14), escalation chain (S-01), busy-deputy routing
 // of deadline-linked cards (S-13), corporate-channel signature (S-02), personal-account check (S-09), quick templates (S-01),
 // estimated bonus (S-11), promise-keeping score (S-12), field pack data minimisation (S-15), sales-owner matching (D-3).
-import { isBusinessDay, localParts, parseHm, zonedTimeToUtc, type BusinessCalendar } from './business-time.js';
+import { isBusinessDay, isHalfDay, localParts, parseHm, zonedTimeToUtc, type BusinessCalendar } from './business-time.js';
 import { slugTr } from './project-code.js';
 
 // ------------------------------------------------------------------ S-14 sessiz saat
@@ -215,5 +215,8 @@ export function withinBusinessHours(now: Date, cal: BusinessCalendar): boolean {
   const p = localParts(now, cal.timezone);
   if (!isBusinessDay(p.year, p.month, p.day, cal)) return false;
   const m = p.hour * 60 + p.minute;
-  return m >= parseHm(cal.start) && m < parseHm(cal.end);
+  // v0.5 §20.11: arife / 28 Ekim half day ends at halfDayEnd
+  const iso = `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+  const end = isHalfDay(iso, cal) ? Math.min(parseHm(cal.end), parseHm(cal.halfDayEnd ?? '13:00')) : parseHm(cal.end);
+  return m >= parseHm(cal.start) && m < end;
 }

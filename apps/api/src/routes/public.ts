@@ -49,6 +49,12 @@ export async function publicRoutes(app: FastifyInstance): Promise<void> {
       currency: z.enum(CURRENCIES), lines: z.array(offerLine).min(1).max(100), optionUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
       guaranteePax: z.number().int().nonnegative().optional(), paymentTerms: z.string().max(2000).optional(), prepaymentRate: z.number().min(0).max(1).optional(),
       cancellationTerms: z.string().max(2000).optional(), attritionTerms: z.string().max(2000).optional(), notes: z.string().max(4000).optional(),
+      // PRD v0.5 §20.3 structured cancellation / attrition schedule (optional)
+      penaltySchedule: z.object({
+        cancellation: z.array(z.object({ minDaysBefore: z.number().int().min(0).max(730), pct: z.number().min(0).max(1) })).max(10),
+        attrition: z.object({ freePct: z.number().min(0).max(1), penaltyPct: z.number().min(0).max(1) }).nullish(),
+        note: z.string().max(500).nullish(),
+      }).nullish(),
     }), req.body);
     return withPublicToken(app, 'rfq', token, 'supplier', (ctx, id) => publicSubmitOffer(ctx, id, body));
   });

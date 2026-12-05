@@ -139,8 +139,13 @@ export interface BuildQuoteRequest {
   /** (additive, v0.5 S-07) quote FX policy — mandatory on every quote; omitted fields are filled with defaults
    *  (current rate source/date, validity = option date, buffer = rule quoteFxBufferDefault when currency ≠ base currency) */
   fxPolicy?: { rateSource?: string; rateDate?: string; validUntil?: string; bufferPct?: number };
+  /** (additive, v0.5 §20.4) mandatory when an option's project-total markup is below rule targetMarkup (400 MARKUP_REASON_REQUIRED);
+   *  marginOverrideReason is accepted as an alias */
+  markupReason?: string;
+  /** (additive, v0.5 §20.1) 'single' forces one currency (currency or auto choice), 'auto' (default) may split by cost currency */
+  splitMode?: 'auto' | 'single';
 }
-export interface PublicQuoteView { agencyName: string; projectCode: string; customerName: string | null; currency: string; optionUntil: string | null; options: { optionNo: number; title: string; lines: { description: string; quantity: number; unit: string; unitPrice: number; total: number }[]; total: number; vat: number; accommodationTax: number; grandTotal: number }[]; status: string; firmApproval: 'online' | 'signed_or_po' }
+export interface PublicQuoteView { agencyName: string; projectCode: string; customerName: string | null; currency: string; optionUntil: string | null; options: { optionNo: number; title: string; lines: { description: string; quantity: number; unit: string; unitPrice: number; total: number }[]; total: number; vat: number; accommodationTax: number; grandTotal: number; parts?: import('./v05a.js').QuotePartTotals[] }[]; status: string; firmApproval: 'online' | 'signed_or_po'; parts?: { currency: string }[] }
 
 // ---------- Contracts (Adım 5) ----------
 // POST /api/projects/:id/contracts        body {supplierId, serviceItemIds, template} -> Contract (draft from agency template)
@@ -282,8 +287,12 @@ export interface WeeklyReport {
 // ---------- Supplier portal (§10 karma model) ----------
 // GET  /api/public/rfq/:token   -> PublicRfqView  (only that item; read-only after deadline until option end)
 // POST /api/public/rfq/:token   body PublicOfferInput -> {ok:true, version:number}
-export interface PublicRfqView { agencyName: string; projectCode: string; supplierName: string; item: { kind: ServiceKind; description: string; dateFrom: string | null; dateTo: string | null; quantity: number; unit: string; nights: number | null; specs: Record<string, unknown> }; deadlineAt: string | null; readOnly: boolean; previousVersions: { version: number; createdAt: string; lines: SupplierOffer['lines'] }[] }
-export interface PublicOfferInput { currency: string; lines: SupplierOffer['lines']; optionUntil?: string; guaranteePax?: number; paymentTerms?: string; prepaymentRate?: number; cancellationTerms?: string; attritionTerms?: string; notes?: string }
+export interface PublicRfqView { agencyName: string; projectCode: string; supplierName: string; item: { kind: ServiceKind; description: string; dateFrom: string | null; dateTo: string | null; quantity: number; unit: string; nights: number | null; specs: Record<string, unknown> }; deadlineAt: string | null; readOnly: boolean; previousVersions: { version: number; createdAt: string; lines: SupplierOffer['lines'] }[];
+  /** (additive, v0.5 §20.7) "Kontrat fiyatımız: … — geçerli mi?" reference line when an agreed contract rate exists */
+  contractRateReference?: string | null }
+export interface PublicOfferInput { currency: string; lines: SupplierOffer['lines']; optionUntil?: string; guaranteePax?: number; paymentTerms?: string; prepaymentRate?: number; cancellationTerms?: string; attritionTerms?: string; notes?: string;
+  /** (additive, v0.5 §20.3) structured cancellation / attrition schedule entered by the supplier */
+  penaltySchedule?: import('./v05a.js').PenaltySchedule | null }
 
 // ---------- Message drafts (§3.3 insan imzası) ----------
 // GET  /api/drafts?projectId=     -> List<MessageDraft>

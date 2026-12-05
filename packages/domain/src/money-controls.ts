@@ -37,11 +37,15 @@ export interface FxPolicyInput {
   rateDate?: string | null;
   validUntil?: string | null;
   bufferPct?: number | null;
+  /** (additive, PRD v0.5 §20.2) fixed bank spread (rule fxBankSpread) on top of the TCMB rate; 0 when currency = base */
+  bankSpreadPct?: number | null;
 }
 export interface ResolvedFxPolicy {
   rateSource: string; rateDate: string; validUntil: string; bufferPct: number; marketRate: number;
-  /** customer rate: market × (1 + buffer) */
+  /** customer rate: market × (1 + bank spread) × (1 + buffer) */
   customerRate: number;
+  /** (additive, v0.5 §20.2) applied bank spread */
+  bankSpreadPct: number;
 }
 
 /**
@@ -61,8 +65,13 @@ export function resolveFxPolicy(i: FxPolicyInput, defaults: { rateSource: string
   else if (validUntil < rateDate) errors.push('Kur geçerlilik tarihi kur tarihinden önce olamaz');
   const rateSource = (i.rateSource ?? '').trim() || defaults.rateSource;
   if (!(i.marketRate > 0)) errors.push('Kur bulunamadı');
+  let spread = same ? 0 : Number(i.bankSpreadPct ?? 0);
+  if (!Number.isFinite(spread) || spread < 0) spread = 0;
   return {
-    policy: { rateSource, rateDate, validUntil, bufferPct: Math.round(buffer * 10000) / 10000, marketRate: i.marketRate, customerRate: Math.round(i.marketRate * (1 + buffer) * 1e6) / 1e6 },
+    policy: {
+      rateSource, rateDate, validUntil, bufferPct: Math.round(buffer * 10000) / 10000, marketRate: i.marketRate,
+      customerRate: Math.round(i.marketRate * (1 + spread) * (1 + buffer) * 1e6) / 1e6, bankSpreadPct: Math.round(spread * 10000) / 10000,
+    },
     errors,
   };
 }

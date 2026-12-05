@@ -107,6 +107,11 @@ export async function patchProject(ctx: Ctx, id: string, patch: Record<string, u
     const code = await projectCode(ctx, after);
     if (code !== after.code) after = (await ctx.db.query('UPDATE projects SET code = $2 WHERE id = $1 RETURNING *', [id, code])).rows[0];
   }
+  // PRD v0.5 §20.3: pax drop on a won project → supplier attrition penalty + suggested customer charge → admin card
+  if (changed.has('pax') && before.outcome === 'won' && Number(before.pax) > 0 && Number(after.pax) < Number(before.pax)) {
+    const { penaltyEstimate } = await import('./v05-rules-a.js');
+    await penaltyEstimate(ctx, id, { type: 'pax_drop', oldPax: Number(before.pax), newPax: Number(after.pax), createCard: true });
+  }
   return mapProject(after);
 }
 

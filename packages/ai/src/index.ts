@@ -4,7 +4,7 @@
 // The layer enforces the §6 closed authority list: it only PRODUCES drafts/extractions; it never sends,
 // pays, signs, accredits or changes rules. PII is pseudonymized before leaving the process (§18.2).
 import type {
-  ContractFields, Language, OfferLine, RequestExtraction, Currency, AiActionType,
+  ContractFields, Language, OfferLine, RequestExtraction, Currency, AiActionType, PenaltySchedule,
 } from '@mice/shared';
 
 export interface AiResult<T> {
@@ -66,6 +66,8 @@ export interface AiService {
   suggestChecklistQuestions(lessons: string, eventType: string | null, existing: string[]): Promise<AiResult<{ question: string; field: string | null }[]>>;
   /** Monthly style summary (§15 üslup öğrenme) */
   summarizeStyle(corrections: { before: string; after: string }[], language: Language): Promise<AiResult<{ summary: string }>>;
+  /** (additive, PRD v0.5 §20.3) cancellation / attrition free text → structured penalty schedule PROPOSAL (team verifies) */
+  extractPenaltySchedule(input: { cancellationTerms?: string | null; attritionTerms?: string | null }): Promise<AiResult<PenaltySchedule | null>>;
 }
 
 export { createAiService } from './factory.js';
@@ -76,3 +78,4 @@ export { assertAiMayPerform, aiMayPerform, draftActionFor, AiAuthorityError } fr
 export { Pseudonymizer, maskPii, restorePii, collectNamesFromFacts, type PseudonymMapping } from './pii.js';
 export { budgetIsPerPerson, requestExtractionConfidence, offerConfidence, contractConfidence, invoiceConfidence } from './heuristics.js';
 export { NEGOTIATION_ARGUMENTS, type NegotiationArgument, sanitizeDraftFacts } from './drafts.js';
+export { heuristicPenaltySchedule } from './penalty.js';

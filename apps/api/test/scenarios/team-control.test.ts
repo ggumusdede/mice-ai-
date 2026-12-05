@@ -177,7 +177,8 @@ describe('EK — Ekip, iletişim ve kontrol (v0.5-A)', () => {
     const adm = await w.admin.get('/api/reports/team-performance');
     expect(adm.body.teams[0]).toMatchObject({ name: 'Kurumsal satış', memberCount: 2 });
     expect(adm.body.userTeams[w.user('clerk').id]).toBe(t.body.id);
-    await w.rules({ showEstimatedBonus: true });
+    // PRD v0.5 §20.9: the feature is hidden unless the platform enables it for a tenant (other SaaS agencies)
+    await w.rules({ estimatedBonusFeatureAvailable: true, showEstimatedBonus: true });
     const me2 = await w.clerk.get('/api/me/performance');
     expect(me2.body.estimatedBonus).toMatchObject({ basis: 'realized_profit', rate: 0.05, onlyCollected: true });
     expect(me2.body.estimatedBonus.explanation).toContain('finans onayıyla');

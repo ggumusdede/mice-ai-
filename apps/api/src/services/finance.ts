@@ -179,6 +179,13 @@ export async function recordCustomerInvoice(ctx: Ctx, input: { projectId: string
   assertFinance(ctx);
   const p = await getProjectRow(ctx, input.projectId);
   const fx = await currentFx(ctx.db);
+  // PRD v0.5 §20.8: payment term on the customer card (30 / 60 / 90) → due date when the invoice gives none (staged reminders)
+  const v5 = await import('./v05-rules-a.js');
+  if (!input.dueDate) {
+    const term = await v5.customerTermDays(ctx, p.id);
+    const due = term ? new Date(Date.parse(`${(input.issueDate ?? isoDate(ctx.now())).slice(0, 10)}T00:00:00Z`) + term * 86_400_000).toISOString().slice(0, 10) : null;
+    if (due) input = { ...input, dueDate: due };
+  }
   const row = (await ctx.db.query(
     `INSERT INTO finance_entries (tenant_id, project_id, kind, amount, currency, fx_rate, amount_eur, due_date, status, reference, invoice_no, meta, created_by)
      VALUES (app_tenant_id(), $1,'customer_invoice',$2,$3,$4,$5,$6,'open',$7,$8,$9,$10) RETURNING *`,
@@ -217,6 +224,8 @@ export async function createPaymentRequest(ctx: Ctx, entryId: string, opts: { de
   const e = await getEntry(ctx, entryId, true);
   if (!['payable', 'supplier_invoice'].includes(e.kind)) throw badRequest('Yalnızca tedarikçi borcu / faturası için ödeme talebi açılır', undefined, 'NOT_PAYABLE');
   if (e.status !== 'open') throw conflict(`Kayıt durumu uygun değil: ${e.status}`, 'ENTRY_NOT_OPEN');
+  // PRD v0.5 §20.6: accreditation gaps are warnings only — but a payment request needs the supplier's bank details (valid IBAN)
+  await (await import('./v05-rules-a.js')).assertSupplierIban(ctx, e.supplier_id);
   const p = e.project_id ? await getProjectRow(ctx, e.project_id) : null;
   // v0.5 S-06: warn + mandatory reason + Face ID exception (the payment approval card itself is the Face ID step) | block
   const dep = await depositFirstStatus(ctx, e, p);

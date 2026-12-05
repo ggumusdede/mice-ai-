@@ -34,6 +34,8 @@ export interface User {
   canSign: boolean;
   languages: Language[];
   active: boolean;
+  /** (additive, PRD v0.5 §20.5 / P-2) admin granted: approves own negotiation drafts (unless project markup < target) */
+  canApproveNegotiation?: boolean;
 }
 
 export interface Delegation {
@@ -71,6 +73,17 @@ export interface Supplier {
   accreditedAt: ISODateTime | null;
   /** VKN / TCKN — e-Fatura (UBL-TR) supplier matching (additive) */
   taxNumber?: string | null;
+  // (additive, PRD v0.5 §20.6) accreditation fields — missing = warning only; IBAN mandatory at payment request
+  taxOffice?: string | null;
+  invoiceTitle?: string | null;
+  invoiceAddress?: string | null;
+  iban?: string | null;
+  contactPhone?: string | null;
+  contactEmail?: string | null;
+  signatoryName?: string | null;
+  signatoryTitle?: string | null;
+  /** computed: plain-Turkish list of missing accreditation fields */
+  accreditationWarnings?: string[];
 }
 
 export interface CustomerRules {
@@ -82,7 +95,15 @@ export interface CustomerRules {
   omitPaymentCancellationClauses: boolean;
   specialClauses: string[];
   preferredLanguage: Language;
-  preferredCurrency: Currency;
+  /** null (v0.5 §20.1) = no preference → currency by cost share (≥ rule quoteCurrencyDominantShare) or a split quote */
+  preferredCurrency: Currency | null;
+  // (additive, PRD v0.5 §20.8 kurumsal müşteri)
+  /** customer invoice draft needs the customer's PO number */
+  poRequired?: boolean;
+  /** payment term in days (30 / 60 / 90) → customer invoice due date, staged overdue reminders */
+  paymentTermDays?: number | null;
+  /** free-form compliance rules added by the salesperson (per-person limit, forbidden item, note) */
+  complianceRules?: import('./v05a.js').CustomerComplianceRule[];
 }
 
 export interface Customer {
@@ -258,6 +279,9 @@ export interface SupplierOffer {
   supersededBy: ID | null;
   negotiationRound: number;
   createdAt: ISODateTime;
+  /** (additive, PRD v0.5 §20.3) structured cancellation / attrition schedule; only 'verified' / 'supplier_form' are used */
+  penaltySchedule?: import('./v05a.js').PenaltySchedule | null;
+  penaltyScheduleStatus?: import('./v05a.js').PenaltyScheduleStatus;
 }
 
 /** Output of domain normalization (§7 Adım 2) */
@@ -306,6 +330,10 @@ export interface QuoteLine {
   vatRate: number;
   valueAdd: boolean;
   supplierOptionUntil: ISODate | null;
+  /** (additive, v0.5 §20.1) supplier cost currency of the line (offer currency; null for value-add) */
+  costCurrency?: Currency | null;
+  /** (additive, v0.5 §20.1) customer currency part of a split quote (null / omitted = quote currency) */
+  partCurrency?: Currency | null;
 }
 
 export interface ProfitSummary {
@@ -329,6 +357,10 @@ export interface QuoteOption {
   /** (additive, v0.5 S-07) FX buffer ("kur payı") in base currency: sale × buffer. Internal only — never on the customer view
    *  unless the rule showFxBufferToCustomer is on. 0 when quote currency = base currency. */
   fxBufferEur?: number;
+  /** (additive, v0.5 §20.1) split quote: customer amounts per currency part (omitted for single-currency quotes) */
+  parts?: import('./v05a.js').QuotePartTotals[];
+  /** (additive, v0.5 §20.4) project-total markup colour */
+  markupStatus?: import('./v05a.js').MarkupStatus;
 }
 
 /** v0.5 S-07 — mandatory quote FX policy ("kur politikası"). */
@@ -344,6 +376,12 @@ export interface QuoteFxPolicy {
   marketRate?: number;
   /** clause printed on the PDF (only when rule showFxClauseOnQuote) */
   clause?: string | null;
+  /** (additive, v0.5 §20.2) fixed bank spread applied on top of the TCMB rate (0.01 = %1); 0 when currency = base */
+  bankSpreadPct?: number;
+  /** (additive, v0.5 §20.2) rate type of marketRate ('tcmb_forex_selling' or 'internal') */
+  rateType?: string;
+  /** (additive, v0.5 §20.2) 1 base = x per currency at quote time (FX-risk recomputation) */
+  rateTable?: Record<string, number>;
 }
 
 export interface Quote {
@@ -383,6 +421,15 @@ export interface Quote {
   awaitingSignedForm?: boolean;
   // (additive, Q9) the revision that replaced this one (Rev.N+1); a sent revision stays read-only and visible
   supersededBy?: ID | null;
+  // (additive, PRD v0.5 §20.1 / §20.2 / §20.4)
+  /** split quote parts (omitted / empty = single-currency quote, behaves as before) */
+  parts?: import('./v05a.js').QuotePart[];
+  currencySelection?: import('./v05a.js').QuoteCurrencySelection | null;
+  fxBufferSuggestion?: import('./v05a.js').FxBufferSuggestion | null;
+  /** reason written by the salesperson when the project markup is below target (mandatory then) */
+  markupReason?: string | null;
+  /** customer compliance rule warnings (§20.8) */
+  complianceWarnings?: import('./v05a.js').ComplianceViolation[];
 }
 
 /** Fields compared field-by-field in §7 Adım 5 */

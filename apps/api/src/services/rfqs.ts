@@ -86,6 +86,9 @@ export async function createRfqs(ctx: Ctx, itemId: string, req: CreateRfqsReques
     if (!draft.body.includes(LINK_PLACEHOLDER)) {
       await ctx.db.query('UPDATE message_drafts SET body = body || $2 WHERE id = $1', [draft.id, `\n\nTeklif formu: ${LINK_PLACEHOLDER}`]);
     }
+    // PRD v0.5 §20.7: the agreed contract rate is only a budget forecast — the RFQ asks the hotel to confirm it
+    const contractRef = await (await import('./v05-rules-a.js')).contractRateReference(ctx, s.id, item);
+    if (contractRef) await ctx.db.query('UPDATE message_drafts SET body = body || $2 WHERE id = $1', [draft.id, `\n\n${contractRef}`]);
     await ctx.db.query('UPDATE rfqs SET draft_id = $2 WHERE id = $1', [rfq.id, draft.id]);
     draftIds.push(draft.id);
     created.push(rfq);
@@ -197,6 +200,8 @@ export async function publicRfqView(ctx: Ctx, rfqId: string): Promise<PublicRfqV
     deadlineAt: rfq.deadline_at ? new Date(rfq.deadline_at).toISOString() : null,
     readOnly,
     previousVersions: offers.map((o) => ({ version: o.version, createdAt: o.createdAt, lines: o.lines })),
+    // PRD v0.5 §20.7 "kontrat fiyatımız geçerli mi?"
+    contractRateReference: await (await import('./v05-rules-a.js')).contractRateReference(ctx, rfq.supplier_id, item),
   };
 }
 
@@ -210,6 +215,8 @@ export async function publicSubmitOffer(ctx: Ctx, rfqId: string, input: PublicOf
     optionUntil: input.optionUntil ?? null, guaranteePax: input.guaranteePax ?? null, paymentTerms: input.paymentTerms ?? null,
     prepaymentRate: input.prepaymentRate ?? null, cancellationTerms: input.cancellationTerms ?? null,
     attritionTerms: input.attritionTerms ?? null, notes: input.notes ?? null, confidence: null,
+    // PRD v0.5 §20.3: structured cancellation / attrition fields of the link form → 'supplier_form' schedule
+    penaltySchedule: input.penaltySchedule ?? null,
   });
   await markRfqResponded(ctx, rfq, offer.option_until);
   return { ok: true, version: offer.version };

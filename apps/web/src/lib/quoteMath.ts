@@ -57,3 +57,12 @@ export function preCheck(totals: Totals, opts: { targetMarginMin: number }): str
   else if (totals.margin < opts.targetMarginMin) issues.push(`Marj hedefin altında (${(totals.margin * 100).toFixed(1)}% < ${(opts.targetMarginMin * 100).toFixed(0)}%) — yalnız yönetici gerekçe ile açabilir.`);
   return issues;
 }
+
+/** v0.5 §20.4: markup colour pre-check (no block): below target → a reason is mandatory. Server is authoritative. */
+export function markupCheck(totals: Totals, rules: { targetMarkup: number; markupBands: { lightYellow: number; yellow: number } }): string[] {
+  if (totals.saleEur <= 0) return ['Seçenekte satış tutarı yok.'];
+  if (totals.costEur > 0 && totals.markup < rules.targetMarkup - 1e-9) {
+    return [`Markup hedefin altında (${(totals.markup * 100).toFixed(1)}% < ${(rules.targetMarkup * 100).toFixed(0)}%) — gerekçe yazın.`];
+  }
+  return [];
+}

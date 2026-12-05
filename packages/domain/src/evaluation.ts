@@ -25,8 +25,8 @@ export interface EvaluateInput {
    *  unknown, instead of the lowest tier. A measured advantage always goes through the tier table. */
   seasonalMarkup?: number | null;
   /** (additive, v0.5 S-03 / K-11) agreed contract price on the same basis as the offer (accommodation: per room-night; others: the
-   *  same unit basis as unitPriceEur), in the same (base) currency. The comparison anchor: shown as "kontrat fiyatı"; when no channel /
-   *  history benchmark exists it decides the price class (at or below contract → normal / good). */
+   *  same unit basis as unitPriceEur), in the same (base) currency. Shown as "kontrat fiyatı" (budget forecast / reference).
+   *  PRD v0.5 §20.7: it NEVER decides the price class any more. */
   contract?: { contractRateId: string; price: number; label?: string } | null;
 }
 
@@ -91,11 +91,9 @@ export function evaluateOffer(input: EvaluateInput): OfferEvaluation {
       advantage: cAdv, label: input.contract.label ?? 'Kontrat fiyatı',
     };
     if (cAdv != null && cAdv < -1e-9) risks.push(`Teklif kontrat fiyatının %${Math.round(-cAdv * 1000) / 10} üzerinde — kontrat fiyatını hatırlatın.`);
-    if (advantage == null && cAdv != null) {
-      advantage = cAdv;
-      benchmark = { type: 'contract', value: input.contract.price };
-      priceClass = cAdv >= rules.goodPriceVsMedian - 1e-9 ? 'good' : 'normal';
-    }
+    // PRD v0.5 §20.7 (§23-13): the contract rate is a BUDGET FORECAST only — it no longer sets the price class (info + forecast);
+    // the hotel must still confirm it through the RFQ ("kontrat fiyatımız geçerli mi?").
+    if (advantage == null) risks.push(`Kontrat fiyatı yalnız bütçe öngörüsüdür (${input.contract.price}); fiyat sınıfını belirlemez — otelden teyit alın.`);
   }
 
   let suggestedMarkup: number | null;

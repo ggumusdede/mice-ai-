@@ -12,6 +12,8 @@ import {
   invoiceConfidence, offerConfidence, requestExtractionConfidence,
 } from './heuristics.js';
 import { detectLanguage, fold, round2 } from './text.js';
+import { heuristicPenaltySchedule } from './penalty.js';
+import type { PenaltySchedule } from '@mice/shared';
 
 const MODEL = 'mock-heuristic-v1';
 
@@ -207,5 +209,10 @@ export class MockAiService implements AiService {
       if (st.removedPhrases.length) parts.push(`Sık çıkarılan ifade: "${st.removedPhrases[0]}".`);
     }
     return this.result({ summary: parts.join(' ') }, 0.7, 'draft_generation');
+  }
+
+  async extractPenaltySchedule(input: { cancellationTerms?: string | null; attritionTerms?: string | null }): Promise<AiResult<PenaltySchedule | null>> {
+    const r = heuristicPenaltySchedule(input);
+    return this.result(r.schedule, r.confidence, 'document_reading');
   }
 }

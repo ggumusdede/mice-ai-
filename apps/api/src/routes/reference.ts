@@ -15,7 +15,15 @@ const customerBody = z.object({
   rules: z.object({
     firmApproval: z.enum(['online', 'signed_or_po']).optional(), depositRate: z.number().min(0).max(1).optional(),
     omitPaymentCancellationClauses: z.boolean().optional(), specialClauses: z.array(z.string()).optional(),
-    preferredLanguage: z.enum(['tr', 'en', 'ru']).optional(), preferredCurrency: z.enum(['EUR', 'TRY', 'USD', 'GBP']).optional(),
+    preferredLanguage: z.enum(['tr', 'en', 'ru']).optional(),
+    // PRD v0.5 §20.1: null = no preference → currency by cost share (or a split quote)
+    preferredCurrency: z.enum(['EUR', 'TRY', 'USD', 'GBP']).nullable().optional(),
+    // PRD v0.5 §20.8 corporate customer
+    poRequired: z.boolean().optional(), paymentTermDays: z.number().int().min(0).max(365).nullable().optional(),
+    complianceRules: z.array(z.object({
+      id: z.string().min(1).max(64), type: z.enum(['max_per_person', 'forbidden_keyword', 'note']), amount: z.number().positive().nullish(),
+      currency: z.enum(['EUR', 'TRY', 'USD', 'GBP']).nullish(), keyword: z.string().max(100).nullish(), text: z.string().min(1).max(500),
+    })).max(30).optional(),
   }).optional(),
 });
 
@@ -35,7 +43,7 @@ export async function referenceRoutes(app: FastifyInstance): Promise<void> {
   app.post('/api/customers', auth, async (req) => {
     const b = parse(customerBody, req.body);
     return asUser(req, async (ctx) => {
-      const rules = { firmApproval: 'signed_or_po', depositRate: 0, omitPaymentCancellationClauses: false, specialClauses: [], preferredLanguage: 'tr', preferredCurrency: 'EUR', ...(b.rules ?? {}) };
+      const rules = { firmApproval: 'signed_or_po', depositRate: 0, omitPaymentCancellationClauses: false, specialClauses: [], preferredLanguage: 'tr', preferredCurrency: null, ...(b.rules ?? {}) };
       // §17.2: relaxing firm approval (online) is a customer rule → admin only
       if (rules.firmApproval === 'online' && ctx.user!.role !== 'admin') rules.firmApproval = 'signed_or_po';
       const { rows } = await ctx.db.query(
@@ -51,7 +59,9 @@ export async function referenceRoutes(app: FastifyInstance): Promise<void> {
     return asUser(req, async (ctx) => {
       const cur = (await ctx.db.query('SELECT * FROM customers WHERE id = $1', [id])).rows[0];
       if (!cur) throw notFound('Müşteri');
-      if (b.rules && ctx.user!.role !== 'admin') throw (await import('../errors.js')).forbidden('Müşteri kurallarını yalnızca yönetici değiştirir');
+      // PRD v0.5 §20.8: the salesperson may add the customer's compliance rule set; every other customer rule stays admin-only
+      const onlyCompliance = !!b.rules && Object.keys(b.rules).every((k) => k === 'complianceRules') && ['clerk_sales', 'clerk_ops'].includes(ctx.user!.role);
+      if (b.rules && ctx.user!.role !== 'admin' && !onlyCompliance) throw (await import('../errors.js')).forbidden('Müşteri kurallarını yalnızca yönetici değiştirir');
       const { rows } = await ctx.db.query(
         `UPDATE customers SET name = COALESCE($2, name), short_code = COALESCE($3, short_code), tax_office = COALESCE($4, tax_office),
            tax_number = COALESCE($5, tax_number), billing_address = COALESCE($6, billing_address), contacts = COALESCE($7, contacts),

@@ -155,7 +155,7 @@ export async function operationsRoutes(app: FastifyInstance): Promise<void> {
   const rateType = z.enum(FX_RATE_TYPES as unknown as [string, ...string[]]);
   app.get('/api/fx/rates', auth, async (req) => {
     const q = parse(z.object({ from: isoDate.optional(), to: isoDate.optional(), rateType: rateType.optional() }), req.query);
-    return asUser(req, async (ctx) => list(await listFxRates(ctx, q as Parameters<typeof listFxRates>[1])), ['admin', 'finance']);
+    return asUser(req, async (ctx) => list(await listFxRates(ctx, q as Parameters<typeof listFxRates>[1])), ['admin', 'finance', 'accountant']);
   });
   app.post('/api/fx/rates', auth, async (req) => {
     const body = parse(z.object({
@@ -193,7 +193,7 @@ export async function operationsRoutes(app: FastifyInstance): Promise<void> {
   app.get('/api/finance/bank-transactions', auth, async (req) => {
     const q = parse(z.object({ status: z.enum(['unmatched', 'suggested', 'matched', 'ignored']).optional() }), req.query);
     // the agency's whole bank movement list (counterparties, amounts) is finance data — not for sales / field roles
-    return asUser(req, async (ctx) => list(await listBankTransactions(ctx, q.status)), ['admin', 'finance']);
+    return asUser(req, async (ctx) => list(await listBankTransactions(ctx, q.status)), ['admin', 'finance', 'accountant']); // v0.5 §20.13 + read-only accountant
   });
   app.post('/api/finance/bank-transactions/:id/match', auth, async (req) => {
     const { id } = parse(idParam, req.params);
@@ -217,7 +217,7 @@ export async function operationsRoutes(app: FastifyInstance): Promise<void> {
   });
   app.get('/api/finance/commissions', auth, async (req) => {
     const q = parse(z.object({ projectId: z.string().uuid().optional() }), req.query);
-    return asUser(req, async (ctx) => list(await listCommissions(ctx, q.projectId)), ['admin', 'finance']);
+    return asUser(req, async (ctx) => list(await listCommissions(ctx, q.projectId)), ['admin', 'finance', 'accountant']);
   });
   // (additive) commission reconciliation
   app.post('/api/finance/commissions/:id/reconcile', auth, async (req) => {

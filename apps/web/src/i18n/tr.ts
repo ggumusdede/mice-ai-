@@ -62,6 +62,7 @@ export const tr = {
   } satisfies Record<DecisionKind, string>,
   role: {
     admin: 'Yönetici', clerk_sales: 'Satış', clerk_ops: 'Operasyon', field: 'Saha sorumlusu', finance: 'Finans', signatory: 'İmza yetkilisi',
+    accountant: 'Mali müşavir (salt okuma)',
   } satisfies Record<Role, string>,
   authority: {
     all_need_approval: 'Her teklif onaya', scoped: 'Belirli müşteri / etkinlikte serbest', full: 'Tam yetki',

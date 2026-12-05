@@ -47,7 +47,7 @@ export async function withUserCtx<T>(
   device: string | null,
   fn: (ctx: Ctx) => Promise<T>,
   /** internal callers without a JWT (seed) skip the token-version check */
-  opts: { skipTokenVersion?: boolean } = {},
+  opts: { skipTokenVersion?: boolean; allowAccountantWrite?: boolean } = {},
 ): Promise<T> {
   const actor: Actor = { type: 'user', id: auth.userId, device };
   return withTenant(auth.tenantId, actor, async (db) => {
@@ -57,6 +57,9 @@ export async function withUserCtx<T>(
     if (!rows[0] || !rows[0].active) throw unauthorized('Kullanıcı bulunamadı veya pasif');
     // session revocation (G-17): password / role / authority change, deactivation or "log out everywhere" bump the version
     if (!opts.skipTokenVersion && (typeof auth.tv !== 'number' || Number(rows[0].token_version ?? 0) !== auth.tv)) throw unauthorized('Oturum sonlandırıldı; yeniden giriş yapın');
+    // v0.5 §20.13 mali müşavir: salt okuma rolü — the whole transaction is READ ONLY, so no code path (present or future) can
+    // write as this user; Postgres refuses with 25006 → 403 ACCOUNTANT_READ_ONLY. Only the own-password change is allowed.
+    if (rows[0].role === 'accountant' && !opts.allowAccountantWrite) await db.query('SET TRANSACTION READ ONLY');
     return fn(makeCtx(db, auth.tenantId, mapUser(rows[0]), actor, deps));
   });
 }

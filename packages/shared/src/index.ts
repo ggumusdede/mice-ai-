@@ -5,3 +5,5 @@ export * from './models.js';
 export * from './api.js';
 export * from './team.js';
 export * from './mobile.js';
+export * from './v05a.js';
+export * from './v05b.js';
