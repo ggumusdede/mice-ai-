@@ -38,8 +38,11 @@ describe('Adım 2 — normalizasyon, değerlendirme, pazarlık', () => {
       .offers({ accommodation: { moda: { currency: 'TRY', lines: dbl(4850) } }, hall: { moda: 1300 } }).as('admin').quote();
     const n = evalOf(await cmp(w, p.item('accommodation')), p.offer('accommodation', 'moda')).normalized;
     expect(n.totalNetExVatEur).toBeCloseTo(5000, 1); // 4850 TRY / 48.5
-    expect(p.quote).toMatchObject({ currency: 'TRY', fxRate: 48.5, fxSource: 'TCMB efektif satış (seed)', fxDate: '2026-11-19' });
-    expect(p.quote.options[0].grandTotalCustomerCurrency).toBeCloseTo((p.quote.options[0].totals.saleEur + p.quote.options[0].vatEur + p.quote.options[0].accommodationTaxEur) * 48.5, 0);
+    // v0.5 §20.2: customer rate = rate × (1 + bank spread %1, rule fxBankSpread); source / date / spread recorded
+    expect(p.quote).toMatchObject({ currency: 'TRY', fxSource: 'TCMB efektif satış (seed)', fxDate: '2026-11-19' });
+    expect(p.quote.fxRate).toBeCloseTo(48.5 * 1.01, 4);
+    expect(p.quote.fxPolicy).toMatchObject({ bankSpreadPct: 0.01, marketRate: 48.5 });
+    expect(p.quote.options[0].grandTotalCustomerCurrency).toBeCloseTo((p.quote.options[0].totals.saleEur + p.quote.options[0].vatEur + p.quote.options[0].accommodationTaxEur) * 48.5 * 1.01, 0);
   });
 
   it('S2-04 §9 kanal fiyatıyla avantaj % → markup kademesi; markup ve marj ayrı', async () => {

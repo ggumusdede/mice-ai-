@@ -91,3 +91,43 @@ teklif oluşturucuda katlanmış "Kur politikası", finans satırında "kapora �
 | S-06 | Kapora önce: müşteri kuralında kapora varsa ve tahsil edilmemişse etkinlik öncesi / ön ödeme parçası için ödeme talebi → `warn` (vars.): 409 `DEPOSIT_FIRST_REASON_REQUIRED`, gerekçeyle talep → ödeme onay kartı "KAPORA ÖNCE İSTİSNASI", kritik, **Face ID**; istisna `meta.depositFirstException`'da (haftalık liste için). `block`: 409 `DEPOSIT_FIRST_BLOCKED`. Kural `depositFirstMode` | ✅ (haftalık istisna listesi ekranı v0.5-B) |
 | S-07 | Kur politikası her teklifte zorunlu ve kayıtlı (`quotes.fx_policy`: kur kaynağı/tarihi, fiyat sabit son gün, kur payı %, piyasa kuru); boş alanlar varsayılanla dolar (kaynak/tarih = güncel kur, geçerlilik = opsiyon tarihi). Kur payı yalnız teklif para birimi ≠ ana para birimi iken; müşteri kuru = piyasa × (1+pay); iç P&L'de ayrı satır ("Kur payı — müşteriye gizli"), müşteri PDF'inde kur yazılmaz (`showFxBufferToCustomer` vars. kapalı); istenirse kur maddesi (`showFxClauseOnQuote`, `quoteFxClauseText`). **[Ürün kararı]** varsayılan kur payı `quoteFxBufferDefault` = **0** (müşteri fiyatı sorulmadan değişmesin; acenta kuraldan % verir, teklifte kişi değiştirir), üst sınır `quoteFxBufferMax` %15 | ✅ |
 | D-1 | 409 `QUOTE_ACCEPTED` kaldırıldı: kabul edilmiş teklif revize edilir (Rev.N, `revisesAcceptedQuoteId`), onay kapıları yeniden işler, yeni linkle müşteri yeniden onaylar; o ana kadar kabul edilen sürüm geçerli kalır, revizyon kabul edilince eskisi `superseded`; imzalı sözleşme varsa her sözleşme için "ek protokol hazırlayın" görevi (`contract_amendment`, mevcut `amend` akışı). Belgeler her zamanki gibi eskir | ✅ |
+
+## v0.5 güncel plan (PRD v0.5)
+
+29.11.2026 PRD v0.5 §20–23 sonrası (§23-17, Görev adım 6). Kongre kaydı / yaka kartı / abstract (S-04) **Faz 2–3**'e, GDS / NDC bilet
+kesimi (S-16) **Faz 3**'e ertelendi; IATA'sız / IATA'lı acentada bilet şimdilik tedarikçi kalemi (`iataStatus`).
+
+| Kalem | Önceki tahmin (gel.-hafta) | Güncel | Not |
+|---|---|---|---|
+| Panel v0.5 çekirdeği | 95–110 | 95–110 | docs/11 |
+| S-04 tam kongre | +15–25 | **0** (Faz 2–3) | program modülü (§20.11) v0.5'e alındı: +2 (yapıldı) |
+| S-16 GDS bilet | +15–20 | **0** (Faz 3) | IATA sorusu + iş ortağı kalemi (yapıldı) |
+| S-19 acenta para birimi | +4–6 | +4–6 (yapıldı) | |
+| §20 kurallar A (bölünmüş teklif, TCMB + fark, ceza takvimi, marj rengi, onay, akreditasyon, kontrat, kurumsal müşteri) | — | +8–10 | ayrı mühendis |
+| §20 kurallar B (prim, etkinlik sonrası, program, tatil, SSO, mali müşavir) | — | +6–7 (yapıldı) | docs/14 §4, 8–11, 14 |
+| Yurt dışı Faz 1 kalanı (§23-7) | — | +6–8 | mali müşavir cevaplarına bağlı |
+| Panelde zaten sayılan ve §20 ile küçülen işler (otomatik RFQ hatırlatması yok, marj bloğu yok) | — | −3 | |
+| **Toplam v0.5** | **≈ 129–161** | **≈ 85–100** | yapılan v0.5-A + kurallar A/B düşülünce kalan ≈ 35–45 |
+
+**Önerilen sıra (kalan iş):**
+1. Kurallar A/B'nin pilot verisiyle doğrulanması (TCMB otomatik kur, bölünmüş teklif PDF, prim paneli ilk ay kapanışı) — 2 hafta.
+2. Mali müşavir görüşmesi (docs/14 §7 soru listesi) → yurt dışı vergi kurallarının `verified=true` yapılması + Mikro aktarımı — 3 hafta.
+3. Mobil mağaza uygulaması (M-1/M-2) + SSO'nun sistem tarayıcısı / derin bağlantıyla mağaza derlemesinde denenmesi — 4–6 hafta.
+4. Yurt dışı Faz 1 kalanı (IBAN/SWIFT, yabancı belge okuma örnekleri, etkinlik yerel saati) — 4–5 hafta.
+5. Mikro doğrulaması (S-18) ve haftalık "kapora önce istisnaları" ekranı — 2 hafta.
+6. v0.6 hazırlığı: 20.000 kayıt yükü için kişi şablonu + mükerrer birleştirme (docs/14 §15), TR + EN arayüz (L-1) — v0.6.
+7. Veri havuzu: yalnız tasarım (docs/14 §16); avukat görüşünden sonra SaaS açılışında.
+
+## Uygulama — PRD v0.5 kurallar B (prim, etkinlik sonrası, kapsam, güvenlik)
+
+Migration `025_v05_rules_b.sql`; sözleşme `packages/shared/src/v05b.ts` (kurallar `V05B_DEFAULT_RULES` → `DEFAULT_RULES`); saf kurallar
+`packages/domain/src/{holidays,bonus,event-scope}.ts`; API `routes/v05b.ts`, `services/{bonus,post-event,programme,sso,accountant}.ts`;
+arayüz `/prim` (`BonusPage`), proje → Operasyon: Program / Etkinlik sonrası / Kapsam kartları, giriş ekranında "Google / Microsoft ile
+giriş" + `/giris/sso`, Kurallar → "Kapsam, takvim ve giriş (v0.5)". Senaryolar V5B-01…V5B-14 (docs/10), e2e 25–26. Cevaplar docs/14.
+
+| # | Uygulama | Durum |
+|---|---|---|
+| §20.9 | Prim paneli: yalnız yönetici + mali müşavir (API 403 `BONUS_HIDDEN` + RESTRICTIVE RLS), taban tahsil edilmiş gerçekleşen kâr, proje pay oranları (denetimli), Face ID onay → kesin (append-only). `showEstimatedBonus` gizli (`estimatedBonusFeatureAvailable=false`) | ✅ |
+| §20.10 | Teşekkür + anket kartı bitiş +1 gün (hızlı onay), özet rapor (foto + check-in + program, AI taslak, yönetici onayı, kilit), harcama özeti (beyaz liste, sızıntı testi), tekrar eden etkinlik hatırlatması (görev + taslak) | ✅ |
+| §20.11 | Yabancı tedarikçi (ülke + yabancı vergi no), etkinlik ülkesi, yurt dışı vergi notu kuralları [Doğrulanmalı — mali müşavir], saat saat program + konuşmacı (kaleme bağlı) → program belgesi, IATA sorusu, TR resmi tatilleri + arife yarım günü otomatik | ✅ (yurt dışı kalanı docs/14 §7) |
+| §20.13 | SSO Google / Microsoft (OIDC + PKCE, tek kullanımlık kod, mobil derin bağlantı), şifre girişi kuralla, mali müşavir rolü (izin listesi + READ ONLY işlem + her erişim denetimde), ayrılan kişi: tek tıkla kapanış SSO'yu da keser; KVKK 730 gün korunur | ✅ [Doğrulanmalı: mobil eklenti, JWKS] |

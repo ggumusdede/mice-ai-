@@ -121,9 +121,9 @@ describe('Q7 — kaybedilen proje + ekip performansı', () => {
     expect(c.realizedProfitEur).toBe(2000);
     expect(c.realizedProjects).toBe(1);
     expect(c.realizedTryMissing + (c.realizedProfitTry != null ? 1 : 0)).toBe(1);
-    // the admin authored B's quote (free, within own authority) — quote-quality data goes to the author
+    // the admin authored B's quote — v0.5 §20.5: it went through the approval card too (no "free" quotes any more)
     const ad = r.body.rows.find((x: any) => x.userId === w.user('admin').id);
-    expect(ad).toMatchObject({ quotesBuilt: 1, freeQuotes: 1, approvalRequiredQuotes: 0, won: 0 });
+    expect(ad).toMatchObject({ quotesBuilt: 1, freeQuotes: 0, won: 0 });
     expect(r.body.totals).toMatchObject({ won: 2, lost: 2, quotesBuilt: 3 });
 
     // rolling default period = last 12 months up to the (test) clock date; an empty past window → zeros
@@ -176,7 +176,7 @@ describe('Q9 — hızlı revizyon (Rev.N, aynı teklif dosyası)', () => {
     const r = await w.admin.post(`/api/quotes/${v1.id}/revise`, { options: opts });
     expect(r.status).toBe(200);
     const v2 = r.body;
-    expect(v2).toMatchObject({ projectId: p.id, version: 2, status: 'approved' });
+    expect(v2).toMatchObject({ projectId: p.id, version: 2, status: 'pending_approval' }); // v0.5 §20.5: gate runs again
     expect(v2.options.map((o: any) => o.title)).toEqual(v1.options.map((o: any) => o.title));
     expect(v2.options[0].lines.find((l: any) => l.kind === 'accommodation').markup).toBeCloseTo(0.3, 4);
     expect(v2.options[1].totals.saleEur).toBeCloseTo(v1.options[1].totals.saleEur, 0); // unchanged option reused

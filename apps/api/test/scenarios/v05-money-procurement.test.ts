@@ -98,7 +98,7 @@ describe('v0.5-A — para ve tedarik çekirdeği', () => {
     expect(q).toMatchObject({ baseCurrency: 'USD', currency: 'EUR' });
     const market = 1 / EUR_USD;
     expect(q.fxPolicy.marketRate).toBeCloseTo(market, 6);
-    expect(q.fxRate).toBeCloseTo(market * 1.03, 5);
+    expect(q.fxRate).toBeCloseTo(market * 1.01 * 1.03, 5); // v0.5 §20.2: + fixed bank spread (rule fxBankSpread %1)
     const o = q.options[0];
     expect(o.fxBufferEur).toBeCloseTo(o.totals.saleEur * 0.03, 1);
     expect(o.grandTotalCustomerCurrency).toBeCloseTo((o.totals.saleEur + o.vatEur + o.accommodationTaxEur) * q.fxRate, 0);
@@ -183,6 +183,8 @@ describe('v0.5-A — para ve tedarik çekirdeği', () => {
     expect((await w.clerk.post(`/api/options/${o1.id}/extended`, { optionUntil: '2026-11-20' })).body.error.code).toBe('INVALID_EXTENSION');
     const done = (await w.clerk.post(`/api/options/${o1.id}/extended`, { optionUntil: '2026-12-15' })).body;
     expect(done).toMatchObject({ optionUntil: '2026-12-15', status: 'active', extensions: [{ from: '2026-11-24', to: '2026-12-15' }] });
+    const qa = await w.card('quote_approval', { entityId: p.quote.id });
+    expect((await w.decide(qa, 'approve')).status).toBe(200);
     expect((await w.admin.post(`/api/quotes/${p.quote.id}/send`)).body.error.code).toBe('DOCUMENT_STALE');
     const rev = (await w.admin.post(`/api/quotes/${p.quote.id}/revise`, {})).body;
     expect(rev.optionUntil > '2026-11-24').toBe(true);

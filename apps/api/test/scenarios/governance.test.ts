@@ -54,17 +54,16 @@ describe('Yönetişim', () => {
     expect((await ownerSql('SELECT status FROM suppliers WHERE id = $1', [w.supplier('moda')]))[0].status).toBe('accredited');
   });
 
-  it('G-03 §7.3 × §17.1 [ürün sahibi kararı] vekil marj altı teklifi açabilir ama açma kararı yalnız acenta yöneticisinin onayına sunulur', async () => {
+  it('G-03 v0.5 §20.5 vekil marj altı teklifi gerekçeyle hazırlar; ayrı marj kapısı yok — teklif onay kartı (Face ID) vekâletle de karar verilebilir', async () => {
     const w = await makeWorld(S, 'g3');
     await w.admin.post('/api/delegations', { delegateId: w.user('ops').id, startsAt: '2026-11-19T00:00:00Z', endsAt: '2026-12-31T00:00:00Z' });
-    const p = await w.flow().as('ops').intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote(undefined, { markup: 0.04 });
-    // vekil teklifi hazırlayıp açabildi; marj altı kararı onun kutusunda yok, yöneticinin kutusunda
-    expect(await w.cards({ kind: 'margin_override', entityId: p.quote.id, who: 'ops' })).toHaveLength(0);
-    const c = await w.card('margin_override', { entityId: p.quote.id, who: 'admin' });
-    const denied = await w.ops.post(`/api/decisions/${c.id}/decide`, { action: 'approve', reason: 'Yönetici ulaşılamıyor', biometric: { method: 'dev' } });
-    expect(denied.status).toBe(403);
-    const r = await w.decide(c, 'approve', { who: 'admin', reason: 'Stratejik müşteri' });
-    expect(r.body.decision.viaDelegation).toBe(false);
+    const p = await w.flow().as('ops').intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote(undefined, { markup: 0.04, marginOverrideReason: 'Stratejik müşteri' });
+    expect(await w.cards({ kind: 'margin_override', entityId: p.quote.id })).toHaveLength(0);
+    const c = await w.card('quote_approval', { entityId: p.quote.id, who: 'ops' });
+    expect(c.detail.markupStatus[0].band).toBe('red');
+    const r = await w.decide(c, 'approve', { who: 'ops' });
+    expect(r.status).toBe(200);
+    expect(r.body.decision.viaDelegation).toBe(true);
   });
 
   it('G-04 §16 otomasyon terfisi: 20 düzeltmesiz onaydan sonra "otomatik yapayım mı?"; düzeltme sayacı sıfırlar; terfi → otomatik + ~1/20 örneklem; hatalı örneklem → otomatik geri dönüş', async () => {

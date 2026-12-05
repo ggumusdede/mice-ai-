@@ -155,6 +155,20 @@ Bu doküman PRD'nin iş kurallarını **API düzeyinde uçtan uca** sınayan sen
 | M-06 | v0.5 S-03 K-13 | 1./2. opsiyon, T-3 kartı → uzatma taslağı; uzatılınca teklif belgesi eskir, revize yeni opsiyon tarihiyle | `v05-money-procurement.test.ts` |
 | M-07 | v0.5 S-06 | kapora önce: blok kuralında 409; uyar kuralında gerekçe zorunlu, kart "KAPORA ÖNCE", Face ID; kaporasız müşteride uyarı yok | `v05-money-procurement.test.ts` |
 | M-08 | v0.5 D-1 | kabul edilmiş teklif revize → Rev.N yeni link; kabul edilene kadar eski geçerli; kabulde eski `superseded`, imzalı sözleşmede ek protokol görevi | `v05-money-procurement.test.ts` |
+| V5B-01 | v0.5 §20.9 | prim paneli yalnız yönetici + mali müşavir; satış / ops / saha / finans ve primi alacak kişi 403 `BONUS_HIDDEN`; DB RESTRICTIVE politikası satır göstermez; satışçı proje kârını görür; `showEstimatedBonus` gizli | `v05-rules-b.test.ts` |
+| V5B-02 | v0.5 §20.9 | taban = gerçekleşen kâr × tahsilat oranı; tahsilatsız onay 409; Face ID'siz 403; onay kesin (2. karar `BONUS_FINAL`, UPDATE/DELETE DB'de yasak, pay değişse de tutar sabit); gerekçesiz "prim verme" 400; denetim satırları | `v05-rules-b.test.ts` |
+| V5B-03 | v0.5 §20.13 | mali müşavir finans / prim / kur okur; kapsam dışı GET `ACCOUNTANT_SCOPE`, her yazma `ACCOUNTANT_READ_ONLY` + `audit_log` `access/denied`; kendi şifresi değişir | `v05-rules-b.test.ts` |
+| V5B-04 | v0.5 §20.13 | mali müşavir işlemi READ ONLY: servis kodu yazmaya çalışsa da Postgres 25006 | `v05-rules-b.test.ts` |
+| V5B-05 | v0.5 §20.10 | teşekkür + anket kartı bitiş +1 gün (önce değil), tek kart, e-posta gitmez | `v05-rules-b.test.ts` |
+| V5B-06 | v0.5 §20.10 | harcama özeti beyaz liste: cost/profit/margin anahtarı yok, enjekte alanlar düşer; saha 403; gönderim kartı satış-only | `v05-rules-b.test.ts` |
+| V5B-07 | v0.5 §20.10 | tekrar eden etkinlik: dönemden 4 ay önce görev + taslak kartı, dönem başına bir kez; kural 3 ay | `v05-rules-b.test.ts` |
+| V5B-08 | v0.5 §20.10 | saha fotoğraf + check-in → rapor taslağı (AI'a misafir adı gitmez) → yönetici onayı, onaylı rapor kilitli | `v05-rules-b.test.ts` |
+| V5B-09 | v0.5 §20.11 | program oturumu + konuşmacı (kaleme bağlı), salon / kişi çakışma uyarısı, geçersiz saat 400, saha 403; program belgesi akışı içerir, iptal belgeyi eskitir | `v05-rules-b.test.ts` |
+| V5B-10 | v0.5 §20.11 | yabancı tedarikçi (ülke + yabancı vergi no), etkinlik ülkesi DE → vergi notu [Doğrulanmalı]; IATA sorusu → iş ortağı kalemi | `v05-rules-b.test.ts` |
+| V5B-11 | v0.5 §20.11 | 2026 tatilleri (arife yarım, 28 Ekim yarım, bayramlar), acenta ek günü yalnız kendisi saklanır, 2029 hesaplanan; kural kapatılabilir | `v05-rules-b.test.ts` + domain `v05-rules-b.test.ts` |
+| V5B-12 | v0.5 §20.13 | Google SSO → tek kullanımlık kod + PKCE → oturum; yanlış doğrulayıcı / ikinci kullanım 401; mobil derin bağlantı; şifre girişi açık | `v05-rules-b.test.ts` |
+| V5B-13 | v0.5 §20.13 | SSO reddi: doğrulanmamış e-posta, hesap yok, nonce / aud, MS kişisel hesap, kapalı sağlayıcı; şifre girişi kapalıyken yönetici hariç 403 | `v05-rules-b.test.ts` |
+| V5B-14 | v0.5 §20.13 | ayrılan kişi: acil devir → oturum 401, bekleyen SSO kodu ve yeni SSO girişi reddedilir, proje devralana geçer | `v05-rules-b.test.ts` |
 
 Toplam **124 senaryo** (v0.5-A EK: 14, M: 8 dahil): Adım 0: 10 · Adım 1: 12 · Adım 2: 9 · Adım 3: 13 · Adım 4: 8 · Adım 5: 10 · Adım 6: 7 · Adım 7: 9 · Adım 8: 5 ·
 yönetişim: 8 · çok kiracılı: 3 · roller: 4 · gelen kanallar: 4.

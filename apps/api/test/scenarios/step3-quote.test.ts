@@ -15,60 +15,58 @@ describe('Adım 3 — müşteri teklifi', () => {
     expect(p.quote.status).toBe('blocked');
     expect(p.quote.blockReasons.join(' ')).toMatch(/2027-01-20/);
     await p.flow().quote(undefined, { optionUntil: '2027-01-20' });
-    expect(p.quote.status).toBe('approved');
+    expect(p.quote.status).toBe('pending_approval'); // v0.5 §20.5: every quote → admin + Face ID
     await p.flow().quote();
     expect(p.quote.optionUntil).toBe('2026-12-01'); // standart 7 iş günü < tedarikçi opsiyonu
   });
 
-  it('S3-02 §7.3 hedef marj altı bloklanır; yalnız yönetici gerekçe + Face ID ile açar; gerekçe teklifte kayıtlı', async () => {
+  it('S3-02 v0.5 §20.4 hedef markup altı BLOKLANMAZ: gerekçe zorunlu (400 MARKUP_REASON_REQUIRED), renk + gerekçe teklif onay kartında; margin_override kartı yok', async () => {
     const w = await world();
-    const p = await w.flow().intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote(undefined, { markup: 0.05 });
-    expect(p.quote.status).toBe('blocked');
-    const c = await w.card('margin_override', { entityId: p.quote.id });
-    expect((await w.cards({ kind: 'margin_override', who: 'clerk' })).length).toBe(0);
-    expect((await w.decide(c, 'approve')).body.error.code).toBe('REASON_REQUIRED');
-    expect((await w.decide(c, 'approve', { reason: 'Stratejik müşteri', bio: false })).body.error.code).toBe('BIOMETRIC_REQUIRED');
-    expect((await w.decide(c, 'approve', { reason: 'Stratejik müşteri' })).body.effects).toContain('quote_approved');
-    expect((await w.admin.get(`/api/quotes/${p.quote.id}`)).body).toMatchObject({ status: 'approved', marginOverrideReason: 'Stratejik müşteri' });
+    const p = await w.flow().intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote(undefined, { markup: 0.05, expect: 400 });
+    await p.flow().quote(undefined, { markup: 0.05, marginOverrideReason: 'Stratejik müşteri' });
+    expect(p.quote.status).toBe('pending_approval');
+    expect(p.quote.options[0].markupStatus).toMatchObject({ band: 'yellow', belowTarget: true, target: 0.15 });
+    expect(await w.cards({ kind: 'margin_override', entityId: p.quote.id })).toHaveLength(0);
+    const c = await w.card('quote_approval', { entityId: p.quote.id });
+    expect(c.requiresBiometric).toBe(true);
+    expect(c.detail.markupReason).toBe('Stratejik müşteri');
+    expect(c.detail.markupStatus[0].band).toBe('yellow');
+    expect((await w.decide(c, 'approve')).body.effects).toContain('quote_approved');
+    expect((await w.admin.get(`/api/quotes/${p.quote.id}`)).body).toMatchObject({ status: 'approved', markupReason: 'Stratejik müşteri' });
   });
 
-  it('S3-03 §7.3 marj sınırı: %8,1 marj geçer (hedef %8); yönetici teklifte gerekçe yazarsa hemen açılır, clerk yazarsa açılmaz', async () => {
-    const w = await world();
-    const p = await w.flow().intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote(undefined, { markup: 0.0885 });
-    expect(p.quote.options[0].totals.margin).toBeGreaterThan(0.08);
-    expect(p.quote.status).toBe('approved');
-    await p.flow().quote(undefined, { markup: 0.05, marginOverrideReason: 'clerk gerekçesi' });
-    expect(p.quote.status).toBe('blocked');
-    await p.flow().as('admin').quote(undefined, { markup: 0.05, marginOverrideReason: 'Yönetici: ilk iş' });
-    expect(p.quote.status).toBe('approved');
+  it('S3-03 v0.5 §20.4 renk eşikleri (kural): ≥%15 yeşil gerekçesiz; %10–15 açık sarı, %5–10 sarı, <%5 kırmızı gerekçeyle; eşikler kuraldan', async () => {
+    const w = await makeWorld(S, 's3c');
+    const p = await w.flow().intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote(undefined, { markup: 0.15 });
+    expect(p.quote.options[0].markupStatus.band).toBe('green');
+    expect(p.quote.markupReason).toBeNull();
+    await p.flow().quote(undefined, { markup: 0.12, marginOverrideReason: 'r' });
+    expect(p.quote.options[0].markupStatus.band).toBe('light_yellow');
+    await p.flow().quote(undefined, { markup: 0.03, marginOverrideReason: 'r' });
+    expect(p.quote.options[0].markupStatus.band).toBe('red');
+    await w.rules({ targetMarkup: 0.1 });
+    await p.flow().quote(undefined, { markup: 0.12 });
+    expect(p.quote.options[0].markupStatus.band).toBe('green');
   });
 
-  it('S3-04 §4 kapsamlı yetki: clerk tanımlı müşteride serbest, diğerinde onaya; etkinlik tipi kapsamı da serbest bırakır', async () => {
+  it('S3-04 v0.5 §20.5 kişi bazlı yetki tekliflere uygulanmaz: kapsamlı / tam yetkili clerk ve yönetici dahil her teklif yöneticiye + Face ID', async () => {
     const w = await world();
     const trusted = await w.flow().intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote();
-    expect(trusted.quote.status).toBe('approved');
-    const other = await w.flow().intake(REQUEST_TEXT, { customer: 'new' }).offers(OFFERS).quote();
-    expect(other.quote.status).toBe('pending_approval');
-    const c = await w.card('quote_approval', { entityId: other.quote.id });
+    expect(trusted.quote.status).toBe('pending_approval');
+    const c = await w.card('quote_approval', { entityId: trusted.quote.id });
     expect(c.requiresBiometric).toBe(true);
     expect((await w.decide(c, 'approve', { who: 'clerk' })).status).toBe(403);
-    await w.admin.patch(`/api/users/${w.user('clerk').id}`, { authorityScope: { customerIds: [w.customer('trusted')], eventTypes: ['toplantı'] } });
-    await w.relogin('clerk');
-    const byType = await w.flow().intake(REQUEST_TEXT, { customer: 'new' }).offers(OFFERS).quote();
-    expect(byType.quote.status).toBe('approved');
-    await w.admin.patch(`/api/users/${w.user('clerk').id}`, { authorityScope: { customerIds: [w.customer('trusted')], eventTypes: [] } });
-    await w.relogin('clerk');
+    expect((await w.decide(c, 'approve', { bio: false })).body.error.code).toBe('BIOMETRIC_REQUIRED');
+    const byAdmin = await w.flow().as('admin').intake(REQUEST_TEXT, { customer: 'new' }).offers(OFFERS).quote();
+    expect(byAdmin.quote.status).toBe('pending_approval');
   });
 
-  it('S3-05 §4 yetki seviyeleri: "her teklif onaya" clerk ve satış dışı rol her zaman onaya; "tam yetki" serbest', async () => {
+  it('S3-05 §4 yetki seviyeleri "tam yetki" artık teklifi serbest bırakmaz (v0.5 §22.3)', async () => {
     const w = await makeWorld(S, 's3b');
-    await w.admin.patch(`/api/users/${w.user('clerk').id}`, { authorityLevel: 'all_need_approval' });
-    await w.relogin('clerk');
-    expect((await w.flow().intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote()).quote.status).toBe('pending_approval');
-    expect((await w.flow().as('ops').intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote()).quote.status).toBe('pending_approval');
     await w.admin.patch(`/api/users/${w.user('clerk').id}`, { authorityLevel: 'full' });
     await w.relogin('clerk');
-    expect((await w.flow().intake(REQUEST_TEXT, { customer: 'new' }).offers(OFFERS).quote()).quote.status).toBe('approved');
+    expect((await w.flow().intake(REQUEST_TEXT, { customer: 'new' }).offers(OFFERS).quote()).quote.status).toBe('pending_approval');
+    expect((await w.flow().as('ops').intake(REQUEST_TEXT, { customer: 'trusted' }).offers(OFFERS).quote()).quote.status).toBe('pending_approval');
   });
 
   it('S3-06 §7.3 müşteriye özel kurallar otomatik uygulanır ve listelenir (ödeme/iptal maddesi yok, özel madde)', async () => {
@@ -89,7 +87,7 @@ describe('Adım 3 — müşteri teklifi', () => {
     await p.flow().quote([1, 2, 3, 4].map(() => opt('accommodation', 'hall')));
     expect(p.quote.status).toBe('blocked');
     await p.flow().quote([1, 2, 3].map(() => opt('accommodation', 'hall')));
-    expect(p.quote.status).toBe('approved');
+    expect(p.quote.status).toBe('pending_approval');
   });
 
   it('S3-08 §17.4 katma değer kalemi (alış 0, satışı acenta belirler): bloklamaz, RFQ açılmaz, kâr-zararda "katma değer"', async () => {
@@ -99,7 +97,7 @@ describe('Adım 3 — müşteri teklifi', () => {
     expect((await w.clerk.post(`/api/items/${p.items['technical:valueAdd']}/rfqs`, { supplierIds: [w.supplier('av'), w.supplier('moda'), w.supplier('kalamis')] })).body.error.code).toBe('VALUE_ADD_ITEM');
     const lines = [{ kind: 'accommodation' }, { kind: 'hall' }, { kind: 'technical:valueAdd', unitPriceEur: 600 }];
     await p.flow().quote([{ lines }, { lines }]);
-    expect(p.quote.status).toBe('approved');
+    expect(p.quote.status).toBe('pending_approval');
     const va = p.quote.options[0].lines.find((l: any) => l.valueAdd);
     expect(va).toMatchObject({ unitCostEur: 0, unitPriceEur: 600 });
     expect((await w.admin.get(`/api/quotes/${p.quote.id}`)).body.validation?.issues?.some?.((i: any) => i.code === 'zero_price') ?? false).toBe(false);
