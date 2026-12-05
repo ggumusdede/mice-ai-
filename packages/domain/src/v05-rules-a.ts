@@ -67,6 +67,47 @@ export function chooseQuoteCurrency(i: {
   return { mode: 'split', currency: top, partCurrencies: entries.map(([c]) => c), reason: 'split' };
 }
 
+export interface OptionCurrencyChoice extends QuoteCurrencyChoice { optionNo: number; shares: Record<string, number> }
+export interface QuoteCurrencyPlan {
+  /** headline currency of the quote (quotes.currency): the largest cost share over ALL options (not "option 1 decides") */
+  currency: string;
+  /** 'split' when at least one option is split into currency parts */
+  mode: 'single' | 'split';
+  reason: QuoteCurrencyReason;
+  /** every currency a customer amount is quoted in (union over the options, headline first) */
+  partCurrencies: string[];
+  options: OptionCurrencyChoice[];
+}
+/**
+ * V5-Q3 (ürün sahibi kararı 05.12.2026): the §20.1 currency decision is made PER OPTION — each option evaluates its own cost
+ * shares (request → customer preference → ≥ threshold → split), so one option may be single-currency while another is split.
+ * `cost` amounts must be in one common unit (base currency).
+ */
+export function chooseOptionCurrencies(i: {
+  requested?: string | null; customerPreferred?: string | null; baseCurrency: string; threshold: number; splitMode?: 'auto' | 'single';
+  options: { optionNo: number; lines: { costCurrency: string | null | undefined; cost: number }[] }[];
+}): QuoteCurrencyPlan {
+  const options: OptionCurrencyChoice[] = i.options.map((o) => {
+    const shares = costShares(o.lines);
+    return { optionNo: o.optionNo, shares, ...chooseQuoteCurrency({ requested: i.requested, customerPreferred: i.customerPreferred, shares, baseCurrency: i.baseCurrency, threshold: i.threshold, splitMode: i.splitMode }) };
+  });
+  const overall = Object.keys(costShares(i.options.flatMap((o) => o.lines)));
+  const used = [...new Set(options.flatMap((o) => o.partCurrencies))];
+  const currency = options.every((o) => o.currency === options[0]?.currency) ? (options[0]?.currency ?? i.baseCurrency)
+    : (overall.find((c) => used.includes(c)) ?? options[0]?.currency ?? i.baseCurrency);
+  const partCurrencies = [currency, ...used.filter((c) => c !== currency).sort((a, b) => overall.indexOf(a) - overall.indexOf(b))];
+  const mode: 'single' | 'split' = options.some((o) => o.mode === 'split') ? 'split' : 'single';
+  const reasons = new Set(options.map((o) => o.reason));
+  const reason: QuoteCurrencyReason = reasons.size === 1 ? options[0].reason : mode === 'split' ? 'split' : 'dominant_share';
+  return { currency, mode, reason, partCurrencies, options };
+}
+
+/** Currency part of a quote line under an option's own choice: null = the quote's headline currency (no part needed). */
+export function linePartCurrency(choice: Pick<QuoteCurrencyChoice, 'mode' | 'currency' | 'partCurrencies'>, quoteCurrency: string, costCurrency: string | null | undefined): string | null {
+  if (choice.mode === 'split') return costCurrency && choice.partCurrencies.includes(costCurrency) ? costCurrency : choice.currency;
+  return choice.currency === quoteCurrency ? null : choice.currency;
+}
+
 export const CURRENCY_REASON_LABEL: Record<QuoteCurrencyReason, string> = {
   requested: 'satışçı seçti', customer_preferred: 'müşteri kartındaki tercih', dominant_share: 'maliyetin çoğu bu para biriminde',
   split: 'maliyet iki para birimine bölünüyor — teklif parçalı', base_currency: 'ana para birimi', merged: 'müşteri isteğiyle tek para birimine birleştirildi',
@@ -170,8 +211,19 @@ export function attritionPenaltyAmount(s: PenaltySchedule, originalQty: number, 
   return { penalty: round2((chargeable / originalQty) * amount * a.penaltyPct), rule: `%${Math.round(a.freePct * 100)} serbest, aşan kısma ${pctTxt(a.penaltyPct)}` };
 }
 
-export function suggestedCustomerCharge(supplierPenalty: number, rules: Pick<TenantRules, 'penaltyPassThroughMarkup'>): number {
-  return round2(supplierPenalty * (1 + Math.max(0, rules.penaltyPassThroughMarkup || 0)));
+/**
+ * V5-Q4 (05.12.2026): no pass-through SUGGESTION — the system shows the supplier penalty only and the admin types the amount to
+ * charge the customer. Required when approving; 0 is allowed with a written reason. Returns the rounded amount or an error.
+ */
+export function validateCustomerPenaltyCharge(amount: unknown, reason?: string | null):
+  { ok: true; amount: number } | { ok: false; code: 'CHARGE_AMOUNT_REQUIRED' | 'INVALID_AMOUNT' | 'REASON_REQUIRED'; message: string } {
+  if (amount === null || amount === undefined || (typeof amount === 'string' && !amount.trim())) {
+    return { ok: false, code: 'CHARGE_AMOUNT_REQUIRED', message: 'Müşteriye yansıtılacak tutarı yazın (0 da olabilir)' };
+  }
+  const n = typeof amount === 'number' ? amount : Number(String(amount).replace(',', '.'));
+  if (!Number.isFinite(n) || n < 0) return { ok: false, code: 'INVALID_AMOUNT', message: 'Tutar geçersiz' };
+  if (n === 0 && !(reason ?? '').trim()) return { ok: false, code: 'REASON_REQUIRED', message: 'Tutar 0 ise gerekçe zorunlu' };
+  return { ok: true, amount: round2(n) };
 }
 
 // ================================================================ §20.6 akreditasyon alanları

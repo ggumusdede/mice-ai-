@@ -30,7 +30,7 @@ export class ChannelRouter implements EmailProvider {
     if (msg.channel === 'sms' || msg.channel === 'whatsapp') {
       return this.messaging.send(db, {
         tenantId: msg.tenantId, draftId: msg.draftId, projectId: msg.projectId, channel: msg.channel, from: msg.from, to: msg.to,
-        body: msg.body, secrets: msg.secrets, autonomous: msg.autonomous, waTemplate: msg.waTemplate,
+        body: msg.body, secrets: msg.secrets, autonomous: msg.autonomous, systemNotice: msg.systemNotice, waTemplate: msg.waTemplate,
       });
     }
     return this.email.send(db, msg);

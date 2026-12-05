@@ -80,7 +80,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         if (k === 'depositFirstMode' && !['warn', 'block'].includes(String(v))) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         if ((k === 'quoteFxBufferDefault' || k === 'quoteFxBufferMax') && Number(v) > 0.5) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         // PRD v0.5 §20 kurallar A: ratios / bands / time
-        if (['fxBankSpread', 'quoteFxBufferSuggestion', 'fxRiskAlertThreshold', 'quoteCurrencyDominantShare', 'targetMarkup', 'penaltyPassThroughMarkup'].includes(k) && Number(v) > 1) {
+        if (['fxBankSpread', 'quoteFxBufferSuggestion', 'fxRiskAlertThreshold', 'quoteCurrencyDominantShare', 'targetMarkup'].includes(k) && Number(v) > 1) {
           throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         }
         if (k === 'markupBands') {

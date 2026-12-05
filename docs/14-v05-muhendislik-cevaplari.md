@@ -12,9 +12,13 @@ _(kurallar A — uygulandı; senaryolar V5-01, V5-02)_
   teklifte en büyük paydaki para birimi (birincil parça), `quotes.fx_rate` onun kuru. **Tek para birimli teklifte `quote_parts` satırı yoktur** —
   her şey bugünkü gibi çalışır (geriye uyum). Seçim gerekçesi `quotes.currency_selection` (`requested / customer_preferred / dominant_share /
   split / merged`, maliyet payları, eşik).
-- **Seçim sırası** (`chooseQuoteCurrency`): satışçının açık seçimi → müşteri kartındaki tercih (`preferredCurrency`; `null` = tercih yok, yeni
-  müşterilerde varsayılan) → 1. seçeneğin maliyetinin ≥ `quoteCurrencyDominantShare` (0,60) payı → aksi halde maliyet para birimi başına bir
-  parça. Katma değer kalemleri birincil parçaya gider. [Ürün kararı] pay hesabı 1. seçenek üzerinden (seçenekler alternatif olduğundan).
+- **Seçim sırası** (`chooseQuoteCurrency`, seçenek başına `chooseOptionCurrencies`): satışçının açık seçimi → müşteri kartındaki tercih
+  (`preferredCurrency`; `null` = tercih yok, yeni müşterilerde varsayılan) → seçeneğin maliyetinin ≥ `quoteCurrencyDominantShare` (0,60) payı →
+  aksi halde maliyet para birimi başına bir parça. Katma değer kalemleri seçeneğin birincil parçasına gider. **V5-Q3 (ürün sahibi kararı
+  05.12.2026): karar her seçenek için kendi maliyet paylarıyla ayrı verilir** — biri tek para birimi, diğeri bölünmüş olabilir (eski
+  "1. seçenek karar verir" kuralı kaldırıldı). `quotes.currency` = tüm seçeneklerin maliyetinde en büyük paya sahip para birimi (başlık);
+  başka para biriminde tek olan veya bölünen seçeneğin kalemleri `part_currency` taşır, `quote_parts` bu para birimlerinin kurlarını tutar.
+  `currency_selection.options[]` seçenek başına mod / gerekçe / paylar; onay kartında `detail.options[].currency / currencyMode`.
 - **Müşteri onay sayfası / PDF:** her kalem kendi para biriminde; seçenek altında para birimi başına ara toplam, KDV, konaklama vergisi ve
   genel toplam. İç P&L ana para biriminde kalır.
 - **Birleştirme:** `POST /api/quotes/:id/merge-currency {currency, applyFxBufferSuggestion}` → tek para birimli yeni revizyon (Rev.N+1,
@@ -50,9 +54,11 @@ _(kurallar A — uygulandı; V5-05, V5-06)_
   Teklifler sekmesi → "İptal / attrition takvimi" (kademeler düzenlenir, "Doğrula ve kaydet"). **Doğrulanmamış takvimden ceza hesaplanmaz**
   (satır "doğrulanmamış" olarak listelenir).
 - **Hesap:** iptal → etkinliğe kalan gün için `minDaysBefore ≤ gün` olan en büyük kademe × kabul edilen seçenekteki tedarikçi maliyeti;
-  kişi düşüşü → (düşen − serbest pay) / ilk adet × maliyet × ceza %. Müşteriye önerilen = tedarikçi cezası × (1 + `penaltyPassThroughMarkup`,
-  vars. 0 — aynen yansıtma) [Ürün kararı]. Kazanılmış projede kişi sayısı düşünce kart otomatik; iptalde teklif kartındaki "Müşteri iptal etti".
-  Karar yöneticinin (`condition_risk`, `detail.type='cancellation_penalty'`): onay / düzelt (tutar) → ekip görevi, ret → yansıtılmaz.
+  kişi düşüşü → (düşen − serbest pay) / ilk adet × maliyet × ceza %. **V5-Q4 (05.12.2026): yansıtma önerisi yok** — kart yalnız hesaplanan
+  tedarikçi cezasını gösterir (`detail.supplierPenaltyTotal`), müşteriye yansıtılacak tutarı yönetici kartta yazar (`edits.amount` zorunlu,
+  `CHARGE_AMOUNT_REQUIRED`; 0 ise gerekçe zorunlu, `REASON_REQUIRED` — `validateCustomerPenaltyCharge`). `penaltyPassThroughMarkup` kuralı
+  kaldırıldı. Kazanılmış projede kişi sayısı düşünce kart otomatik; iptalde teklif kartındaki "Müşteri iptal etti".
+  Karar yöneticinin (`condition_risk`, `detail.type='cancellation_penalty'`): onay (yazılan tutar) → ekip görevi, ret → yansıtılmaz.
   Müşteri teklifinde iptal maddesi yoksa kart bunu açıkça yazar. Allotment altyapısı korunur.
 
 ## 4. Prim paneli (kurallar B — uygulandı)

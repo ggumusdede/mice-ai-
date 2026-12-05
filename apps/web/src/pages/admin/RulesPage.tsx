@@ -21,10 +21,9 @@ const SCALAR_KEYS: (keyof TenantRules)[] = [
 ];
 
 /** [Ürün kararı] boolean rules (docs/09 G-15 … G-17); defaults are the conservative option. */
-const PRODUCT_TOGGLES: { key: 'hideCustomerFromSuppliers' | 'fieldRoleCanSeeFinancials' | 'outboundAutoSendRequiresStandingApproval'; label: string; hint: string }[] = [
+const PRODUCT_TOGGLES: { key: 'hideCustomerFromSuppliers' | 'fieldRoleCanSeeFinancials'; label: string; hint: string }[] = [
   { key: 'hideCustomerFromSuppliers', label: 'Tedarikçiden müşteri adını gizle', hint: 'RFQ, hatırlatma, tedarikçi formu, konfirmasyon, rooming list: PRJ-0042-20270312-80 referansı (varsayılan: açık).' },
   { key: 'fieldRoleCanSeeFinancials', label: 'Saha rolü finansal verileri görebilir', hint: 'Kâr, P&L, finans kayıtları, teklif maliyet / marj, sözleşme tutarları (varsayılan: kapalı).' },
-  { key: 'outboundAutoSendRequiresStandingApproval', label: 'Otomasyon terfisi dış mesajlar için kalıcı onay sayılır', hint: 'Açıksa terfi edilmiş RFQ / pazarlık / opsiyon / revizyon mesajları otomatik gider; kapalıyken yine tek dokunuşla onaya gelir (varsayılan: kapalı).' },
 ];
 /** Candidates for `neverAutomateKinds` (AI action types / decision kinds that a promotion could otherwise automate). */
 const AUTOMATABLE: { key: string; label: string }[] = [

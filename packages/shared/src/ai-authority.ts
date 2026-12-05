@@ -57,3 +57,17 @@ export function isPromotable(action: string): boolean {
 
 /** Default confidence threshold below which AI output must be human-verified (§6). Overridable per tenant via rules. */
 export const DEFAULT_CONFIDENCE_THRESHOLD = 0.8;
+
+/**
+ * Ana çatı 6 / V5-Q1 (ürün sahibi kararı 05.12.2026): the ONLY outbound messages that may leave without a human approval.
+ * Everything else that leaves the system is a human-approved draft sent from the human's own address. The delivery path
+ * (`assertOutboundAllowed`) and the DB guard on `outbox` (migration 027, `outbox_system_notice_guard`) both enforce this list.
+ *  - kvkk_consent_notice     : KVKK consent confirmation to a guest, with the withdrawal link (legal / transactional)
+ *  - admin_critical_fallback : WhatsApp / SMS fallback to the agency's OWN admin when a critical push is not opened
+ */
+export const SYSTEM_NOTICE_KINDS = ['kvkk_consent_notice', 'admin_critical_fallback'] as const;
+export type SystemNoticeKind = (typeof SYSTEM_NOTICE_KINDS)[number];
+
+export function isSystemNoticeKind(kind: unknown): kind is SystemNoticeKind {
+  return typeof kind === 'string' && (SYSTEM_NOTICE_KINDS as readonly string[]).includes(kind);
+}

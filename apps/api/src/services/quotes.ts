@@ -5,12 +5,12 @@
 // §20.8 customer compliance warnings.
 import type {
   BuildQuoteRequest, ComplianceViolation, Customer, ProfitSummary, PublicQuoteView, Quote, QuoteCurrencySelection, QuoteLine, QuoteOption, QuotePart,
-  QuotePartTotals, SupplierStatus,
+  Currency, QuotePartTotals, SupplierStatus,
 } from '@mice/shared';
 import {
-  addBusinessDays, chooseQuoteCurrency, costShares, CURRENCY_REASON_LABEL, fxBufferAmount, fxBufferSuggestionFor, markupForAdvantage,
+  addBusinessDays, chooseOptionCurrencies, costShares, CURRENCY_REASON_LABEL, linePartCurrency, fxBufferAmount, fxBufferSuggestionFor, markupForAdvantage,
   markupStatusOf, MARKUP_BAND_LABEL, profitSummary, quoteComplianceViolations, quoteNeedsApproval, resolveFxPolicy, revisionTargetStep, round2, roleCan,
-  validateQuote, type QuoteCurrencyChoice, type QuoteValidationIssue, type ResolvedFxPolicy,
+  validateQuote, type OptionCurrencyChoice, type QuoteCurrencyPlan, type QuoteValidationIssue, type ResolvedFxPolicy,
 } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
@@ -77,6 +77,13 @@ export function partTotalsOf(lines: QuoteLine[], parts: QuotePart[], accommodati
   });
 }
 
+/** V5-Q3: the currency parts an option is priced in (each option decides on its own) — null when the whole option is in the
+ *  quote's headline currency. Legacy split quotes (every line carries a part currency) keep all their parts. */
+export function optionParts(lines: Pick<QuoteLine, 'partCurrency'>[], parts: QuotePart[]): QuotePart[] | null {
+  const own = parts.filter((p) => lines.some((l) => l.partCurrency === p.currency));
+  return own.length ? own : null;
+}
+
 /** Customer rate of a line: its split part's rate, else the quote rate. */
 function lineRate(q: Pick<Quote, 'fxRate' | 'parts'>, l: Pick<QuoteLine, 'partCurrency'>): number {
   return (l.partCurrency && q.parts?.find((p) => p.currency === l.partCurrency)?.fxRate) || q.fxRate;
@@ -107,9 +114,10 @@ export async function loadQuotes(ctx: Ctx, f: { projectId?: string; id?: string 
     const options = meta.options.map((o) => {
       const ol = ql.filter((l) => l.optionNo === o.optionNo);
       const opt = assembleOption(o.optionNo, o.title, ol, meta.accommodationTaxRate, Number(r.fx_rate), Number(r.fx_policy?.bufferPct ?? 0));
-      if (parts.length) {
-        opt.parts = partTotalsOf(ol, parts, meta.accommodationTaxRate);
-        opt.fxBufferEur = fxBufferAmount(ol.filter((l) => (l.partCurrency ?? parts[0].currency) !== base).reduce((a, l) => a + l.unitPriceEur * mult(l), 0), Number(r.fx_policy?.bufferPct ?? 0));
+      const own = optionParts(ol, parts);
+      if (own) {
+        opt.parts = partTotalsOf(ol, own, meta.accommodationTaxRate);
+        opt.fxBufferEur = fxBufferAmount(ol.filter((l) => (l.partCurrency ?? r.currency) !== base).reduce((a, l) => a + l.unitPriceEur * mult(l), 0), Number(r.fx_policy?.bufferPct ?? 0));
       }
       opt.markupStatus = markupStatusOf(o.optionNo, opt.totals, rules);
       return opt;
@@ -225,26 +233,37 @@ export async function buildQuote(ctx: Ctx, projectId: string, req: BuildQuoteInp
     optionLines.push({ optionNo, title: opt.title, lines });
   }
 
-  // ---- §20.1 quote currency: request → customer preference → ≥ dominant share of cost → split per cost currency
-  const shares = costShares(optionLines[0].lines.map((l) => ({ costCurrency: l.costCurrency, cost: l.unitCostEur * mult(l) })));
-  const choice: QuoteCurrencyChoice = req.mergedFromSplit && req.currency
-    ? { mode: 'single', currency: req.currency.toUpperCase(), partCurrencies: [req.currency.toUpperCase()], reason: 'merged' }
-    : chooseQuoteCurrency({
-      requested: req.currency ?? null, customerPreferred: customer?.rules.preferredCurrency ?? null, shares, baseCurrency,
+  // ---- §20.1 quote currency: request → customer preference → ≥ dominant share of cost → split per cost currency.
+  // V5-Q3: decided PER OPTION on its own cost shares (one option may be single-currency while another is split).
+  const costLines = (ls: QuoteLine[]) => ls.map((l) => ({ costCurrency: l.costCurrency, cost: l.unitCostEur * mult(l) }));
+  const shares = costShares(optionLines.flatMap((o) => costLines(o.lines)));
+  const plan: QuoteCurrencyPlan = req.mergedFromSplit && req.currency
+    ? (() => {
+      const c = req.currency!.toUpperCase();
+      const one = (o: { optionNo: number; lines: QuoteLine[] }): OptionCurrencyChoice => ({ optionNo: o.optionNo, shares: costShares(costLines(o.lines)), mode: 'single', currency: c, partCurrencies: [c], reason: 'merged' });
+      return { currency: c, mode: 'single', reason: 'merged', partCurrencies: [c], options: optionLines.map(one) };
+    })()
+    : chooseOptionCurrencies({
+      requested: req.currency ?? null, customerPreferred: customer?.rules.preferredCurrency ?? null, baseCurrency,
       threshold: rules.quoteCurrencyDominantShare, splitMode: req.splitMode,
+      options: optionLines.map((o) => ({ optionNo: o.optionNo, lines: costLines(o.lines) })),
     });
-  const currency = choice.currency;
-  const split = choice.mode === 'split';
-  if (split) for (const l of lineRows) l.partCurrency = (l.costCurrency && choice.partCurrencies.includes(l.costCurrency) ? l.costCurrency : currency) as QuoteLine['partCurrency'];
-  for (const o of optionLines) for (const l of o.lines) {
-    if (split) l.partCurrency = (l.costCurrency && choice.partCurrencies.includes(l.costCurrency) ? l.costCurrency : currency) as QuoteLine['partCurrency'];
-  }
-  const currencySelection: QuoteCurrencySelection = { mode: choice.mode, reason: choice.reason, shares, threshold: rules.quoteCurrencyDominantShare };
+  const currency = plan.currency;
+  const choiceOf = new Map(plan.options.map((o) => [o.optionNo, o]));
+  for (const o of optionLines) for (const l of o.lines) l.partCurrency = linePartCurrency(choiceOf.get(o.optionNo)!, currency, l.costCurrency) as QuoteLine['partCurrency'];
+  for (const l of lineRows) l.partCurrency = linePartCurrency(choiceOf.get(l.optionNo)!, currency, l.costCurrency) as QuoteLine['partCurrency'];
+  // quote_parts = every currency a line is priced in (needed whenever an option is not in the headline currency)
+  const partCurrencies = plan.partCurrencies.filter((c) => lineRows.some((l) => l.partCurrency === c));
+  const split = partCurrencies.length > 0;
+  const currencySelection: QuoteCurrencySelection = {
+    mode: plan.mode, reason: plan.reason, shares, threshold: rules.quoteCurrencyDominantShare,
+    options: plan.options.map((o) => ({ optionNo: o.optionNo, mode: o.mode, reason: o.reason, currency: o.currency as Currency, partCurrencies: o.partCurrencies as Currency[], shares: o.shares })),
+  };
 
   // ---- §20.2 FX: TCMB döviz satış + fixed bank spread (rule fxBankSpread) — mandatory policy per currency part (S-07)
   const market = await quoteMarketFx(ctx.db, baseCurrency, today);
   const policies = new Map<string, ResolvedFxPolicy>();
-  for (const c of choice.partCurrencies) {
+  for (const c of [...new Set([currency, ...partCurrencies])]) {
     const marketRate = c === baseCurrency ? 1 : rateFor(market, c);
     const r = resolveFxPolicy(
       { baseCurrency, quoteCurrency: c, marketRate, ...req.fxPolicy, bankSpreadPct: rules.fxBankSpread },
@@ -256,17 +275,17 @@ export async function buildQuote(ctx: Ctx, projectId: string, req: BuildQuoteInp
   const fxRate = fxPol.policy.customerRate;
   const appliedBuffer = Math.max(...[...policies.values()].map((x) => x.bufferPct));
   const fxBufferSuggestion = fxBufferSuggestionFor({
-    quoteCurrencies: choice.partCurrencies, costCurrencies: [...new Set(lineRows.map((l) => l.costCurrency).filter((x): x is NonNullable<typeof x> => !!x))],
+    quoteCurrencies: plan.partCurrencies, costCurrencies: [...new Set(lineRows.map((l) => l.costCurrency).filter((x): x is NonNullable<typeof x> => !!x))],
     baseCurrency, mergedFromSplit: !!req.mergedFromSplit, eventStartDate: p.start_date ? String(p.start_date).slice(0, 10) : null, quoteDate: today,
     appliedBufferPct: appliedBuffer, rules,
   });
 
   const options: QuoteOption[] = optionLines.map((o) => {
     const opt = assembleOption(o.optionNo, o.title, o.lines, rules.accommodationTaxRate, fxRate, fxPol.policy.bufferPct);
-    if (split) {
-      const parts: QuotePart[] = choice.partCurrencies.map((c, i) => ({ partNo: i + 1, currency: c as QuotePart['currency'], fxRate: policies.get(c)!.customerRate, fxPolicy: policies.get(c)! }));
+    const parts = optionParts(o.lines, partCurrencies.map((c, i) => ({ partNo: i + 1, currency: c as QuotePart['currency'], fxRate: policies.get(c)!.customerRate, fxPolicy: policies.get(c)! })));
+    if (parts) {
       opt.parts = partTotalsOf(o.lines, parts, rules.accommodationTaxRate);
-      opt.fxBufferEur = fxBufferAmount(o.lines.filter((l) => l.partCurrency !== baseCurrency).reduce((a, l) => a + l.unitPriceEur * mult(l), 0), appliedBuffer);
+      opt.fxBufferEur = fxBufferAmount(o.lines.filter((l) => (l.partCurrency ?? currency) !== baseCurrency).reduce((a, l) => a + l.unitPriceEur * mult(l), 0), appliedBuffer);
     }
     opt.markupStatus = markupStatusOf(o.optionNo, opt.totals, rules);
     return opt;
@@ -324,7 +343,7 @@ export async function buildQuote(ctx: Ctx, projectId: string, req: BuildQuoteInp
       fxBufferSuggestion ? JSON.stringify(fxBufferSuggestion) : null, markupReason, JSON.stringify(compliance), !!req.mergedFromSplit],
   )).rows[0];
   if (split) {
-    for (const [i, c] of choice.partCurrencies.entries()) {
+    for (const [i, c] of partCurrencies.entries()) {
       const pol = { ...policies.get(c)!, validUntil, rateType: market.rateType };
       await ctx.db.query(`INSERT INTO quote_parts (tenant_id, quote_id, part_no, currency, fx_rate, fx_policy) VALUES (app_tenant_id(), $1,$2,$3,$4,$5)`,
         [q.id, i + 1, c, pol.customerRate, JSON.stringify(pol)]);
@@ -364,12 +383,16 @@ export async function buildQuote(ctx: Ctx, projectId: string, req: BuildQuoteInp
     ];
     await aiGate(ctx, 'customer_quote', {
       projectId, kind: 'quote_approval', badge: notes.length || below.length ? 'critical' : 'within_rules', forceApproval: true,
-      summary: `${p.code} v${version}${req.revisesAcceptedQuoteId ? ' (kabul edilmiş teklifin revizyonu — müşteri yeniden onaylayacak)' : ''}: ${options.map((o) => `${o.title} ${money(o.totals.saleEur, baseCurrency)} (markup ${pct(o.markupStatus!.markup)} ${MARKUP_BAND_LABEL[o.markupStatus!.band]})`).join(' · ')}`,
+      summary: `${p.code} v${version}${req.revisesAcceptedQuoteId ? ' (kabul edilmiş teklifin revizyonu — müşteri yeniden onaylayacak)' : ''}: ${options.map((o) => `${o.title} ${money(o.totals.saleEur, baseCurrency)} (markup ${pct(o.markupStatus!.markup)} ${MARKUP_BAND_LABEL[o.markupStatus!.band]}${split ? `; ${choiceOf.get(o.optionNo)!.partCurrencies.join(' + ')}` : ''})`).join(' · ')}`,
       detail: {
         quoteId: q.id, outOfRule: warnings, appliedCustomerRules: validation.appliedCustomerRules, optionUntil, createdBy: user.fullName,
-        options: options.map((o) => ({ optionNo: o.optionNo, title: o.title, totals: o.totals, parts: o.parts ?? null })),
+        options: options.map((o) => {
+          const c = choiceOf.get(o.optionNo)!;
+          return { optionNo: o.optionNo, title: o.title, totals: o.totals, parts: o.parts ?? null,
+            currency: c.partCurrencies.join(' + '), currencyMode: c.mode, currencyReason: CURRENCY_REASON_LABEL[c.reason] };
+        }),
         markupStatus: options.map((o) => o.markupStatus), markupReason, fxBufferSuggestion, compliance,
-        currency, currencySelection: { ...currencySelection, label: CURRENCY_REASON_LABEL[choice.reason] }, parts: split ? choice.partCurrencies : null,
+        currency, currencySelection: { ...currencySelection, label: CURRENCY_REASON_LABEL[plan.reason] }, parts: split ? partCurrencies : null,
         fx: { source: fxPolicy.rateSource, date: fxPolicy.rateDate, bankSpreadPct: fxPolicy.bankSpreadPct, bufferPct: appliedBuffer },
       },
       aiNote: notes.length ? notes.join(' · ') : 'Tüm kurallara uygun.',
@@ -717,13 +740,13 @@ function registerQuoteDocuments(): void {
         meta: [['Müşteri', p.customer_name ?? '-'], ['Tarih', isoDate(ctx.now())], ['Etkinlik', `${p.start_date ?? '?'} – ${p.end_date ?? '?'}, ${p.pax ?? '?'} kişi`],
           // Q8: our project code is the reference the customer cites on THEIR purchase order (PO no ≠ project code)
           ['Referans', p.code],
-          ['Opsiyon', quote.optionUntil ?? '-'], ['Para birimi', quote.parts?.length ? `${quote.parts.map((x) => x.currency).join(' + ')} (her kalem kendi para biriminde)` : fxLine], ['Teklif sürümü', `Rev.${quote.version}`]],
+          ['Opsiyon', quote.optionUntil ?? '-'], ['Para birimi', quote.parts?.length ? `${quote.parts.map((x) => x.currency).join(' + ')} (her seçenek kendi para biriminde; bölünmüş seçenekte her kalem kendi para biriminde)` : fxLine], ['Teklif sürümü', `Rev.${quote.version}`]],
       },
       sections: [
         ...content.options.map((o) => ({
           kind: 'table' as const,
           table: {
-            title: `Seçenek ${o.optionNo}: ${o.title}`,
+            title: `Seçenek ${o.optionNo}: ${o.title}${content.parts ? ` — ${o.parts?.length ? o.parts.map((pt) => pt.currency).join(' + ') : cur}` : ''}`,
             columns: [{ label: 'Hizmet', width: 230 }, { label: 'Miktar', width: 70, align: 'right' as const }, { label: 'Birim fiyat', width: 105, align: 'right' as const }, { label: 'Tutar', width: 110, align: 'right' as const }],
             rows: o.lines.map((l) => [l.description + (l.valueAdd ? ' *' : ''), `${l.quantity}${l.nights ? ` × ${l.nights} gece` : ''}`, money(l.unitPrice, l.currency), money(l.total, l.currency)]),
             footer: o.parts?.length

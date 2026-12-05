@@ -2,9 +2,9 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_RULES } from '@mice/shared';
 import {
-  attritionPenaltyAmount, cancellationPenaltyPct, chooseQuoteCurrency, costShares, documentExpiry, dueDateFromTerm, fxBufferSuggestionFor, fxRiskCheck,
+  attritionPenaltyAmount, cancellationPenaltyPct, chooseOptionCurrencies, chooseQuoteCurrency, costShares, linePartCurrency, documentExpiry, dueDateFromTerm, fxBufferSuggestionFor, fxRiskCheck,
   keywordViolations, markupBand, markupStatusOf, negotiationApprover, normalizePenaltySchedule, penaltyScheduleUsable, profitSummary,
-  quoteComplianceViolations, resolveFxPolicy, suggestedCustomerCharge, supplierAccreditationGaps, validateIban, volumeArgument,
+  quoteComplianceViolations, resolveFxPolicy, supplierAccreditationGaps, validateCustomerPenaltyCharge, validateIban, volumeArgument,
 } from '../src/index.js';
 
 const R = DEFAULT_RULES;
@@ -27,6 +27,34 @@ describe('§20.4 markup colour bands (rules targetMarkup / markupBands)', () => 
     const s = markupStatusOf(1, profitSummary(1000, 1100), R);
     expect(s).toMatchObject({ markup: 0.1, band: 'light_yellow', belowTarget: true, target: 0.15 });
     expect(s.margin).toBeCloseTo(0.0909, 3);
+  });
+});
+
+describe('V5-Q3 currency decision per option', () => {
+  const opt = (optionNo: number, eur: number, tl: number) => ({ optionNo, lines: [{ costCurrency: 'EUR', cost: eur }, { costCurrency: 'TRY', cost: tl }] });
+  it('each option evaluates its own shares: one single, one split (option 1 does not decide for the others)', () => {
+    const plan = chooseOptionCurrencies({ baseCurrency: 'TRY', threshold: 0.6, options: [opt(1, 200, 800), opt(2, 500, 500)] });
+    expect(plan.options[0]).toMatchObject({ mode: 'single', currency: 'TRY', reason: 'dominant_share', shares: { TRY: 0.8, EUR: 0.2 } });
+    expect(plan.options[1]).toMatchObject({ mode: 'split', partCurrencies: ['EUR', 'TRY'], reason: 'split' });
+    expect(plan).toMatchObject({ mode: 'split', reason: 'split', currency: 'TRY' }); // headline = largest share over all options
+    expect([...plan.partCurrencies].sort()).toEqual(['EUR', 'TRY']);
+    // reversed order: the split option first does not split the single one
+    const rev = chooseOptionCurrencies({ baseCurrency: 'TRY', threshold: 0.6, options: [opt(1, 500, 500), opt(2, 200, 800)] });
+    expect(rev.options.map((o) => o.mode)).toEqual(['split', 'single']);
+    // two single options in different currencies
+    const two = chooseOptionCurrencies({ baseCurrency: 'TRY', threshold: 0.6, options: [opt(1, 900, 100), opt(2, 100, 900)] });
+    expect(two.options.map((o) => o.currency)).toEqual(['EUR', 'TRY']);
+    expect(two.mode).toBe('single');
+  });
+  it('customer preference / request apply to every option (no split); line part currency follows the option', () => {
+    const pref = chooseOptionCurrencies({ customerPreferred: 'eur', baseCurrency: 'TRY', threshold: 0.6, options: [opt(1, 200, 800), opt(2, 500, 500)] });
+    expect(pref.options.every((o) => o.mode === 'single' && o.currency === 'EUR' && o.reason === 'customer_preferred')).toBe(true);
+    expect(pref).toMatchObject({ currency: 'EUR', mode: 'single', reason: 'customer_preferred', partCurrencies: ['EUR'] });
+    const split = { mode: 'split' as const, currency: 'EUR', partCurrencies: ['EUR', 'TRY'] };
+    expect(linePartCurrency(split, 'TRY', 'TRY')).toBe('TRY');
+    expect(linePartCurrency(split, 'TRY', null)).toBe('EUR');
+    expect(linePartCurrency({ mode: 'single', currency: 'TRY', partCurrencies: ['TRY'] }, 'TRY', 'EUR')).toBeNull();
+    expect(linePartCurrency({ mode: 'single', currency: 'EUR', partCurrencies: ['EUR'] }, 'TRY', 'TRY')).toBe('EUR');
   });
 });
 
@@ -97,8 +125,15 @@ describe('§20.3 penalty schedule', () => {
     expect(penaltyScheduleUsable('none')).toBe(false);
     expect(penaltyScheduleUsable('verified')).toBe(true);
     expect(penaltyScheduleUsable('supplier_form')).toBe(true);
-    expect(suggestedCustomerCharge(1000, R)).toBe(1000);
-    expect(suggestedCustomerCharge(1000, { penaltyPassThroughMarkup: 0.1 })).toBe(1100);
+  });
+  it('V5-Q4 müşteriye yansıtma: öneri yok — tutar zorunlu, 0 yalnız gerekçeyle', () => {
+    expect(validateCustomerPenaltyCharge(undefined)).toMatchObject({ ok: false, code: 'CHARGE_AMOUNT_REQUIRED' });
+    expect(validateCustomerPenaltyCharge('  ')).toMatchObject({ ok: false, code: 'CHARGE_AMOUNT_REQUIRED' });
+    expect(validateCustomerPenaltyCharge(-5)).toMatchObject({ ok: false, code: 'INVALID_AMOUNT' });
+    expect(validateCustomerPenaltyCharge(0)).toMatchObject({ ok: false, code: 'REASON_REQUIRED' });
+    expect(validateCustomerPenaltyCharge(0, 'İyi niyet — müşteri ilişkisi')).toEqual({ ok: true, amount: 0 });
+    expect(validateCustomerPenaltyCharge('1250,555')).toEqual({ ok: true, amount: 1250.56 });
+    expect(validateCustomerPenaltyCharge(2000)).toEqual({ ok: true, amount: 2000 });
   });
 });
 

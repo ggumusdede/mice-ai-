@@ -9,10 +9,23 @@ export type QuoteCurrencyReason = 'requested' | 'customer_preferred' | 'dominant
 export interface QuoteCurrencySelection {
   mode: 'single' | 'split';
   reason: QuoteCurrencyReason;
-  /** cost share per supplier cost currency (option 1, fractions summing to 1) */
+  /** cost share per supplier cost currency over ALL options (fractions summing to 1) */
   shares: Record<string, number>;
   /** rule quoteCurrencyDominantShare at quote time */
   threshold: number;
+  /** V5-Q3: the decision is made per option (each on its own cost shares) — one option may be single, another split */
+  options?: QuoteOptionCurrencySelection[];
+}
+export interface QuoteOptionCurrencySelection {
+  optionNo: number;
+  mode: 'single' | 'split';
+  reason: QuoteCurrencyReason;
+  /** the option's (main) currency */
+  currency: Currency;
+  /** currencies the option is quoted in (one for single) */
+  partCurrencies: Currency[];
+  /** this option's own cost shares */
+  shares: Record<string, number>;
 }
 /** One currency part of a split quote (single-currency quotes have no parts: quotes.currency is the only part). */
 export interface QuotePart {
@@ -85,8 +98,8 @@ export interface PenaltyEstimate {
   daysBefore: number | null;
   baseCurrency: Currency;
   lines: PenaltyLine[];
+  /** computed supplier penalty only — V5-Q4: there is no suggested customer charge; the admin types that amount on the card */
   supplierPenaltyTotal: number;
-  suggestedCustomerCharge: number;
   /** customer's quote carries no cancellation clause (customer rule) — admin decides what to do */
   customerHasNoCancellationClause: boolean;
   unverified: number;

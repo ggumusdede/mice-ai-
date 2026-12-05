@@ -5,7 +5,7 @@
 import type { CustomerDocument, PenaltyEstimate, PenaltyLine, PenaltySchedule, SupplierOffer, SupplierVolume } from '@mice/shared';
 import {
   attritionPenaltyAmount, cancellationPenaltyPct, daysBetweenDates, documentExpiry, fxRiskCheck, lineMultiplier, localDate, negotiationApprover,
-  normalizePenaltySchedule, penaltyScheduleUsable, round2, suggestedCustomerCharge, validateIban, volumeArgument,
+  normalizePenaltySchedule, penaltyScheduleUsable, round2, validateCustomerPenaltyCharge, validateIban, volumeArgument,
 } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
@@ -76,9 +76,10 @@ async function acceptedLines(ctx: Ctx, projectId: string): Promise<{ quote: Row 
 }
 
 /**
- * Customer cancellation / pax drop → supplier penalty per offer (only verified / supplier-form schedules are used) and the amount
- * suggested to charge the customer (rule penaltyPassThroughMarkup). With createCard the admin gets a decision card; the decision is
- * the admin's — even when the customer's quote has no cancellation clause (customer rule), the penalty is still shown.
+ * Customer cancellation / pax drop → supplier penalty per offer (only verified / supplier-form schedules are used). V5-Q4: no
+ * suggested customer charge — with createCard the admin gets a decision card that shows the supplier penalty and asks for the
+ * amount to charge the customer (required on approval; 0 with a reason). Even when the customer's quote has no cancellation
+ * clause (customer rule), the penalty is still shown.
  */
 export async function penaltyEstimate(ctx: Ctx, projectId: string, input: { type: 'cancellation' | 'pax_drop'; cancelDate?: string; oldPax?: number; newPax?: number; createCard?: boolean }): Promise<PenaltyEstimate & { decisionId?: string }> {
   const rules = await ctx.rules();
@@ -125,7 +126,6 @@ export async function penaltyEstimate(ctx: Ctx, projectId: string, input: { type
   const customer = p.customer_id ? (await ctx.db.query('SELECT rules FROM customers WHERE id = $1', [p.customer_id])).rows[0] : null;
   const est: PenaltyEstimate = {
     type: input.type, daysBefore, baseCurrency: base, lines: out, supplierPenaltyTotal: total,
-    suggestedCustomerCharge: suggestedCustomerCharge(total, rules),
     customerHasNoCancellationClause: !!customer?.rules?.omitPaymentCancellationClauses,
     unverified: out.filter((l) => l.penalty == null).length,
   };
@@ -133,29 +133,35 @@ export async function penaltyEstimate(ctx: Ctx, projectId: string, input: { type
   const what = input.type === 'cancellation' ? `müşteri iptali (${daysBefore ?? '?'} gün kala)` : `kişi sayısı ${oldPax} → ${newPax}`;
   const d = await createDecision(ctx, {
     projectId, kind: 'condition_risk', badge: 'critical', urgent: input.type === 'cancellation',
-    summary: `${p.code}: ${what} — tedarikçi cezası ${fmt(total, base)}, müşteriye önerilen ${fmt(est.suggestedCustomerCharge, base)}`,
-    detail: { type: 'cancellation_penalty', impact: true, estimate: est, amount: est.suggestedCustomerCharge, currency: base },
+    summary: `${p.code}: ${what} — tedarikçi cezası ${fmt(total, base)}. Müşteriye yansıtılacak tutarı siz yazın.`,
+    detail: { type: 'cancellation_penalty', impact: true, estimate: est, supplierPenaltyTotal: total, currency: base, chargeAmountRequired: true },
     aiNote: [
       est.customerHasNoCancellationClause ? 'Müşteri teklifinde iptal maddesi yok (müşteri kuralı) — ne yapılacağına siz karar verin.' : null,
       est.unverified ? `${est.unverified} tedarikçinin ceza takvimi doğrulanmamış — o satırlar hesaba katılmadı.` : null,
     ].filter(Boolean).join(' ') || 'Doğrulanmış ceza takvimlerinden hesaplandı.',
-    requiredRole: 'admin', entityType: 'project', entityId: projectId, primaryActionLabel: 'Önerilen tutarı yansıt',
+    requiredRole: 'admin', entityType: 'project', entityId: projectId, primaryActionLabel: 'Yazdığım tutarı yansıt',
   });
   return { ...est, decisionId: d.id };
 }
 
-/** Admin decision on a penalty card: approve = charge the suggested amount, edit = another amount, reject = do not charge.
+/** Admin decision on a penalty card (V5-Q4): approve / edit = charge the amount the admin TYPED (`edits.amount`, required;
+ *  0 only with a reason — `reason` or `edits.reason`), reject = do not charge. There is no suggested amount to fall back on.
  *  The outcome is a task for the team (prepare the charge / inform the customer) — no money moves here. */
-export async function penaltyDecisionEffect(ctx: Ctx, d: Row, input: { action: string; edits?: Record<string, unknown>; decidedBy: string | null }): Promise<string[]> {
+export async function penaltyDecisionEffect(ctx: Ctx, d: Row, input: { action: string; edits?: Record<string, unknown>; reason?: string; decidedBy: string | null }): Promise<string[]> {
   if (input.action === 'reject') return ['penalty_not_charged'];
-  const amount = input.action === 'edit' && input.edits?.amount != null ? Number(input.edits.amount) : Number(d.detail?.amount ?? 0);
-  if (!Number.isFinite(amount) || amount < 0) throw badRequest('Tutar geçersiz', undefined, 'INVALID_AMOUNT');
+  const reason = input.reason ?? (typeof input.edits?.reason === 'string' ? input.edits.reason : null);
+  const v = validateCustomerPenaltyCharge(input.edits?.amount, reason);
+  if (!v.ok) throw badRequest(v.message, undefined, v.code);
+  const amount = v.amount;
   const p = (await ctx.db.query('SELECT code, owner_id FROM projects WHERE id = $1', [d.project_id])).rows[0];
   await ctx.db.query(
     `INSERT INTO tasks (tenant_id, project_id, assignee_id, kind, title, source, origin_key, entity_type, entity_id)
      VALUES (app_tenant_id(), $1, $2, 'penalty_charge', $3, 'rule', $4, 'decision', $5) ON CONFLICT (tenant_id, origin_key) DO NOTHING`,
-    [d.project_id, p?.owner_id ?? null, `${p?.code ?? ''}: müşteriye ${fmt(amount, String(d.detail?.currency ?? ''))} iptal / attrition bedeli yansıtın (yönetici kararı)`, `penalty:${d.id}`, d.id]);
-  return [`penalty_charge_task:${round2(amount)}`];
+    [d.project_id, p?.owner_id ?? null, amount > 0
+      ? `${p?.code ?? ''}: müşteriye ${fmt(amount, String(d.detail?.currency ?? ''))} iptal / attrition bedeli yansıtın (yönetici kararı)`
+      : `${p?.code ?? ''}: müşteriye iptal / attrition bedeli yansıtılmayacak — müşteriyi bilgilendirin (yönetici kararı: ${String(reason ?? '').slice(0, 120)})`,
+    `penalty:${d.id}`, d.id]);
+  return [`penalty_charge_task:${amount}`];
 }
 
 // ================================================================ §20.5 negotiation approval (P-1 / P-2)

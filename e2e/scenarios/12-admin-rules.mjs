@@ -29,9 +29,11 @@ await scenario('12-rules', async () => {
       const input = boss.locator(`#tier-m-${i}`);
       await input.fill(String(+(before.markupTiers[i].markup * 100 + 5).toFixed(2)));
     }
-    for (const label of ['Tedarikçiden müşteri adını gizle', 'Saha rolü finansal verileri görebilir', 'Otomasyon terfisi dış mesajlar için kalıcı onay sayılır']) {
+    for (const label of ['Tedarikçiden müşteri adını gizle', 'Saha rolü finansal verileri görebilir']) {
       await boss.locator('label', { hasText: label }).locator('input[type=checkbox]').waitFor();
     }
+    // V5-Q2: the outbound auto-send toggle is gone (promoted outbound messages always come as one-tap cards)
+    expect(await boss.getByText('Otomasyon terfisi dış mesajlar için kalıcı onay sayılır').count() === 0, 'no outbound auto-send toggle');
     await boss.getByText(`${before.markupTiers.length} değişiklik`).or(boss.getByText('1 değişiklik')).first().waitFor();
     await boss.getByRole('button', { name: 'Kaydet' }).click();
     await boss.locator('.toast', { hasText: 'Kurallar kaydedildi' }).waitFor();

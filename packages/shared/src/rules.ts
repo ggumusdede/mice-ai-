@@ -74,10 +74,8 @@ export interface TenantRules extends V05BRules {
    *  promoted to / executed in auto mode (no promotion proposal either). Default: customer quote approval + margin override —
    *  §15 requires Face ID for money commitments, an AI auto-approval would bypass it. Structural §6 list stays on top. */
   neverAutomateKinds: string[];
-  /** [Ürün kararı] §6 × §16: true → the admin's automation promotion counts as a standing approval and promoted outbound
-   *  messages (RFQ, negotiation, option extension, revision request) are sent automatically (with the ~1/20 sample audit).
-   *  false (default) → promoted outbound messages still open a one-tap approval card; nothing leaves without a human. */
-  outboundAutoSendRequiresStandingApproval: boolean;
+  // V5-Q2 (05.12.2026): `outboundAutoSendRequiresStandingApproval` was REMOVED — promoted outbound messages always open a
+  // one-tap approval card. Existing tenant rows with that key are ignored by loadRules (not deleted).
   /** [Ürün kararı] Supplier-facing outputs (RFQ e-mail / reminder, supplier portal, negotiation, confirmation, revision
    *  request, rooming list, mail headers) use the supplier-safe reference (PRJ-0042-20270312-80) instead of the project code
    *  that contains the customer name. Default true. */
@@ -201,8 +199,7 @@ export interface TenantRules extends V05BRules {
   markupBands: { lightYellow: number; yellow: number };
   /** §20.5 / P-2: kullanıcı N düzeltmesiz pazarlık taslağından sonra yöneticiye "pazarlık onay yetkisi ver" önerisi (0 = kapalı). */
   negotiationGrantSuggestAfter: number;
-  /** §20.3: müşteri iptal / kişi düşmede tedarikçi cezasının müşteriye yansıtma önerisi = ceza × (1 + bu oran). Vars. 0 (aynen). */
-  penaltyPassThroughMarkup: number;
+  // V5-Q4 (05.12.2026): `penaltyPassThroughMarkup` was REMOVED — no suggested customer charge; the admin types the amount.
   /** §20.8 müşteriye verilen belgeler: son geçerlilikten N gün önce uyarı kartı. */
   customerDocumentWarningDays: number;
   /** §20.8 vade gecikmesi kademeli hatırlatma: vadeden N gün sonra yöneticiye ikinci kart (ilk kart ekibe: collectionReminderAfterDays). */
@@ -239,7 +236,6 @@ export const DEFAULT_RULES: TenantRules = {
   automationSampleRate: 0.05,
   aiConfidenceThreshold: 0.8,
   neverAutomateKinds: ['customer_quote', 'quote_approval', 'margin_override'],
-  outboundAutoSendRequiresStandingApproval: false,
   hideCustomerFromSuppliers: true,
   fieldRoleCanSeeFinancials: false,
   guestDataRetentionDays: 730,
@@ -308,7 +304,6 @@ export const DEFAULT_RULES: TenantRules = {
   targetMarkup: 0.15,
   markupBands: { lightYellow: 0.1, yellow: 0.05 },
   negotiationGrantSuggestAfter: 20,
-  penaltyPassThroughMarkup: 0,
   customerDocumentWarningDays: 30,
   collectionReminderAdminAfterDays: 15,
 };

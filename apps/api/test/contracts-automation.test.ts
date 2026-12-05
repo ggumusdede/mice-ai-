@@ -1,7 +1,7 @@
 // §7 Adım 5 contracts (diff → decisions, biometric approval, sign → lock + commitment record) and §16 automation.
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
-  client, closeApp, login, makeApp, newTenant, ownerSql, quotableProject, resetClock, rng, twoOptions, REQUEST_TEXT, type Client, type TestApp,
+  client, closeApp, login, makeApp, newTenant, ownerSql, quotableProject, resetClock, twoOptions, REQUEST_TEXT, type Client, type TestApp,
   approvePendingQuote,
 } from './helpers.js';
 import { withSystemCtx } from '../src/context.js';
@@ -119,7 +119,7 @@ describe('contracts (Adım 5)', () => {
 });
 
 describe('automation (§16)', () => {
-  it('N clean approvals → promotion proposal; admin promotes → auto-executed with sampling; sample error demotes', async () => {
+  it('N clean approvals → promotion proposal; admin promotes; promoted outbound kinds still open a one-tap card (V5-Q2)', async () => {
     await ownerSql(`INSERT INTO automation_counters (tenant_id, action_type, threshold, sample_rate) VALUES ($1, 'rfq_send', 2, 0.05)
                     ON CONFLICT (tenant_id, action_type) DO UPDATE SET threshold = 2`, [t.tenantId]);
     const sendRfqFor = async (district: string) => {
@@ -139,24 +139,26 @@ describe('automation (§16)', () => {
     await admin.post(`/api/decisions/${promo.id}/decide`, { action: 'approve' });
     expect((await admin.get('/api/automation')).body.items.find((c: any) => c.actionType === 'rfq_send').mode).toBe('auto');
 
-    // [Ürün kararı] outbound messages are auto-sent only with the standing-approval rule (default off → still a card)
+    // V5-Q2: a promoted outbound kind ALWAYS opens a one-tap approval card — there is no setting that lets it send on its own
+    const before = T.email.sent.length;
     const held = await sendRfqFor('Üsküdar');
     expect(held.rfqs.every((r: any) => r.status === 'pending_approval')).toBe(true);
     const heldDec = (await clerk.get('/api/decisions')).body.items.find((x: any) => x.kind === 'rfq_send' && x.entityId === held.item.id);
     expect(heldDec.detail.automation).toBe('outbound_held_for_approval');
-    expect((await admin.patch('/api/rules', { outboundAutoSendRequiresStandingApproval: true })).status).toBe(200);
-    rng.value = 0; // force the ~1/20 sample
-    const before = T.email.sent.length;
-    const { rfqs } = await sendRfqFor('Sarıyer');
-    expect(rfqs.every((r: any) => r.status === 'sent')).toBe(true);
-    expect(T.email.sent.length - before).toBe(3);
-    rng.value = 0.99;
-    const sample = (await admin.get('/api/decisions')).body.items.find((d: any) => d.kind === 'audit_sample');
-    expect(sample).toBeTruthy();
-    const rej = await admin.post(`/api/decisions/${sample.id}/decide`, { action: 'reject', reason: 'yanlış tedarikçi' });
-    expect(rej.body.effects).toContain('automation_demoted:rfq_send');
-    expect((await admin.get('/api/automation')).body.items.find((c: any) => c.actionType === 'rfq_send').mode).toBe('approval');
-    await admin.patch('/api/rules', { outboundAutoSendRequiresStandingApproval: false });
+    expect(heldDec.autoExecuted).toBeFalsy();
+    expect(T.email.sent.length).toBe(before);
+    // the removed rule: PATCH refused as unknown; a legacy tenant row (kept, not deleted) is ignored on load and changes nothing
+    expect((await admin.patch('/api/rules', { outboundAutoSendRequiresStandingApproval: true })).body.error.code).toBe('UNKNOWN_RULE');
+    await ownerSql(`INSERT INTO rules (tenant_id, key, value) VALUES ($1, 'outboundAutoSendRequiresStandingApproval', 'true'::jsonb)
+                    ON CONFLICT (tenant_id, key) DO UPDATE SET value = 'true'::jsonb`, [t.tenantId]);
+    expect((await admin.get('/api/rules')).body).not.toHaveProperty('outboundAutoSendRequiresStandingApproval');
+    const held2 = await sendRfqFor('Sarıyer');
+    expect(held2.rfqs.every((r: any) => r.status === 'pending_approval')).toBe(true);
+    expect(T.email.sent.length).toBe(before);
+    // the human taps once → sent from the clerk's own address
+    const dec2 = (await clerk.get('/api/decisions')).body.items.find((x: any) => x.kind === 'rfq_send' && x.entityId === held2.item.id);
+    expect((await clerk.post(`/api/decisions/${dec2.id}/decide`, { action: 'approve' })).status).toBe(200);
+    expect(T.email.sent.slice(before).every((m) => !m.autonomous)).toBe(true);
   });
 
   it('forbidden actions can never pass the AI gate', async () => {

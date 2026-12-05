@@ -57,7 +57,7 @@ Bu işlemlerin AI aktörü için **hiçbir kod yolu yoktur** (`aiGate` ve `asser
 | `supplier_accreditation` — Tedarikçi akreditasyonu | `PATCH /api/suppliers/:id` (`status:'accredited'`) → karar; yalnızca admin karar verir (vekil **veremez**) | `supplier_accreditation` | Performans skoru, düşük skor uyarısı | DB: **`supplier_accreditation_guard`** — AI/tedarikçi/müşteri aktörü `accredited` yapamaz; CHECK `accredited ⇒ accredited_by`. Admin rolü kontrolü uygulama katmanında (`ADMIN_ONLY_DECISIONS`) |
 | `rule_change` — Kural / eşik / yetki değişikliği | `PATCH /api/rules` (admin + insan aktör; anahtarlar `DEFAULT_RULES`'a göre doğrulanır, sürümlü), `PATCH /api/users/:id` (admin; kendi yetkisini düşüremez). Otomasyon terfisi `automation_promotion` kararıyla | `rule_suggestion` (kart türü ve etkisi var; öneri üreticisi henüz yok), `automation_promotion` | Kanıtlı öneri (`rule_suggestions`) | DB: **`rules_change_guard`** — `actor_type='ai'` iken `rules` tablosuna yazılamaz. `users.authority_level` ve `automation_counters.mode` için kontrol uygulama katmanındadır (admin rotaları, `promoteAction` yalnız `isPromotable`) |
 | `record_deletion` — Kayıt silme | Yok. Durum değişikliği kullanılır (iptal/pasif/sonlandır) | — | — | `mice_app` rolünde `DELETE`/`TRUNCATE` yetkisi yok + `forbid_delete` tetikleyicisi (`MI001`) |
-| `external_message_unapproved` — Onaysız dış mesaj | Her dış mesaj insan kullanıcının gönderdiği veya onayladığı bir taslaktan çıkar | `outbound_message`, `rfq_send`, `negotiation_message`, `contract_diff` … | Taslak | Giden mesaj geçidi (`sendDraft`) tek gönderim noktasıdır; `requires_approval` taslak onaysız `DRAFT_NOT_APPROVED`. İstisna yok (v0.5 §22.2: RFQ hatırlatması da hızlı onay kartıyla) |
+| `external_message_unapproved` — Onaysız dış mesaj | Her dış mesaj insan kullanıcının gönderdiği veya onayladığı bir taslaktan çıkar | `outbound_message`, `rfq_send`, `negotiation_message`, `contract_diff` … | Taslak | Giden mesaj geçidi (`sendDraft`) tek gönderim noktasıdır; `requires_approval` taslak onaysız `DRAFT_NOT_APPROVED`. RFQ hatırlatması da hızlı onay kartıyla (v0.5 §22.2). Yalnız iki sistem bildirimi istisnadır (`SYSTEM_NOTICE_KINDS`: KVKK rıza bildirimi, yöneticiye kritik bildirim yedeği — V5-Q1); diğer otonom mesaj `AUTONOMOUS_OUTBOUND_REFUSED` + DB guard (027) |
 
 Diğer DB korumaları: **eski belge gönderim koruması** (`documents_send_guard`: `stale` belge `sent_at` alamaz) ve **teklif gönderim koruması** (`quotes_send_guard`: onaysız veya belgesi güncel olmayan teklif `sent` olamaz) — `409 DOCUMENT_STALE` / `QUOTE_NOT_APPROVED`.
 
@@ -104,6 +104,19 @@ Her AI işlemi `logAiAction()` ile `ai_actions` tablosuna yazılır: `action_typ
   proje markup'ı `targetMarkup` altındaysa kart yöneticide kalır. Sistem N (`negotiationGrantSuggestAfter`, 20) düzeltmesiz taslaktan sonra
   yöneticiye yalnız **öneri** kartı açar.
 - `supplier_rfq_reminder`: `autonomous` → `suggest`; worker taslak + hızlı onay kartı üretir.
-- [Ürün kararı] Kalan otonom gönderimler iç / yasal niteliktedir ve değiştirilmedi: kritik bildirimin yöneticiye WhatsApp yedeği ve KVKK rıza
-  bildirimi (`outbox.autonomous`). Acenta kuralı `outboundAutoSendRequiresStandingApproval` (vars. kapalı) yöneticinin kalıcı onayıyla terfi
-  etmiş dış mesajları göndermeye izin verir — §22.2 ile birlikte kaldırılması ürün sahibine sorulmalı.
+- Kalan otonom gönderimler iç / yasal niteliktedir — bkz. aşağıdaki "Sistem bildirimleri" (V5-Q1). Eski acenta kuralı
+  `outboundAutoSendRequiresStandingApproval` **kaldırıldı** (V5-Q2, 05.12.2026): terfi etmiş dış mesaj da her zaman tek dokunuşla onaya gelir.
+
+## Sistem bildirimleri — insan onayı olmadan giden tek dış mesajlar (V5-Q1, ürün sahibi kararı 05.12.2026)
+
+Ana çatı 6'nın tek istisnası; tek isimli liste `SYSTEM_NOTICE_KINDS` (`packages/shared/src/ai-authority.ts`):
+
+| Tür | Alıcı | Kanal | Neden otonom | Kod |
+|---|---|---|---|---|
+| `kvkk_consent_notice` | Misafir (veri sahibi) | E-posta | KVKK rıza bildirimi + geri çekme linki — yasal / işlemsel, satış mesajı değil | `services/guests.ts` |
+| `admin_critical_fallback` | Acentanın kendi yöneticisi | WhatsApp / SMS | Kritik push `criticalPushFallbackMinutes` içinde açılmazsa iç uyarı | `services/critical-fallback.ts` |
+
+Bunların dışında **her** giden mesaj insan onaylı taslaktır ve insanın adresinden gider. Teslim yolundaki her sağlayıcı
+`assertOutboundAllowed` çağırır: `autonomous` olup listede olmayan (veya bildirim türü yazılmamış) mesaj `403 AUTONOMOUS_OUTBOUND_REFUSED`;
+veritabanında `outbox_system_notice_guard` (migration 027) aynı kuralı tekrarlar (sahibi rol dahil). Otomasyona terfi etmiş bir karar dış
+mesaj gönderemez (`aiGate` dış mesaj türlerini her zaman karta düşürür; karar etkisi `input.auto` ile taslak göndermeyi reddeder).

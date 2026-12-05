@@ -15,6 +15,8 @@ import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { Button, Callout, DecisionBadgePill, ErrorBox, InlineError, Pill, Spinner } from '../components/ui';
 import { OneTapStrip, QuickBatchCard, isQuickCard } from '../components/QuickApproval';
+import { v5 } from '../i18n/v05a';
+import { validateCustomerPenaltyCharge } from '@mice/domain';
 
 /** Decision effects come back as machine codes (`project_assigned:<uuid>`, `rfq_sent:<id>`); show them in Turkish. */
 const EFFECT_LABELS: Record<string, string> = {
@@ -232,8 +234,16 @@ export function DecisionSheet({ decision: d, onClose, onDecided }: { decision: D
   // §17: a below-target margin can only be opened with a written reason (server: REASON_REQUIRED)
   const needsApproveReason = d.kind === 'margin_override';
   const [approveReason, setApproveReason] = useState('');
-  const approveInput = (base: Omit<DecisionInput, 'device' | 'biometric'>) => (needsApproveReason ? { ...base, reason: approveReason.trim() } : base);
-  const approveBlocked = needsApproveReason && !approveReason.trim();
+  // V5-Q4: penalty card — no suggested amount; the admin types the customer charge (required; 0 only with a reason)
+  const penaltyCharge = d.kind === 'condition_risk' && d.detail?.type === 'cancellation_penalty';
+  const [chargeAmount, setChargeAmount] = useState('');
+  const [chargeReason, setChargeReason] = useState('');
+  const chargeCheck = penaltyCharge ? validateCustomerPenaltyCharge(chargeAmount, chargeReason) : null;
+  const approveInput = (base: Omit<DecisionInput, 'device' | 'biometric'>) => {
+    if (penaltyCharge) return { ...base, edits: { ...(base.edits ?? {}), amount: chargeCheck?.ok ? chargeCheck.amount : chargeAmount }, ...(chargeReason.trim() ? { reason: chargeReason.trim() } : {}) };
+    return needsApproveReason ? { ...base, reason: approveReason.trim() } : base;
+  };
+  const approveBlocked = (needsApproveReason && !approveReason.trim()) || (penaltyCharge && !chargeCheck?.ok);
 
   const approveMode: 'webauthn' | 'dev' | 'none' = d.requiresBiometric ? (canWebauthn ? 'webauthn' : 'dev') : 'none';
   const hasDraft = d.draft && Object.keys(d.draft).length > 0;
@@ -315,6 +325,20 @@ export function DecisionSheet({ decision: d, onClose, onDecided }: { decision: D
               <div className="field">
                 <label className="field__label" htmlFor="approve-reason">{t.inbox.approveReasonLabel}</label>
                 <textarea id="approve-reason" className="input textarea" rows={3} placeholder={t.inbox.approveReasonPlaceholder} value={approveReason} onChange={(e) => setApproveReason(e.target.value)} />
+              </div>
+            ) : null}
+            {penaltyCharge ? (
+              <div className="stack stack--sm" data-testid="penalty-charge">
+                <div className="field">
+                  <label className="field__label" htmlFor="penalty-charge-amount">{v5.penalty.chargeLabel} ({String(d.detail?.currency ?? '')})</label>
+                  <input id="penalty-charge-amount" className="input" type="number" min={0} step="0.01" inputMode="decimal" required value={chargeAmount} onChange={(e) => setChargeAmount(e.target.value)} />
+                  <span className="muted small">{v5.penalty.chargeHint}</span>
+                </div>
+                <div className="field">
+                  <label className="field__label" htmlFor="penalty-charge-reason">{v5.penalty.chargeReason}</label>
+                  <textarea id="penalty-charge-reason" className="input textarea" rows={2} value={chargeReason} onChange={(e) => setChargeReason(e.target.value)} />
+                </div>
+                {chargeAmount.trim() && chargeCheck && !chargeCheck.ok ? <span className="small text-danger">{chargeCheck.message}</span> : null}
               </div>
             ) : null}
             {d.requiresBiometric ? (

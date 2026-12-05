@@ -493,7 +493,7 @@ function CustomerCancelled({ projectId }: { projectId: string }) {
             setBusy(true);
             try {
               const r = await v05aApi.penaltyEstimate(projectId, { type: 'cancellation', cancelDate: day, createCard: true });
-              toast(`${v5.penalty.sent}: ${money(r.suggestedCustomerCharge, r.baseCurrency)}`);
+              toast(`${v5.penalty.sent}: ${money(r.supplierPenaltyTotal, r.baseCurrency)}`);
               setOpen(false);
             } catch (e) { toast(errorMessage(e), 'danger'); } finally { setBusy(false); }
           }}>{v5.penalty.estimate}</Button>

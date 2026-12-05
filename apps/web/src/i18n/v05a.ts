@@ -28,8 +28,10 @@ export const v5 = {
     hint: 'Doğrulanmamış takvimden ceza hesaplanmaz.',
     days: 'Etkinliğe kalan gün (en az)', pct: 'Ceza %', addTier: 'Kademe ekle', attrition: 'Kişi / oda düşüşü',
     freePct: 'Serbest düşüş %', penaltyPct: 'Aşan kısma ceza %', verify: 'Doğrula ve kaydet', read: 'Metinden oku', saved: 'Takvim doğrulandı',
-    estimateTitle: 'Müşteri iptal etti', estimateHint: 'Tedarikçi cezası hesaplanır, müşteriye yansıtılacak tutar önerilir; karar yöneticinin.',
-    cancelDate: 'İptal tarihi', estimate: 'Cezayı hesapla ve yöneticiye gönder', sent: 'Yönetici kartı oluşturuldu',
+    estimateTitle: 'Müşteri iptal etti', estimateHint: 'Tedarikçi cezası hesaplanır; müşteriye yansıtılacak tutarı yönetici kartta kendisi yazar (öneri yok).',
+    cancelDate: 'İptal tarihi', estimate: 'Cezayı hesapla ve yöneticiye gönder', sent: 'Yönetici kartı oluşturuldu — tedarikçi cezası',
+    chargeLabel: 'Müşteriye yansıtılacak tutar', chargeHint: 'Sistem yalnız tedarikçi cezasını gösterir; tutarı siz yazın. 0 yazarsanız gerekçe zorunlu.',
+    chargeReason: 'Gerekçe (tutar 0 ise zorunlu)',
   },
   supplier: {
     accreditation: 'Akreditasyon bilgileri', warnings: 'Eksik bilgiler (yalnız uyarı)', taxOffice: 'Vergi dairesi', invoiceTitle: 'Fatura unvanı',

@@ -11,7 +11,7 @@ const LABELS: Record<string, string> = {
   markupStatus: 'Markup durumu (renk)', markupReason: 'Hedef altı gerekçesi', fxBufferSuggestion: 'Kur payı önerisi', compliance: 'Müşteri uyum kuralları',
   currencySelection: 'Para birimi seçimi', parts: 'Para birimi parçaları', band: 'Renk', belowTarget: 'Hedefin altında', target: 'Hedef',
   applied: 'Uygulandı', labels: 'Nedenler', bankSpreadPct: 'Banka farkı', bufferPct: 'Kur payı', estimate: 'Ceza hesabı', supplierPenaltyTotal: 'Tedarikçi cezası',
-  suggestedCustomerCharge: 'Müşteriye önerilen', customerHasNoCancellationClause: 'Teklifte iptal maddesi yok', unverified: 'Doğrulanmamış takvim',
+  chargeAmountRequired: 'Tutarı yönetici yazar', customerHasNoCancellationClause: 'Teklifte iptal maddesi yok', unverified: 'Doğrulanmamış takvim',
   worstMove: 'Kur hareketi', plannedProfit: 'Planlanan kâr', currentProfit: 'Güncel kâr', selfApproverId: 'Kendisi onaylar', projectedMarkup: 'Proje markup', approvalRouting: 'Onay', volumeNote: 'Hacim argümanı',
   costEur: 'Alış', saleEur: 'Satış', profitEur: 'Kâr', margin: 'Marj (Kâr ÷ Satış)', markup: 'Markup (Kâr ÷ Alış)',
   targetMarginMin: 'Hedef min. marj', amountEur: 'Tutar (EUR)', amountTry: 'Tutar (TL)', supplierName: 'Tedarikçi',

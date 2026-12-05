@@ -49,6 +49,47 @@ describe('PRD v0.5 §20 kurallar A', () => {
     expect(doc.content.parts.sort()).toEqual(['EUR', 'TRY']);
   });
 
+  it('V5-Q3 §20.1 para birimi kararı seçenek bazında: bir seçenek tek para birimi (TRY ≥%60), diğeri bölünmüş (EUR + TRY) — kart, müşteri sayfası, PDF', async () => {
+    const w = await makeWorld(S, 'v5q3');
+    await noPreference(w);
+    const room = (qty: number, nights: number, eur: number) => ({ currency: 'TRY', lines: [{ description: 'Oda (DBL, BB)', kind: 'accommodation', quantity: qty, unit: 'room_night', nights, unitPrice: eur * 48.5, vatIncluded: false, vatRate: 0.1, roomType: 'DBL', board: 'BB' }] });
+    const p = await w.flow().intake(REQUEST_TEXT, { customer: 'new' })
+      .offers({ accommodation: { moda: room(25, 2, 105), kalamis: room(20, 1, 130) }, hall: { moda: 1300 } })
+      .quote([
+        { title: 'Moda', lines: [{ kind: 'accommodation', supplier: 'moda' }, { kind: 'hall' }] },
+        { title: 'Kalamış', lines: [{ kind: 'accommodation', supplier: 'kalamis' }, { kind: 'hall' }] },
+      ]);
+    const q = p.quote;
+    const [o1, o2] = q.currencySelection.options;
+    expect(o1).toMatchObject({ optionNo: 1, mode: 'single', currency: 'TRY', reason: 'dominant_share', partCurrencies: ['TRY'] });
+    expect(o2).toMatchObject({ optionNo: 2, mode: 'split', reason: 'split' });
+    expect([...o2.partCurrencies].sort()).toEqual(['EUR', 'TRY']);
+    expect(q.currencySelection.mode).toBe('split');
+    // option 1 is NOT split (no "option 1 decides" — and option 2 is not forced into option 1's single currency either)
+    const opt1 = q.options.find((o: any) => o.optionNo === 1);
+    const opt2 = q.options.find((o: any) => o.optionNo === 2);
+    expect(opt1.parts == null || opt1.parts.map((x: any) => x.currency).join() === 'TRY').toBe(true);
+    expect(opt2.parts.map((x: any) => x.currency).sort()).toEqual(['EUR', 'TRY']);
+    // approval card: per-option currency
+    const card = await w.card('quote_approval', { entityId: q.id });
+    expect(card.detail.options.map((o: any) => o.currencyMode)).toEqual(['single', 'split']);
+    expect(card.detail.options[0].currency).toBe('TRY');
+    expect(card.detail.options[1].currency.split(' + ').sort()).toEqual(['EUR', 'TRY']);
+    await approve(w, q.id);
+    await p.flow().send();
+    // customer page: option 1 one TRY total, option 2 one total per currency
+    const view = (await w.pub.get(`/api/public/quotes/${p.quoteToken}`)).body;
+    const v1 = view.options.find((o: any) => o.optionNo === 1);
+    const v2 = view.options.find((o: any) => o.optionNo === 2);
+    expect(v1.parts == null || v1.parts.map((x: any) => x.currency).join() === 'TRY').toBe(true);
+    expect(v1.lines.every((l: any) => (l.currency ?? view.currency) === 'TRY')).toBe(true);
+    expect(v2.parts.map((x: any) => x.currency).sort()).toEqual(['EUR', 'TRY']);
+    // PDF content: option-level parts
+    const doc = (await p.docs()).find((d) => d.kind === 'quote' && d.status === 'current');
+    expect(doc.content.options[1].parts.map((x: any) => x.currency).sort()).toEqual(['EUR', 'TRY']);
+    expect((doc.content.options[0].parts ?? [{ currency: 'TRY' }]).map((x: any) => x.currency)).toEqual(['TRY']);
+  });
+
   it('V5-02 §20.1 / §20.2 müşteri isteğiyle tek para birimine birleştirme → yeni sürüm + %3 kur payı ÖNERİSİ (satışçı seçer, kartta görünür)', async () => {
     const w = await makeWorld(S, 'v502');
     await noPreference(w);
@@ -103,7 +144,7 @@ describe('PRD v0.5 §20 kurallar A', () => {
     expect((await w.cards({ kind: 'condition_risk', projectId: p.id })).filter((c) => c.detail?.type === 'fx_risk')).toHaveLength(1);
   });
 
-  it('V5-05 §20.3 ceza takvimi: AI metinden okur (önerilen) → hesaplanmaz; ekip doğrular → iptalde ceza + müşteriye önerilen tutar → yönetici kartı', async () => {
+  it('V5-05 §20.3 ceza takvimi: AI metinden okur (önerilen) → hesaplanmaz; ekip doğrular → iptalde yalnız tedarikçi cezası → yönetici kartı; müşteriye yansıtılacak tutarı yönetici yazar (V5-Q4)', async () => {
     const w = await makeWorld(S, 'v505');
     const terms = 'Etkinliğe 30 gün ve öncesi ücretsiz; 15-30 gün kala %50; 15 günden az kala %100.';
     const p = await w.flow().intake(REQUEST_TEXT, { customer: 'trusted' })
@@ -123,14 +164,20 @@ describe('PRD v0.5 §20 kurallar A', () => {
     const acc = e2.lines.find((l: any) => l.offerId === off.id);
     expect(acc.penalty).toBeCloseTo(acc.baseAmount * 0.5, 1);
     expect(e2.supplierPenaltyTotal).toBeCloseTo(acc.penalty, 1);
-    expect(e2.suggestedCustomerCharge).toBeCloseTo(acc.penalty, 1);
+    expect(e2).not.toHaveProperty('suggestedCustomerCharge'); // V5-Q4: no pass-through suggestion
     expect(e2.unverified).toBe(1);
     expect(e2.customerHasNoCancellationClause).toBe(true); // trusted customer omits payment / cancellation clauses
     const c = await w.card('condition_risk', { entityId: p.id });
     expect(c.detail.type).toBe('cancellation_penalty');
     expect(c.aiNote).toMatch(/iptal maddesi yok/);
+    expect(c.detail).not.toHaveProperty('amount');
+    expect(c.detail.supplierPenaltyTotal).toBeCloseTo(acc.penalty, 1);
+    expect(c.summary).not.toMatch(/önerilen/);
     expect((await w.decide(c, 'approve', { who: 'clerk' })).status).toBe(403);
-    const r = await w.decide(c, 'edit', { edits: { amount: 2000 } });
+    // the amount is a required field: a plain approve (no typed amount) is refused; 0 needs a reason
+    expect((await w.decide(c, 'approve')).body.error.code).toBe('CHARGE_AMOUNT_REQUIRED');
+    expect((await w.decide(c, 'approve', { edits: { amount: 0 } })).body.error.code).toBe('REASON_REQUIRED');
+    const r = await w.decide(c, 'approve', { edits: { amount: 2000 } });
     expect(r.body.effects).toContain('penalty_charge_task:2000');
     expect((await p.tasks('penalty_charge'))[0].title).toMatch(/2\.000,00 EUR/);
   });

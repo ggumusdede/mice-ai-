@@ -52,7 +52,9 @@ const draftEffect: DecisionEffect = async (ctx, d, input) => {
   const draft = await getDraftRow(ctx, draftId);
   if (d.kind === 'negotiation_message') await ctx.db.query(`UPDATE negotiation_rounds SET status = 'approved' WHERE draft_id = $1`, [draftId]);
   if (draft.to_address) {
-    await sendDraft(ctx, draftId, { approvedByDecision: true, fromUserId: draft.from_user_id ?? undefined, autonomous: input.auto });
+    // ana çatı 6 / V5-Q1–Q2: an external message is never sent by an auto-executed decision (aiGate always holds outbound kinds)
+    if (input.auto) throw forbidden('İnsan onayı olmadan dışarıya mesaj gönderilemez', 'AUTONOMOUS_OUTBOUND_REFUSED');
+    await sendDraft(ctx, draftId, { approvedByDecision: true, fromUserId: draft.from_user_id ?? undefined });
     if (d.kind === 'negotiation_message') await ctx.db.query(`UPDATE negotiation_rounds SET status = 'sent' WHERE draft_id = $1`, [draftId]);
     out.push('draft_sent');
   }

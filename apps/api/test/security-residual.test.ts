@@ -1,5 +1,5 @@
 // Regression tests for the residual-risk fixes of the security review (docs/09-guvenlik-incelemesi.md, G-15 … G-21) and the
-// configurable [Ürün kararı] defaults (TenantRules: neverAutomateKinds, outboundAutoSendRequiresStandingApproval,
+// configurable [Ürün kararı] defaults (TenantRules: neverAutomateKinds,
 // hideCustomerFromSuppliers, fieldRoleCanSeeFinancials).
 import { deflateRawSync } from 'node:zlib';
 import ExcelJS from 'exceljs';
@@ -288,13 +288,13 @@ describe('G-16 least privilege for the field role ([Ürün kararı] fieldRoleCan
   });
 });
 
-describe('§15 × §16 automation product decisions (neverAutomateKinds, outboundAutoSendRequiresStandingApproval)', () => {
+describe('§15 × §16 automation product decisions (neverAutomateKinds; outbound auto-send rule removed — V5-Q2)', () => {
   it('customer quote approval is never auto-executed nor proposed for promotion; promotion refused; rule validated', async () => {
     const t = await newTenant('sec-auto');
     const admin = client(T.app, await login(T.app, t.users.admin.email));
     const clerk = client(T.app, await login(T.app, t.users.clerk.email));
     expect((await admin.get('/api/rules')).body.neverAutomateKinds).toEqual(expect.arrayContaining(['customer_quote', 'quote_approval', 'margin_override']));
-    expect((await admin.get('/api/rules')).body.outboundAutoSendRequiresStandingApproval).toBe(false);
+    expect((await admin.get('/api/rules')).body).not.toHaveProperty('outboundAutoSendRequiresStandingApproval');
     // counter forced into auto mode (as if promoted earlier) and a promotion threshold of 1
     await ownerSql(`INSERT INTO automation_counters (tenant_id, action_type, threshold, sample_rate, mode) VALUES ($1, 'customer_quote', 1, 0.05, 'auto')
                     ON CONFLICT (tenant_id, action_type) DO UPDATE SET mode = 'auto', threshold = 1`, [t.tenantId]);

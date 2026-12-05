@@ -20,8 +20,8 @@ export const NEVER_AUTO_KINDS: ReadonlySet<DecisionKind> = new Set<DecisionKind>
 ]);
 
 /** Decision kinds whose effect sends a message outside the agency (RFQ, negotiation, option extension / follow-up,
- *  revision request). In auto mode they are only sent automatically when the tenant rule
- *  `outboundAutoSendRequiresStandingApproval` is true ([Ürün kararı]); otherwise they keep opening an approval card. */
+ *  revision request). Ana çatı 6 / V5-Q2 (05.12.2026): even after promotion they ALWAYS open a one-tap approval card —
+ *  there is no setting that lets a promoted outbound kind send on its own. */
 export const OUTBOUND_KINDS: ReadonlySet<DecisionKind> = new Set<DecisionKind>(['rfq_send', 'negotiation_message', 'outbound_message', 'contract_diff']);
 const OUTBOUND_ACTIONS: ReadonlySet<string> = new Set([
   'rfq_send', 'negotiation_message', 'option_extension_request', 'revision_request', 'customer_missing_info_question',
@@ -96,8 +96,7 @@ export async function recordAutomationOutcome(
         summary: `"${actionType}" ${t.counter.consecutiveClean} kez düzeltmesiz onaylandı. Artık otomatik yapayım mı?`,
         detail: { actionType, consecutiveClean: t.counter.consecutiveClean, threshold: t.counter.threshold, sampleRate: t.counter.sampleRate },
         aiNote: `Otomatiğe geçerse yaklaşık her ${Math.round(1 / (t.counter.sampleRate || 0.05))} işten biri örneklem denetimine gelir; hata görülürse otomatik geri dönülür.`
-          + (OUTBOUND_ACTIONS.has(actionType) && !rules.outboundAutoSendRequiresStandingApproval
-            ? ' Dış mesaj: "outboundAutoSendRequiresStandingApproval" kuralı kapalı olduğu sürece mesajlar yine tek dokunuşla onaya gelir.' : ''),
+          + (OUTBOUND_ACTIONS.has(actionType) ? ' Dış mesaj: taslak otomatik hazırlanır, gönderim her zaman tek dokunuşla onaya gelir.' : ''),
         primaryActionLabel: 'Otomatiğe al', requiredRole: 'admin',
       });
       effects.push(`automation_promotion_proposed:${actionType}`);
@@ -136,8 +135,8 @@ export async function aiGate(ctx: Ctx, actionType: AiActionType, spec: DecisionS
   if (authority !== 'suggest') throw forbidden(`aiGate yalnızca öneri türü işler içindir: ${actionType}`, 'AI_GATE_MISUSE');
   const counter = await getCounter(ctx, actionType);
   const rules = await ctx.rules();
-  // outbound message in auto mode without a standing approval ([Ürün kararı]) → still a (one-tap) human approval
-  const outboundHeld = OUTBOUND_KINDS.has(spec.kind) && !rules.outboundAutoSendRequiresStandingApproval;
+  // outbound message (V5-Q2): always a (one-tap) human approval, also after promotion
+  const outboundHeld = OUTBOUND_KINDS.has(spec.kind);
   const canAuto = counter.mode === 'auto' && !spec.forceApproval && !neverAutomated(rules, actionType, spec.kind) && !outboundHeld;
   if (!canAuto) {
     const held = counter.mode === 'auto' && outboundHeld;

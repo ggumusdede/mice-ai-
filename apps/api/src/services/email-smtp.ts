@@ -17,7 +17,7 @@ import { randomUUID } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import type { Db } from '../db/pool.js';
 import type { SmtpConfig } from '../delivery-config.js';
-import { redact, type EmailMessage, type EmailProvider } from './email.js';
+import { assertOutboundAllowed, redact, type EmailMessage, type EmailProvider } from './email.js';
 
 export interface MailOptions {
   from: string;
@@ -96,7 +96,7 @@ export function buildMail(i: BuildMailInput): MailOptions {
   const headers: Record<string, string> = { 'X-MICE-Outbox-Id': i.outboxId };
   // short reference only (PRJ-0042): the full project code contains the customer name and the header reaches suppliers too
   if (i.projectCode) headers['X-MICE-Project'] = projectReplyTag(i.projectCode).toUpperCase();
-  // RFC 3834: the pre-approved autonomous RFQ reminder / KVKK notice is machine-generated (suppresses auto-replies)
+  // RFC 3834: the allowed system notices (KVKK consent notice, V5-Q1) are machine-generated (suppresses auto-replies)
   if (i.autonomous) headers['Auto-Submitted'] = 'auto-generated';
   const replyTo = i.replyAddress && i.projectCode ? [projectReplyAddress(i.replyAddress, i.projectCode), i.from] : undefined;
   const mail: MailOptions = {
@@ -153,6 +153,7 @@ export class SmtpEmailProvider implements EmailProvider {
   }
 
   async send(db: Db, msg: EmailMessage): Promise<{ id: string }> {
+    const gate = assertOutboundAllowed(msg);
     const id = randomUUID();
     const project = await this.resolveProject(db, msg);
     const previous = project
@@ -163,15 +164,15 @@ export class SmtpEmailProvider implements EmailProvider {
     const mail = buildMail({
       outboxId: id, from: msg.from, to: msg.to, subject: msg.subject, body: msg.body, projectCode: project?.code ?? null,
       replyAddress: this.opts.replyAddress, messageIdDomain: this.opts.messageIdDomain, previousMessageId: previous,
-      envelopeFrom: this.opts.envelopeFrom, autonomous: msg.autonomous,
+      envelopeFrom: this.opts.envelopeFrom, autonomous: gate.autonomous,
     });
     const now = this.now();
     await db.query(
       `INSERT INTO outbox (id, tenant_id, draft_id, channel, from_address, to_address, subject, body, provider, autonomous, status,
-                           project_id, message_id, in_reply_to, reply_to, next_attempt_at)
-       VALUES ($1,$2,$3,'email',$4,$5,$6,$7,'smtp',$8,'queued',$9,$10,$11,$12,$13)`,
-      [id, msg.tenantId, msg.draftId ?? null, msg.from, msg.to, msg.subject, redact(msg.body, msg.secrets), msg.autonomous ?? false,
-        project?.id ?? null, mail.messageId, mail.inReplyTo ?? null, mail.replyTo?.join(', ') ?? null, now],
+                           project_id, message_id, in_reply_to, reply_to, next_attempt_at, system_notice)
+       VALUES ($1,$2,$3,'email',$4,$5,$6,$7,'smtp',$8,'queued',$9,$10,$11,$12,$13,$14)`,
+      [id, msg.tenantId, msg.draftId ?? null, msg.from, msg.to, msg.subject, redact(msg.body, msg.secrets), gate.autonomous,
+        project?.id ?? null, mail.messageId, mail.inReplyTo ?? null, mail.replyTo?.join(', ') ?? null, now, gate.systemNotice],
     );
     await db.query(
       `INSERT INTO outbox_payloads (tenant_id, outbox_id, body_enc) VALUES ($1, $2, pgp_sym_encrypt($3, $4))`,

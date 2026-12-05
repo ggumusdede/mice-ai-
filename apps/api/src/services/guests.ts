@@ -166,7 +166,7 @@ export async function publicRoomingSubmit(ctx: Ctx, projectId: string, tokenHash
         tenantId: ctx.tenantId, from: sender, to: g.email, subject: `${view.agencyName}: kişisel veri izniniz`,
         body: `Merhaba ${g.fullName},\n\n${p.code} etkinliği için bilgilerinizin sonraki etkinliklerde kullanılmasına izin verdiniz. İzninizi dilediğiniz zaman geri alabilirsiniz:\n${url}\n\n${view.agencyName}`,
         // the guest's name is personal data: redacted in the stored outbox copy as well (KVKK — only the encrypted guests row holds it)
-        secrets: [token, g.fullName], autonomous: true,
+        secrets: [token, g.fullName], autonomous: true, systemNotice: 'kvkk_consent_notice',
       });
     }
   }

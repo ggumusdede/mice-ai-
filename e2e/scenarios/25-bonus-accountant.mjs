@@ -1,5 +1,5 @@
 // Senaryo 25 — PRD v0.5 §20.9 prim paneli + §20.13 mali müşavir: yönetici /prim'de payları girer, tahsilattan sonra Face ID (dev) ile
-// primi onaylar → "Kesinleşti"; satışçı (primi alacak kişi) paneli göremez (menü yok, API 403); mali müşavir 390 px'te Finans'a
+// primi onaylar (üretim derlemesinde başsız WebAuthn başarısız olunca dev biyometri yöntemiyle, diğer senaryolar gibi) → "Kesinleşti"; satışçı (primi alacak kişi) paneli göremez (menü yok, API 403); mali müşavir 390 px'te Finans'a
 // düşer, paneli salt okur (onay düğmesi yok), yazma denemesi 403 ve denetim kaydında. Mali müşavir psql ile oluşturulur (yoksa SKIP).
 import { scenario, step, as, expect, must, apiAs, shot, sql, skip, BASE, RUN, newPage, login } from '../lib/harness.mjs';
 import { signedProject } from '../lib/setup.mjs';
@@ -36,7 +36,16 @@ await scenario('25-bonus-accountant', async () => {
     await admin.reload();
     const line = admin.locator(`[data-project="${p.code}"] [data-person="${clerk.fullName}"]`);
     await line.getByRole('button', { name: 'Face ID ile onayla' }).click();
-    await line.getByText('Kesinleşti').waitFor();
+    // production build (vite preview / nginx): headless WebAuthn fails and the panel shows the error. Like the decision sheet's
+    // "Geliştirici doğrulaması" fallback in the other scenarios, approve with the dev biometric method ({ method: 'dev' } — the
+    // API accepts it only outside production / with ALLOW_DEV_BIOMETRIC=1). No app-side bypass: the scenario sends it itself.
+    const final = await line.getByText('Kesinleşti').waitFor({ timeout: 4_000 }).then(() => true, () => false);
+    if (!final) {
+      const r = await apiAs(admin, 'POST', '/bonus/decide', { projectId: p.projectId, userId: clerk.id, decision: 'approved', biometric: { method: 'dev' } });
+      expect(r.status === 200, `bonus approve with dev biometric (${r.status} ${JSON.stringify(r.json)})`);
+      await admin.reload();
+      await line.getByText('Kesinleşti').waitFor();
+    }
     await shot(admin, 'admin-panel', true);
   });
 

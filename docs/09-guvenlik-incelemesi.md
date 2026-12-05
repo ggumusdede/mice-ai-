@@ -33,7 +33,7 @@ kırmızıya döndüğü ayrıca doğrulandı.
 | G-19 | Düşük | Postgres hata metni (kısıt / tablo adı) istemciye dönüyordu; 5xx loglarında DETAIL (satır değerleri) (kalan risk 9) | Düzeltildi |
 | G-20 | Düşük | Çok örnekli worker kurulumunda işler (otonom RFQ hatırlatması, özetler, e-posta yeniden denemesi) her örnekte çalışırdı | Düzeltildi |
 | G-21 | Düşük | Çok örnekli API'de hız sınırı örnek başına bellekte (kalan risk 2'nin ikinci yarısı) | Düzeltildi (isteğe bağlı Redis deposu) |
-| Ü-1 | **[Ürün kararı]** | Müşteri teklifi otomasyonu × §15 biyometri; terfi edilmiş dış mesajların otomatik gönderimi (kalan risk 7) | Güvenli varsayılan: `neverAutomateKinds`, `outboundAutoSendRequiresStandingApproval=false` |
+| Ü-1 | **[Ürün kararı]** | Müşteri teklifi otomasyonu × §15 biyometri; terfi edilmiş dış mesajların otomatik gönderimi (kalan risk 7) | Güvenli varsayılan: `neverAutomateKinds`; dış mesaj otomatik gönderim ayarı kaldırıldı (V5-Q2) |
 
 ## Bulgular
 
@@ -129,7 +129,8 @@ daha muhafazakâr seçenektir. Testler: `apps/api/test/security-residual.test.ts
 - **Ü-1 [Ürün kararı] otomasyon × biyometri.** `neverAutomateKinds` (varsayılan `customer_quote`, `quote_approval`,
   `margin_override`): AI eylem türü veya karar türü; `aiGate` bu türleri sayaç `auto` olsa bile onaya düşürür,
   `recordAutomationOutcome` terfi önerisi üretmez, `promoteAction` (ve eski bir terfi kartı) `NOT_PROMOTABLE` ile reddeder. §6 yapısal
-  listesi (`NEVER_AUTO_KINDS`) üstte kalır. `outboundAutoSendRequiresStandingApproval` (varsayılan **false**): **mevcut davranış
+  listesi (`NEVER_AUTO_KINDS`) üstte kalır. **V5-Q2 (05.12.2026): `outboundAutoSendRequiresStandingApproval` kaldırıldı** — terfi edilmiş
+  dış mesaj türleri her zaman tek dokunuşla onaya gelir; eski kiracı satırı yüklemede yok sayılır, PATCH `UNKNOWN_RULE`. Önceki not: `outboundAutoSendRequiresStandingApproval` (varsayılan **false**): **mevcut davranış
   doğrulandı** — terfi edilmiş dış mesaj türleri (RFQ, pazarlık, opsiyon uzatma / takip, revizyon) önceden *otomatik gönderiliyor*,
   örneklem denetimi gönderimden *sonra* yapılıyordu. Varsayılan artık daha sıkı: `auto` modda bile bu kartlar tek dokunuşla onaya
   gelir (`detail.automation='outbound_held_for_approval'`); `true` yapılırsa yöneticinin terfi kararı kalıcı onay sayılır ve eski
@@ -207,8 +208,8 @@ Durum Kasım 2026 (G-15 … G-21 sonrası):
    Satış / operasyon rolleri için alan maskeleme hâlâ ürün kararı.
 5. ~~Taslak gönderimi rol kontrolü~~ — **düzeltildi (G-16)**: yalnız taslak sahibi veya yönetici.
 6. ~~Proje kodu tedarikçiye gidiyor~~ — **düzeltildi (G-15)**, **[Ürün kararı]** `hideCustomerFromSuppliers` (varsayılan açık).
-7. ~~Müşteri teklifi otomasyonu~~ — **güvenli varsayılan (Ü-1)**, **[Ürün kararı]** `neverAutomateKinds`,
-   `outboundAutoSendRequiresStandingApproval`.
+7. ~~Müşteri teklifi otomasyonu~~ — **güvenli varsayılan (Ü-1)**, **[Ürün kararı]** `neverAutomateKinds`; dış mesaj otomatik
+   gönderim ayarı V5-Q2 ile kaldırıldı (her zaman insan onayı; otonom yalnız `SYSTEM_NOTICE_KINDS`, V5-Q1).
 8. **Rooming rıza e-postası içeriği:** misafir adı selamlamada (değişmedi). Öneri: adsız selamlama.
 9. ~~PG hata mesajları~~ — **düzeltildi (G-19)**.
 10. **Üretim loglaması:** pino JSON log artık açık (`LOG_LEVEL`); PG hataları yalnız temizlenmiş alanlarla loglanır (G-19).

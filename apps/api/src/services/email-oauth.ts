@@ -19,7 +19,7 @@
 import { randomUUID } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import type { Db } from '../db/pool.js';
-import { redact, type EmailMessage, type EmailProvider } from './email.js';
+import { assertOutboundAllowed, redact, type EmailMessage, type EmailProvider } from './email.js';
 import { buildMail, retryDelayMs, type MailOptions, type RetryResult } from './email-smtp.js';
 import { HttpError, httpCall, isRetryableStatus } from './integrations-http.js';
 import { MailboxNeedsReauth, notifyUserDirect, type OAuthTokenStore } from './mail-accounts.js';
@@ -116,6 +116,7 @@ export class OAuthEmailProvider implements EmailProvider {
   }
 
   async send(db: Db, msg: EmailMessage): Promise<{ id: string }> {
+    const gate = assertOutboundAllowed(msg);
     const account = await this.tokens.accountFor(db, msg.from);
     if (!account && this.opts.fallback !== 'hold' && this.opts.fallbackProvider) return this.opts.fallbackProvider.send(db, msg);
     const id = randomUUID();
@@ -131,10 +132,10 @@ export class OAuthEmailProvider implements EmailProvider {
     const threadId = prev && prev.provider === 'gmail_api' && String(prev.from_address).toLowerCase() === msg.from.toLowerCase() ? prev.provider_thread_id : null;
     await db.query(
       `INSERT INTO outbox (id, tenant_id, draft_id, channel, from_address, to_address, subject, body, provider, autonomous, status,
-                           project_id, message_id, in_reply_to, reply_to, next_attempt_at, provider_thread_id)
-       VALUES ($1,$2,$3,'email',$4,$5,$6,$7,'oauth',$8,'queued',$9,$10,$11,$12,$13,$14)`,
-      [id, msg.tenantId, msg.draftId ?? null, msg.from, msg.to, msg.subject, redact(msg.body, msg.secrets), msg.autonomous ?? false,
-        project?.id ?? null, messageId, prev?.message_id ?? null, replyTo?.join(', ') ?? null, now, threadId]);
+                           project_id, message_id, in_reply_to, reply_to, next_attempt_at, provider_thread_id, system_notice)
+       VALUES ($1,$2,$3,'email',$4,$5,$6,$7,'oauth',$8,'queued',$9,$10,$11,$12,$13,$14,$15)`,
+      [id, msg.tenantId, msg.draftId ?? null, msg.from, msg.to, msg.subject, redact(msg.body, msg.secrets), gate.autonomous,
+        project?.id ?? null, messageId, prev?.message_id ?? null, replyTo?.join(', ') ?? null, now, threadId, gate.systemNotice]);
     await db.query(`INSERT INTO outbox_payloads (tenant_id, outbox_id, body_enc) VALUES ($1, $2, pgp_sym_encrypt($3, $4))`,
       [msg.tenantId, id, JSON.stringify({ body: msg.body, secrets: msg.secrets ?? [] } satisfies StoredMail), this.opts.dataKey]);
     if (!account) {
@@ -220,7 +221,7 @@ export class OAuthEmailProvider implements EmailProvider {
       if (!account) {
         if (this.opts.fallback !== 'hold' && this.opts.fallbackProvider) {
           // mailbox disconnected after queueing → hand over to the configured fallback (new outbox row), close this one
-          const moved = await this.opts.fallbackProvider.send(db, { tenantId: r.tenant_id, draftId: r.draft_id, projectId: r.project_id, from: r.from_address, to: r.to_address, subject: r.subject, body: p.body, secrets: p.secrets, autonomous: r.autonomous });
+          const moved = await this.opts.fallbackProvider.send(db, { tenantId: r.tenant_id, draftId: r.draft_id, projectId: r.project_id, from: r.from_address, to: r.to_address, subject: r.subject, body: p.body, secrets: p.secrets, autonomous: r.autonomous, systemNotice: r.system_notice ?? null });
           await db.query(`UPDATE outbox SET status = 'failed', last_error = $2, next_attempt_at = NULL, failure_notified_at = $3 WHERE id = $1`, [r.id, `HANDED_OVER:${moved.id}`, now]);
           await db.query('UPDATE outbox_payloads SET body_enc = NULL, purged_at = $2 WHERE outbox_id = $1', [r.id, now]);
           out.sent++;

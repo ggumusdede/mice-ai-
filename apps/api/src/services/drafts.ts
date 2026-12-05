@@ -114,7 +114,6 @@ export interface SendOptions {
   render?: (body: string) => { body: string; secrets: string[] };
   /** sender user (defaults to the current user — the human pressing "send") */
   fromUserId?: string;
-  autonomous?: boolean;
   /** skip the approval-state check (used by decision effects that ARE the approval) */
   approvedByDecision?: boolean;
 }
@@ -124,7 +123,7 @@ export async function sendDraft(ctx: Ctx, id: string, opts: SendOptions = {}): P
   const d = await getDraftRow(ctx, id);
   if (d.status === 'sent') throw conflict('Taslak zaten gönderildi', 'DRAFT_ALREADY_SENT');
   if (d.status === 'discarded') throw conflict('Atılmış taslak gönderilemez', 'DRAFT_CLOSED');
-  if (!opts.approvedByDecision && !opts.autonomous) {
+  if (!opts.approvedByDecision) {
     const user = requireUser(ctx);
     if (d.requires_approval && d.status !== 'approved') throw conflict('Bu mesaj onay bekliyor; onaylanmadan gönderilemez', 'DRAFT_NOT_APPROVED');
     if (d.kind === 'supplier_confirmation' && !roleCan(user.role, 'confirm_supplier')) {
@@ -137,9 +136,9 @@ export async function sendDraft(ctx: Ctx, id: string, opts: SendOptions = {}): P
   const sender = fromUserId ? (await ctx.db.query('SELECT email FROM users WHERE id = $1', [fromUserId])).rows[0] : null;
   if (!sender) throw badRequest('Gönderen kullanıcı bulunamadı', undefined, 'SENDER_MISSING');
   // v0.5 S-02: a corporate WhatsApp / SMS line counts as "the human's address" only when the conversation is assigned to a
-  // person (draft owner) and the approver's name is in the message and on record. Autonomous system texts are not affected.
+  // person (draft owner) and the approver's name is in the message and on record. (Drafts are never autonomous — V5-Q1.)
   let outBody: string = d.body;
-  if ((d.channel === 'whatsapp' || d.channel === 'sms') && !opts.autonomous) {
+  if (d.channel === 'whatsapp' || d.channel === 'sms') {
     const approver = ctx.user?.fullName ?? null;
     const check = corporateChannelCheck({ assignedUserId: d.from_user_id, approverName: approver });
     if (!check.ok) throw conflict(check.message, check.code);
@@ -150,7 +149,7 @@ export async function sendDraft(ctx: Ctx, id: string, opts: SendOptions = {}): P
   const rendered = opts.render ? opts.render(outBody) : { body: outBody, secrets: [] };
   await ctx.deps.email.send(ctx.db, {
     tenantId: ctx.tenantId, draftId: d.id, channel: d.channel, from: sender.email, to: d.to_address, subject: d.subject,
-    body: rendered.body, secrets: rendered.secrets, autonomous: opts.autonomous,
+    body: rendered.body, secrets: rendered.secrets,
   });
   const { rows } = await ctx.db.query(
     `UPDATE message_drafts SET status = 'sent', sent_at = $2, sent_by = $3, from_address = $4,

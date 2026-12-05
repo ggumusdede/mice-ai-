@@ -85,9 +85,12 @@ Change the `mice_app` password in production: `ALTER ROLE mice_app PASSWORD '…
   drafts list only own drafts. **Draft sending:** `POST /api/drafts/:id/send` only by the draft owner (`from_user_id`) or the admin
   (`403 DRAFT_NOT_OWNER`).
 - **Automation (§15 × §16):** rule `neverAutomateKinds` (default `customer_quote`, `quote_approval`, `margin_override`) — no auto
-  execution, no promotion proposal, `promoteAction` refuses. Rule `outboundAutoSendRequiresStandingApproval` (default false):
-  outbound kinds (`rfq_send`, `negotiation_message`, `outbound_message`, `contract_diff`) keep opening an approval card in auto mode
-  (`detail.automation = 'outbound_held_for_approval'`); true → previous behaviour (auto-send + 1/20 sample).
+  execution, no promotion proposal, `promoteAction` refuses. Outbound kinds (`rfq_send`, `negotiation_message`, `outbound_message`,
+  `contract_diff`) ALWAYS open a one-tap approval card, also in auto mode (`detail.automation = 'outbound_held_for_approval'`); the former
+  rule `outboundAutoSendRequiresStandingApproval` was removed (V5-Q2) — legacy rows are ignored on load, PATCH → `UNKNOWN_RULE`.
+- **System notices (V5-Q1):** the only outbound messages without a human approval are `SYSTEM_NOTICE_KINDS`
+  (`kvkk_consent_notice`, `admin_critical_fallback`). Every provider calls `assertOutboundAllowed` (`403 AUTONOMOUS_OUTBOUND_REFUSED`);
+  DB trigger `outbox_system_notice_guard` (migration 027) refuses an autonomous `outbox` row without a listed `system_notice`.
 - **XLSX zip bomb (G-18):** `lib/zip-guard.ts` `assertSafeZip` in `xlsxToCsv` (offers, invoices, contracts, bank statements, public
   RFQ files) → `400 UNSAFE_ARCHIVE`.
 - **Postgres errors (G-19):** `errors.ts` maps SQLSTATEs to generic messages (no constraint / table / DETAIL); unknown → 500; logs only

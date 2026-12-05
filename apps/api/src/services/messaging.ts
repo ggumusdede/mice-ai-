@@ -18,7 +18,7 @@
 //   - [Doğrulanmalı] template approval times, per-conversation pricing and BSP choice (docs/07).
 import type { Db } from '../db/pool.js';
 import type { WhatsAppConfig, SmsConfig } from '../delivery-config.js';
-import { OutboxEmailProvider, redact, type EmailMessage } from './email.js';
+import { assertOutboundAllowed, OutboxEmailProvider, redact, type EmailMessage } from './email.js';
 import { retryDelayMs } from './email-smtp.js';
 import { HttpError, httpCall, isRetryableStatus } from './integrations-http.js';
 
@@ -49,6 +49,7 @@ export interface MessagingMessage {
   template?: MessageTemplate;
   secrets?: string[];
   autonomous?: boolean;
+  systemNotice?: EmailMessage['systemNotice'];
   waTemplate?: EmailMessage['waTemplate'];
 }
 
@@ -79,7 +80,7 @@ export class OutboxMessagingProvider implements MessagingProvider {
   send(db: Db, msg: MessagingMessage): Promise<{ id: string }> {
     return this.outbox.send(db, {
       tenantId: msg.tenantId, draftId: msg.draftId, channel: msg.channel, from: msg.from, to: msg.to, subject: null,
-      body: msg.body, secrets: msg.secrets, autonomous: msg.autonomous, projectId: msg.projectId,
+      body: msg.body, secrets: msg.secrets, autonomous: msg.autonomous, systemNotice: msg.systemNotice, projectId: msg.projectId,
     });
   }
 }
@@ -302,26 +303,28 @@ export class LiveMessagingProvider implements MessagingProvider {
   }
 
   async send(db: Db, msg: MessagingMessage): Promise<{ id: string }> {
+    assertOutboundAllowed(msg);
     const plan = await this.plan(db, msg);
     // nothing deliverable (no live channel / closed window without template): record in the outbox as before
     if (!plan) return this.outbox.send(db, msg);
     return this.enqueue(db, msg, plan, { body: msg.body, plan, secrets: msg.secrets, fallbackSms: plan.channel === 'whatsapp' && !!this.sms });
   }
 
-  private async enqueue(db: Db, msg: Pick<MessagingMessage, 'tenantId' | 'draftId' | 'projectId' | 'from' | 'to' | 'body' | 'secrets' | 'autonomous'>, plan: Plan, payload: StoredPayload): Promise<{ id: string }> {
+  private async enqueue(db: Db, msg: Pick<MessagingMessage, 'tenantId' | 'draftId' | 'projectId' | 'from' | 'to' | 'body' | 'secrets' | 'autonomous' | 'systemNotice'>, plan: Plan, payload: StoredPayload): Promise<{ id: string }> {
+    const gate = assertOutboundAllowed(msg);
     const now = this.now();
     const to = normalizeMsisdn(msg.to);
     const provider = plan.channel === 'whatsapp' ? 'whatsapp_cloud' : 'sms_http';
     const { rows } = await db.query(
-      `INSERT INTO outbox (tenant_id, draft_id, channel, from_address, to_address, subject, body, provider, autonomous, status, project_id, next_attempt_at, last_error)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+      `INSERT INTO outbox (tenant_id, draft_id, channel, from_address, to_address, subject, body, provider, autonomous, status, project_id, next_attempt_at, last_error, system_notice)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
       [msg.tenantId, msg.draftId ?? null, plan.channel, msg.from, to ?? msg.to, plan.template ? `template:${plan.template.name}` : null, redact(msg.body, msg.secrets),
-        provider, msg.autonomous ?? false, to ? 'queued' : 'failed', msg.projectId ?? null, to ? now : null, to ? null : 'INVALID_PHONE']);
+        provider, gate.autonomous, to ? 'queued' : 'failed', msg.projectId ?? null, to ? now : null, to ? null : 'INVALID_PHONE', gate.systemNotice]);
     const id = rows[0].id as string;
     if (!to) return { id };
     await db.query(`INSERT INTO outbox_payloads (tenant_id, outbox_id, body_enc) VALUES ($1, $2, pgp_sym_encrypt($3, $4))`,
       [msg.tenantId, id, JSON.stringify(payload), this.opts.dataKey]);
-    if ((this.opts.sendMode ?? 'immediate') === 'immediate') await this.attempt(db, { id, to, from: msg.from, tenantId: msg.tenantId, draftId: msg.draftId ?? null, projectId: msg.projectId ?? null, autonomous: !!msg.autonomous }, payload, 0, now);
+    if ((this.opts.sendMode ?? 'immediate') === 'immediate') await this.attempt(db, { id, to, from: msg.from, tenantId: msg.tenantId, draftId: msg.draftId ?? null, projectId: msg.projectId ?? null, autonomous: gate.autonomous }, payload, 0, now);
     return { id };
   }
 

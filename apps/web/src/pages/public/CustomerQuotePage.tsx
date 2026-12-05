@@ -46,6 +46,8 @@ export function CustomerQuotePage() {
               <header className="qopt__head">
                 <span className="qopt__no">{o.optionNo}</span>
                 <h2 className="qopt__title">{o.title}</h2>
+                {/* V5-Q3: every option has its own currency decision (single or split) */}
+                <span className="qopt__currency muted small" data-testid={`option-currency-${o.optionNo}`}>{o.parts?.length ? o.parts.map((pt) => pt.currency).join(' + ') : v.currency}</span>
               </header>
               <ul className="qopt__lines">
                 {o.lines.map((l, i) => (
