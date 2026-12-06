@@ -1,6 +1,8 @@
-// §8 İlk veri yükü — Yönetim → Veri aktarımı: templates, upload, batch list, manual verification table, commit.
+// §8 İlk veri yükü + v0.6 kuruluş yükü (≈ 20.000 kayıt) — Yönetim → Veri aktarımı: templates, upload, batch list,
+// dry-run preview, duplicate decisions ("birleştir / ayrı tut"), paged verification table, error-row download, commit.
+// Strings: i18n/v06import.ts.
 import { useState } from 'react';
-import type { ImportBatchDetail, ImportEntityName, ImportRow, ImportRowStatusName } from '@mice/shared';
+import type { ImportBatchDetail, ImportDuplicateCandidateView, ImportEntityName, ImportRow, ImportRowStatusName } from '@mice/shared';
 import { IMPORT_TEMPLATES } from '@mice/domain';
 import { api, errorMessage } from '../../api/client';
 import { importApi } from '../../api/dataImport';
@@ -8,14 +10,15 @@ import { useApi } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, Select, TextInput, type Tone } from '../../components/ui';
+import { imp } from '../../i18n/v06import';
 import {
-  ENTITY_LABEL, ENTITY_ORDER, STATUS_LABEL, approvedByEntity, commitReadiness, filterRows, groupByStatus, rowLabel,
+  ENTITY_LABEL, ENTITY_ORDER, STATUS_LABEL, approvedFromSummary, candidateLabel, groupByStatus, rowLabel, summaryReadiness,
 } from '../../lib/dataImport';
 
 const STATUS_TONE: Record<ImportRowStatusName, Tone> = { ok: 'success', warning: 'warning', error: 'danger' };
-const REVIEW_LABEL = { pending: 'Bekliyor', approved: 'Onaylandı', rejected: 'Reddedildi' } as const;
-const REVIEW_TONE: Record<keyof typeof REVIEW_LABEL, Tone> = { pending: 'neutral', approved: 'success', rejected: 'purple' };
-const BATCH_LABEL = { open: 'Açık', committed: 'İşlendi', abandoned: 'Vazgeçildi' } as const;
+const REVIEW_TONE: Record<keyof typeof imp.review, Tone> = { pending: 'neutral', approved: 'success', rejected: 'purple' };
+const PAGE = 100;
+const DUP_PAGE = 20;
 
 export function DataImportPage() {
   const { isAdmin } = useAuth();
@@ -26,19 +29,17 @@ export function DataImportPage() {
   const [label, setLabel] = useState('');
   const [windowMonths, setWindowMonths] = useState<string>('');
   const [busy, setBusy] = useState(false);
-  if (!isAdmin) return <Callout tone="warning" icon="shield">Veri aktarımını yalnızca yönetici yapar.</Callout>;
+  if (!isAdmin) return <Callout tone="warning" icon="shield">{imp.adminOnly}</Callout>;
   if (batches.error && !batches.data) return <ErrorBox error={batches.error} onRetry={() => void batches.reload()} />;
   if (!batches.data) return <Loading />;
   const months = rules.data?.initialImportWindowMonths ?? 18;
 
   return (
     <div className="stack stack--lg data-import">
-      <Callout tone="accent" icon="info" title="İlk veri yükü (PRD §8)">
-        Yalnızca son {months} ayda kapanmış projeler ve fiyatlar, satır satır elle doğrulanarak yüklenir. Hiçbir satır siz onaylamadan
-        canlı tablolara geçmez; aktarılan projeler “geçmiş” olarak işaretlenir ve aktif listelerde, karar kutusunda, takiplerde görünmez.
-      </Callout>
+      <Callout tone="accent" icon="info" title={imp.introTitle}>{imp.intro(months)}</Callout>
+      <Callout tone="neutral" icon="user" title={imp.foundingTitle}>{imp.founding}</Callout>
 
-      <Card title="Şablonlar">
+      <Card title={imp.templates}>
         <div className="table-wrap">
           <table className="table">
             <tbody>
@@ -56,21 +57,21 @@ export function DataImportPage() {
           </table>
         </div>
         <div className="row-end import-window">
-          <TextInput label="Aktarım penceresi (ay) — kural initialImportWindowMonths" type="number" min={1} max={120}
+          <TextInput label={imp.windowLabel} type="number" min={1} max={120}
             value={windowMonths || String(months)} onChange={(e) => setWindowMonths(e.target.value)} />
           <Button variant="secondary" disabled={!windowMonths || Number(windowMonths) === months} onClick={async () => {
             try {
               rules.setData(await api.rules.patch({ initialImportWindowMonths: Number(windowMonths) }));
               setWindowMonths('');
-              toast('Pencere kuralı güncellendi; açık aktarımı “Yeniden doğrula” ile kontrol edin');
+              toast(imp.windowSaved);
             } catch (x) { toast(errorMessage(x), 'danger'); }
-          }}>Kaydet</Button>
+          }}>{imp.save}</Button>
         </div>
       </Card>
 
-      <Card title="Aktarımlar" padded={false}>
+      <Card title={imp.batches} padded={false}>
         <div className="row-end import-new">
-          <TextInput label="Yeni aktarım adı" value={label} onChange={(e) => setLabel(e.target.value)} placeholder="ör. 2025 kapanmış projeler" />
+          <TextInput label={imp.newBatchLabel} value={label} onChange={(e) => setLabel(e.target.value)} placeholder={imp.newBatchPlaceholder} />
           <Button icon="plus" busy={busy} onClick={async () => {
             setBusy(true);
             try {
@@ -79,23 +80,23 @@ export function DataImportPage() {
               setSelected(b.id);
               setLabel('');
             } catch (x) { toast(errorMessage(x), 'danger'); } finally { setBusy(false); }
-          }}>Yeni aktarım</Button>
+          }}>{imp.newBatch}</Button>
         </div>
         <div className="table-wrap">
-          <table className="table table--hover" aria-label="Aktarım listesi">
-            <thead><tr><th>Ad</th><th>Durum</th><th className="num">Satır</th><th className="num">Hata</th><th className="num">Onaylı</th><th>Oluşturma</th></tr></thead>
+          <table className="table table--hover" aria-label={imp.batchListLabel}>
+            <thead><tr><th>{imp.col.name}</th><th>{imp.col.status}</th><th className="num">{imp.col.rows}</th><th className="num">{imp.col.errors}</th><th className="num">{imp.col.approved}</th><th>{imp.col.created}</th></tr></thead>
             <tbody>
               {batches.data.map((b) => (
                 <tr key={b.id} className={`is-clickable ${selected === b.id ? 'is-selected' : ''}`} onClick={() => setSelected(b.id)}>
-                  <td><button type="button" className="link-btn strong">{b.label ?? 'Adsız aktarım'}</button></td>
-                  <td><Pill tone={b.status === 'committed' ? 'success' : b.status === 'abandoned' ? 'neutral' : 'accent'}>{BATCH_LABEL[b.status]}</Pill></td>
-                  <td className="num">{b.summary?.rows ?? 0}</td>
-                  <td className="num">{b.summary?.error ?? 0}</td>
-                  <td className="num">{b.summary?.approved ?? 0}</td>
+                  <td><button type="button" className="link-btn strong">{b.label ?? imp.untitledBatch}</button></td>
+                  <td><Pill tone={b.status === 'committed' ? 'success' : b.status === 'abandoned' ? 'neutral' : 'accent'}>{imp.batchStatus[b.status]}</Pill></td>
+                  <td className="num">{(b.summary?.rows ?? 0).toLocaleString('tr-TR')}</td>
+                  <td className="num">{(b.summary?.error ?? 0).toLocaleString('tr-TR')}</td>
+                  <td className="num">{(b.summary?.approved ?? 0).toLocaleString('tr-TR')}</td>
                   <td className="small">{new Date(b.createdAt).toLocaleString('tr-TR')}</td>
                 </tr>
               ))}
-              {!batches.data.length ? <tr><td colSpan={6} className="muted">Henüz aktarım yok.</td></tr> : null}
+              {!batches.data.length ? <tr><td colSpan={6} className="muted">{imp.noBatches}</td></tr> : null}
             </tbody>
           </table>
         </div>
@@ -108,77 +109,111 @@ export function DataImportPage() {
 
 function BatchView({ id, onChanged }: { id: string; onChanged: () => void }) {
   const toast = useToast();
-  const res = useApi(() => importApi.get(id), [id]);
+  const head = useApi(() => importApi.head(id), [id]);
   const [entity, setEntity] = useState<ImportEntityName>('suppliers');
   const [filterEntity, setFilterEntity] = useState<ImportEntityName | 'all'>('all');
   const [filterStatus, setFilterStatus] = useState<ImportRowStatusName | 'all'>('all');
+  const [offset, setOffset] = useState(0);
+  const rowQuery = { entity: filterEntity === 'all' ? undefined : filterEntity, status: filterStatus === 'all' ? undefined : filterStatus, offset, limit: PAGE };
+  const rows = useApi(() => importApi.rows(id, rowQuery), [id, filterEntity, filterStatus, offset]);
+  const dups = useApi(() => importApi.rows(id, { duplicate: 'pending', limit: DUP_PAGE }), [id]);
   const [editing, setEditing] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  if (res.error && !res.data) return <ErrorBox error={res.error} onRetry={() => void res.reload()} />;
-  if (!res.data) return <Loading />;
-  const d = res.data;
+  if (head.error && !head.data) return <ErrorBox error={head.error} onRetry={() => void head.reload()} />;
+  if (!head.data) return <Loading />;
+  const d = head.data;
   const open = d.batch.status === 'open';
-  const ready = commitReadiness(d);
-  const rows = filterRows(d.rows, { entity: filterEntity, status: filterStatus });
+  const s = d.batch.summary;
+  const ready = summaryReadiness(d.batch);
+  const pv = s.preview;
   const run = async (key: string, fn: () => Promise<ImportBatchDetail | void>, ok?: string) => {
     setBusy(key);
     setError(null);
     try {
       const next = await fn();
-      if (next) res.setData(next);
+      if (next) head.setData(next);
+      else await head.reload();
+      await Promise.all([rows.reload(), dups.reload()]);
       if (ok) toast(ok);
       onChanged();
     } catch (x) { setError(errorMessage(x)); } finally { setBusy(null); }
   };
-  const s = d.batch.summary;
+  const total = rows.data?.total ?? 0;
+  const items = rows.data?.items ?? [];
 
   return (
-    <Card title={`Aktarım: ${d.batch.label ?? 'Adsız'} — ${BATCH_LABEL[d.batch.status]}`} className="import-batch"
-      actions={open ? <Button size="sm" variant="ghost" icon="refresh" busy={busy === 'reval'} onClick={() => void run('reval', () => importApi.revalidate(id))}>Yeniden doğrula</Button> : null}>
+    <Card title={imp.batchTitle(d.batch.label ?? imp.untitled, imp.batchStatus[d.batch.status])} className="import-batch"
+      actions={open ? <Button size="sm" variant="ghost" icon="refresh" busy={busy === 'reval'} onClick={() => void run('reval', () => importApi.revalidate(id))}>{imp.revalidate}</Button> : null}>
       <div className="stack">
         {open ? (
           <div className="row-end import-upload">
-            <Select label="Dosya türü" value={entity} onChange={(e) => setEntity(e.target.value as ImportEntityName)}>
+            <Select label={imp.fileKind} value={entity} onChange={(e) => setEntity(e.target.value as ImportEntityName)}>
               {ENTITY_ORDER.map((e) => <option key={e} value={e}>{ENTITY_LABEL[e]}</option>)}
             </Select>
             <span data-testid="import-upload">
-              <FileUpload disabled={busy === 'upload'} onFile={(f) => void run('upload', () => importApi.upload(id, entity, f), `${ENTITY_LABEL[entity]} yüklendi ve doğrulandı`)} />
+              <FileUpload disabled={busy === 'upload'} onFile={(f) => void run('upload', () => importApi.upload(id, entity, f), imp.uploaded(ENTITY_LABEL[entity]))} />
             </span>
+            {busy === 'upload' ? <span className="small muted" role="status">{imp.uploading}</span> : null}
           </div>
         ) : null}
         {d.files.length ? (
-          <p className="small muted">Dosyalar: {d.files.map((f) => `${ENTITY_LABEL[f.entity]} (${f.fileName}, ${f.rowCount} satır${f.unknownHeaders.length ? `, tanınmayan sütun: ${f.unknownHeaders.join(', ')}` : ''})`).join(' · ')}</p>
+          <p className="small muted">{imp.files}: {d.files.map((f) => imp.fileLine(ENTITY_LABEL[f.entity], f.fileName, f.rowCount, f.unknownHeaders)).join(' · ')}</p>
         ) : null}
-        <div className="import-stats" aria-label="Özet">
-          <Pill tone="success">Hatasız {s.ok ?? 0}</Pill> <Pill tone="warning">Uyarı {s.warning ?? 0}</Pill> <Pill tone="danger">Hata {s.error ?? 0}</Pill>{' '}
-          <Pill>Bekleyen {ready.pending}</Pill> <Pill tone="success">Onaylı {ready.approved}</Pill> <Pill tone="purple">Reddedilen {ready.rejected}</Pill>
-          {s.windowStart ? <span className="small muted"> · pencere: {s.windowStart} sonrası ({s.windowMonths} ay)</span> : null}
+
+        {pv && s.rows ? (
+          <div className="import-preview" aria-label={imp.previewTitle}>
+            <p className="small strong">{imp.previewTitle}</p>
+            <div className="row-wrap">
+              <Pill tone="success">{imp.preview.new} {pv.new.toLocaleString('tr-TR')}</Pill>{' '}
+              <Pill tone="accent">{imp.preview.merge} {pv.merge.toLocaleString('tr-TR')}</Pill>{' '}
+              <Pill tone={pv.duplicatePending ? 'warning' : 'neutral'}>{imp.preview.duplicatePending} {pv.duplicatePending.toLocaleString('tr-TR')}</Pill>{' '}
+              <Pill tone={pv.error ? 'danger' : 'neutral'}>{imp.preview.error} {pv.error.toLocaleString('tr-TR')}</Pill>
+              {pv.rejected ? <> <Pill tone="purple">{imp.preview.rejected} {pv.rejected.toLocaleString('tr-TR')}</Pill></> : null}
+            </div>
+          </div>
+        ) : null}
+        <div className="import-stats small" aria-label={imp.summaryLabel}>
+          <Pill tone="success">{imp.reviewPills.ok} {s.ok ?? 0}</Pill> <Pill tone="warning">{imp.reviewPills.warning} {s.warning ?? 0}</Pill> <Pill tone="danger">{imp.reviewPills.error} {s.error ?? 0}</Pill>{' '}
+          <Pill>{imp.reviewPills.pending} {ready.pending}</Pill> <Pill tone="success">{imp.reviewPills.approved} {ready.approved}</Pill> <Pill tone="purple">{imp.reviewPills.rejected} {ready.rejected}</Pill>
+          {s.windowStart ? <span className="small muted">{imp.window(s.windowStart, s.windowMonths ?? 18)}</span> : null}
         </div>
+        {s.error ? (
+          <div className="row-wrap">
+            <Button size="sm" variant="secondary" icon="doc" onClick={() => void importApi.errorRows(id, 'xlsx').catch((x) => toast(errorMessage(x), 'danger'))}>{imp.downloadErrors}</Button>
+            <span className="small muted">{imp.downloadErrorsHint}</span>
+          </div>
+        ) : null}
         <InlineError message={error} />
 
+        {open && (dups.data?.total ?? 0) > 0 ? (
+          <DuplicatePanel rows={dups.data!.items} total={dups.data!.total} busy={busy}
+            onMergeExact={() => void run('dup-exact', () => importApi.duplicates(id, { mergeExact: true }), imp.dupMergeExactDone)}
+            onDecide={(rowId, action, target) => void run(`dup-${rowId}`, () => importApi.duplicates(id, { decisions: [{ rowId, action, target }] }), imp.decisionSaved)} />
+        ) : null}
+
         <div className="row-end import-filters">
-          <Select label="Tür" value={filterEntity} onChange={(e) => setFilterEntity(e.target.value as ImportEntityName | 'all')}>
-            <option value="all">Tümü</option>
+          <Select label={imp.filterKind} value={filterEntity} onChange={(e) => { setFilterEntity(e.target.value as ImportEntityName | 'all'); setOffset(0); }}>
+            <option value="all">{imp.all}</option>
             {ENTITY_ORDER.map((e) => <option key={e} value={e}>{ENTITY_LABEL[e]}</option>)}
           </Select>
-          <Select label="Durum" value={filterStatus} onChange={(e) => setFilterStatus(e.target.value as ImportRowStatusName | 'all')}>
-            <option value="all">Tümü</option>
+          <Select label={imp.filterStatus} value={filterStatus} onChange={(e) => { setFilterStatus(e.target.value as ImportRowStatusName | 'all'); setOffset(0); }}>
+            <option value="all">{imp.all}</option>
             {(['ok', 'warning', 'error'] as const).map((x) => <option key={x} value={x}>{STATUS_LABEL[x]}</option>)}
           </Select>
           {open ? (
             <>
-              <Button variant="secondary" icon="check" busy={busy === 'bulk-ok'} onClick={() => void run('bulk-ok', () => importApi.review(id, { action: 'approve', statuses: ['ok'], entity: filterEntity === 'all' ? undefined : filterEntity }))}>Hatasızları onayla</Button>
-              <Button variant="secondary" icon="check" busy={busy === 'bulk-warn'} onClick={() => void run('bulk-warn', () => importApi.review(id, { action: 'approve', statuses: ['warning'], entity: filterEntity === 'all' ? undefined : filterEntity }))}>Uyarılıları onayla</Button>
+              <Button variant="secondary" icon="check" busy={busy === 'bulk-ok'} onClick={() => void run('bulk-ok', () => importApi.review(id, { action: 'approve', statuses: ['ok'], entity: filterEntity === 'all' ? undefined : filterEntity }))}>{imp.approveOk}</Button>
+              <Button variant="secondary" icon="check" busy={busy === 'bulk-warn'} onClick={() => void run('bulk-warn', () => importApi.review(id, { action: 'approve', statuses: ['warning'], entity: filterEntity === 'all' ? undefined : filterEntity }))}>{imp.approveWarn}</Button>
             </>
           ) : null}
         </div>
 
         <div className="table-wrap">
-          <table className="table import-table" aria-label="Doğrulama tablosu">
-            <thead><tr><th>Tür</th><th className="num">Satır</th><th>Kayıt</th><th>Durum</th><th>Kontroller</th><th>Doğrulama</th><th /></tr></thead>
+          <table className="table import-table" aria-label={imp.tableLabel}>
+            <thead><tr><th>{imp.th.kind}</th><th className="num">{imp.th.row}</th><th>{imp.th.record}</th><th>{imp.th.status}</th><th>{imp.th.checks}</th><th>{imp.th.review}</th><th /></tr></thead>
             <tbody>
-              {groupByStatus(rows).map((g) => [
+              {groupByStatus(items).map((g) => [
                 <tr key={`g-${g.status}`} className="import-group"><th colSpan={7}><Pill tone={STATUS_TONE[g.status]}>{STATUS_LABEL[g.status]} · {g.rows.length}</Pill></th></tr>,
                 ...g.rows.flatMap((r) => [
                   <tr key={r.id} data-row-id={r.id} className={`import-row import-row--${r.status}`}>
@@ -192,49 +227,62 @@ function BatchView({ id, onChanged }: { id: string; onChanged: () => void }) {
                           {r.issues.map((i, n) => <li key={n} className={`import-issue import-issue--${i.severity}`}>{i.message}</li>)}
                         </ul>
                       ) : <span className="muted">—</span>}
+                      {open && r.duplicate?.decision && !r.duplicate.defaulted ? (
+                        <Button size="sm" variant="ghost" onClick={() => void run(`dup-${r.id}`, () => importApi.duplicates(id, { decisions: [{ rowId: r.id, action: 'reset' }] }))}>{imp.undoDecision}</Button>
+                      ) : null}
                     </td>
-                    <td>{r.committedEntityId ? <Pill tone="success">{r.committedAction === 'linked' ? 'Bağlandı' : 'Aktarıldı'}</Pill> : <Pill tone={REVIEW_TONE[r.review]}>{REVIEW_LABEL[r.review]}</Pill>}</td>
+                    <td>{r.committedEntityId
+                      ? <Pill tone="success">{r.committedAction === 'linked' ? imp.linked : r.committedAction === 'merged' ? imp.merged : imp.imported}</Pill>
+                      : <Pill tone={REVIEW_TONE[r.review]}>{imp.review[r.review]}</Pill>}</td>
                     <td className="num nowrap">
                       {open ? (
                         <>
-                          {r.status !== 'error' && r.review !== 'approved' ? <Button size="sm" variant="ghost" icon="check" aria-label={`Satır ${r.rowNo} onayla`} onClick={() => void run(r.id, () => importApi.review(id, { action: 'approve', rowIds: [r.id] }))}>Onayla</Button> : null}
-                          {r.review !== 'rejected' ? <Button size="sm" variant="ghost" icon="x" aria-label={`Satır ${r.rowNo} reddet`} onClick={() => void run(r.id, () => importApi.review(id, { action: 'reject', rowIds: [r.id] }))}>Reddet</Button> : null}
-                          <Button size="sm" variant="ghost" aria-label={`Satır ${r.rowNo} düzenle`} onClick={() => setEditing(editing === r.id ? null : r.id)}>Düzenle</Button>
+                          {r.status !== 'error' && r.review !== 'approved' && !r.duplicate?.pending ? <Button size="sm" variant="ghost" icon="check" aria-label={imp.approveAria(r.rowNo)} onClick={() => void run(r.id, () => importApi.review(id, { action: 'approve', rowIds: [r.id] }))}>{imp.approve}</Button> : null}
+                          {r.review !== 'rejected' ? <Button size="sm" variant="ghost" icon="x" aria-label={imp.rejectAria(r.rowNo)} onClick={() => void run(r.id, () => importApi.review(id, { action: 'reject', rowIds: [r.id] }))}>{imp.reject}</Button> : null}
+                          <Button size="sm" variant="ghost" aria-label={imp.editAria(r.rowNo)} onClick={() => setEditing(editing === r.id ? null : r.id)}>{imp.edit}</Button>
                         </>
                       ) : null}
                     </td>
                   </tr>,
                   editing === r.id ? (
                     <tr key={`${r.id}-edit`} className="import-edit"><td colSpan={7}>
-                      <RowEditor row={r} onCancel={() => setEditing(null)} onSave={(input) => void run(r.id, async () => { const next = await importApi.editRow(r.id, input); setEditing(null); return next; }, 'Satır güncellendi ve yeniden doğrulandı')} />
+                      <RowEditor row={r} onCancel={() => setEditing(null)} onSave={(input) => void run(r.id, async () => { const next = await importApi.editRow(r.id, input); setEditing(null); return next; }, imp.rowSaved)} />
                     </td></tr>
                   ) : null,
                 ]),
               ])}
-              {!rows.length ? <tr><td colSpan={7} className="muted">Satır yok — bir şablon dosyası yükleyin.</td></tr> : null}
+              {!items.length && !rows.loading ? <tr><td colSpan={7} className="muted">{imp.noRows}</td></tr> : null}
             </tbody>
           </table>
         </div>
+        {total > PAGE ? (
+          <div className="row-end import-pager">
+            <span className="small muted">{imp.pager(offset + 1, Math.min(offset + PAGE, total), total)}</span>
+            <Button size="sm" variant="ghost" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE))}>{imp.prev}</Button>
+            <Button size="sm" variant="ghost" disabled={offset + PAGE >= total} onClick={() => setOffset(offset + PAGE)}>{imp.next}</Button>
+          </div>
+        ) : null}
 
-        {d.batch.status === 'committed' && d.batch.summary.committed ? (
-          <Callout tone="success" icon="check" title="Aktarım işlendi">
-            {Object.entries(d.batch.summary.committed).map(([e, c]) => `${ENTITY_LABEL[e as ImportEntityName]}: ${c!.created} yeni${c!.linked ? `, ${c!.linked} mevcut kayda bağlandı` : ''}`).join(' · ')}
+        {d.batch.status === 'committed' && s.committed ? (
+          <Callout tone="success" icon="check" title={imp.committedTitle}>
+            {Object.entries(s.committed).map(([e, c]) => imp.committedLine(ENTITY_LABEL[e as ImportEntityName], c!)).join(' · ')}
           </Callout>
         ) : null}
         {open ? (
           <div className="import-commit">
             <p className="small">
-              Aktarılacak: {Object.entries(approvedByEntity(d.rows)).map(([e, n]) => `${ENTITY_LABEL[e as ImportEntityName]} ${n}`).join(', ') || '—'}.
-              {' '}Hatalı {ready.excluded} satır aktarılmaz.{ready.reason ? ` (${ready.reason})` : ''}
+              {imp.toCommit}: {Object.entries(approvedFromSummary(d.batch)).map(([e, n]) => `${ENTITY_LABEL[e as ImportEntityName]} ${n!.toLocaleString('tr-TR')}`).join(', ') || '—'}.
+              {' '}{imp.excluded(ready.excluded)}{ready.reason ? ` (${ready.reason})` : ''}
             </p>
+            {busy === 'commit' ? <p className="small muted" role="status">{imp.committing}</p> : null}
             <div className="row-end">
               <Button variant="ghost" onClick={() => {
-                const reason = window.prompt('Vazgeçme nedeni (isteğe bağlı)') ?? undefined;
-                void run('abandon', async () => { await importApi.abandon(id, reason); await res.reload(); }, 'Aktarımdan vazgeçildi');
-              }}>Vazgeç</Button>
+                const reason = window.prompt(imp.abandonPrompt) ?? undefined;
+                void run('abandon', async () => { await importApi.abandon(id, reason); }, imp.abandoned);
+              }}>{imp.abandon}</Button>
               <Button icon="check" disabled={!ready.canCommit} busy={busy === 'commit'}
-                onClick={() => void run('commit', () => importApi.commit(id), 'Onaylı satırlar canlı kayıtlara aktarıldı')}>
-                Onaylı satırları aktar ({ready.approved})
+                onClick={() => void run('commit', () => importApi.commit(id), imp.committedToast)}>
+                {imp.commit(ready.approved)}
               </Button>
             </div>
           </div>
@@ -244,12 +292,52 @@ function BatchView({ id, onChanged }: { id: string; onChanged: () => void }) {
   );
 }
 
+/** "Birleştir / Ayrı tut" — one card per undecided row, its best candidates side by side. */
+function DuplicatePanel({ rows, total, busy, onMergeExact, onDecide }: {
+  rows: ImportRow[]; total: number; busy: string | null;
+  onMergeExact: () => void;
+  onDecide: (rowId: string, action: 'merge' | 'separate', target?: ImportDuplicateCandidateView['target']) => void;
+}) {
+  const exact = rows.filter((r) => r.duplicate?.candidates[0]?.confidence === 'exact').length;
+  return (
+    <section className="import-dups stack" aria-label={imp.dupTitle(total)}>
+      <Callout tone="warning" icon="info" title={imp.dupTitle(total)}>{imp.dupHint}</Callout>
+      {exact ? (
+        <div className="row-end">
+          <Button variant="secondary" icon="check" busy={busy === 'dup-exact'} onClick={onMergeExact}>{imp.dupMergeExact(0)}</Button>
+        </div>
+      ) : null}
+      <ul className="import-dup-list">
+        {rows.map((r) => (
+          <li key={r.id} className="import-dup" data-row-id={r.id}>
+            <div className="small">
+              <span className="strong">{ENTITY_LABEL[r.entity]} · {imp.dupRow(r.rowNo)}: {rowLabel(r)}</span>
+              {' '}<span className="muted">{imp.dupLooksLike}</span>
+            </div>
+            {r.duplicate!.candidates.map((c, n) => (
+              <div key={n} className="row-wrap import-dup__cand">
+                <Pill tone={c.confidence === 'exact' ? 'accent' : 'warning'}>{c.confidence === 'exact' ? imp.dupExact : imp.dupProbable}</Pill>
+                <span className="small">{candidateLabel(c)} <span className="muted">({c.reasonText})</span></span>
+                <Button size="sm" variant="secondary" busy={busy === `dup-${r.id}`} onClick={() => onDecide(r.id, 'merge', c.target)}>{imp.merge}</Button>
+              </div>
+            ))}
+            <div className="row-end">
+              <Button size="sm" variant="ghost" busy={busy === `dup-${r.id}`} onClick={() => onDecide(r.id, 'separate')}>{imp.separate}</Button>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {total > rows.length ? <p className="small muted">{imp.dupMore(rows.length, total)}</p> : null}
+    </section>
+  );
+}
+
 function FileUpload({ onFile, disabled }: { onFile: (f: File) => void; disabled?: boolean }) {
   return (
     <label className="btn btn--secondary file-upload">
-      <input type="file" accept=".xlsx,.csv" aria-label="Dosya yükle" disabled={disabled} className="sr-only"
+      <input type="file" accept=".xlsx,.csv" aria-label={imp.uploadAria} disabled={disabled} className="sr-only"
         onChange={(e) => { const f = e.target.files?.[0]; if (f) onFile(f); e.target.value = ''; }} />
-      Dosya yükle (XLSX / CSV)
+      {imp.upload}
     </label>
   );
 }
@@ -267,11 +355,11 @@ function RowEditor({ row, onSave, onCancel }: { row: ImportRow; onSave: (input: 
         ))}
       </div>
       {row.entity === 'suppliers' ? (
-        <Checkbox label="Akredite et (yönetici kararı — aktarımda karar kutusuna kaydedilir)" checked={accredit} onChange={setAccredit} />
+        <Checkbox label={imp.accredit} checked={accredit} onChange={setAccredit} />
       ) : null}
       <div className="row-end">
-        <Button variant="ghost" onClick={onCancel}>Vazgeç</Button>
-        <Button onClick={() => onSave({ ...v, ...(row.entity === 'suppliers' ? { accredit } : {}) })}>Kaydet ve doğrula</Button>
+        <Button variant="ghost" onClick={onCancel}>{imp.cancel}</Button>
+        <Button onClick={() => onSave({ ...v, ...(row.entity === 'suppliers' ? { accredit } : {}) })}>{imp.saveAndValidate}</Button>
       </div>
     </div>
   );

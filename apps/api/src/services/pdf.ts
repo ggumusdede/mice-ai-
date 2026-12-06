@@ -99,10 +99,12 @@ export function renderPdf(spec: PdfSpec): Promise<Buffer> {
   });
 }
 
-export function money(n: number, currency: string): string {
-  return `${n.toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
+/** (v0.6 L-1) `locale` is 'tr-TR' (default) or 'en-GB'; the English variant reads "1,234.50 EUR" / "12.5%". */
+export function money(n: number, currency: string, locale = 'tr-TR'): string {
+  return `${n.toLocaleString(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`;
 }
 
-export function pct(n: number): string {
-  return `%${(n * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}`;
+export function pct(n: number, locale = 'tr-TR'): string {
+  const v = (n * 100).toLocaleString(locale, { maximumFractionDigits: 1 });
+  return locale.startsWith('en') ? `${v}%` : `%${v}`;
 }

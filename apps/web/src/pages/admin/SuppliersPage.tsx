@@ -11,6 +11,7 @@ import { Button, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, TextInput
 import { v5 } from '../../i18n/v05a';
 import { SupplierAccreditationCard } from '../../components/SupplierAccreditationCard';
 import { SupplierBankingCard } from '../../components/SupplierBankingCard';
+import { v6 } from '../../i18n/v06ui';
 
 const STATUS_TONE: Record<string, Tone> = { candidate: 'warning', accredited: 'success', passive: 'neutral' };
 
@@ -63,7 +64,7 @@ export function SuppliersPage() {
                   <th scope="col" className="num">{t.admin.capacity}</th>
                   <th scope="col" className="num">{t.admin.performance}</th>
                   <th scope="col">{t.common.status}</th>
-                  <th scope="col"><span className="sr-only">İşlem</span></th>
+                  <th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th>
                 </tr>
               </thead>
               <tbody>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { useT } from '../i18n';
+import { getLocale, useT } from '../i18n';
 import { KvkkNotice } from './KvkkNotice';
+import { LanguageSwitch } from './LanguageSwitch';
 import type { KvkkPageKind } from '../api/pilotClient';
 
 /** Minimal layout for token pages (supplier / customer / guest) — agency branding, no app chrome. */
@@ -11,8 +12,9 @@ export function PublicLayout({ agencyName, title, subtitle, children, kvkk }: { 
     <div className="public">
       <header className="public__head">
         <div className="public__brand">
-          <span className="public__logo" aria-hidden>{(agencyName ?? 'A').slice(0, 1).toLocaleUpperCase('tr-TR')}</span>
+          <span className="public__logo" aria-hidden>{(agencyName ?? 'A').slice(0, 1).toLocaleUpperCase(getLocale())}</span>
           <span className="public__agency">{agencyName ?? ''}</span>
+          <LanguageSwitch />
         </div>
       </header>
       <main className="public__main" id="main">

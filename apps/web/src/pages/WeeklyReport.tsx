@@ -8,6 +8,7 @@ import { PageHeader } from '../components/AppShell';
 import { Sparkline } from '../components/Sparkline';
 import { Icon } from '../components/Icon';
 import { Card, ErrorBox, Loading, Pill, Stat } from '../components/ui';
+import { v6 } from '../i18n/v06ui';
 
 function addDays(iso: string, days: number) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -29,9 +30,9 @@ export function WeeklyReportPage() {
         title={t.report.title}
         actions={
           <div className="weekpicker" role="group" aria-label={t.report.week}>
-            <button type="button" className="icon-btn" aria-label="Önceki hafta" onClick={() => setWeek((w) => shiftWeek(w, -1))}><Icon name="chevronLeft" /></button>
+            <button type="button" className="icon-btn" aria-label={v6.weekly.prevWeek} onClick={() => setWeek((w) => shiftWeek(w, -1))}><Icon name="chevronLeft" /></button>
             <span className="weekpicker__label">{date(week, { day: 'numeric', month: 'short' })} – {date(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-            <button type="button" className="icon-btn" aria-label="Sonraki hafta" disabled={week >= thisWeek} onClick={() => setWeek((w) => shiftWeek(w, 1))}><Icon name="chevronRight" /></button>
+            <button type="button" className="icon-btn" aria-label={v6.weekly.nextWeek} disabled={week >= thisWeek} onClick={() => setWeek((w) => shiftWeek(w, 1))}><Icon name="chevronRight" /></button>
           </div>
         }
       />
@@ -48,7 +49,7 @@ export function WeeklyReportPage() {
                 tone={r.quoteTime.medianBusinessHours !== null && r.quoteTime.medianBusinessHours <= r.quoteTime.targetBusinessHours ? 'success' : 'warning'}
               />
               <Stat label={t.report.onTarget} value={pct(r.quoteTime.onTargetRate, 0)} />
-              <Stat label={t.report.customerWait} value={t.report.hours(r.quoteTime.customerWaitHours)} sub="Ayrı satır (§17.10)" />
+              <Stat label={t.report.customerWait} value={t.report.hours(r.quoteTime.customerWaitHours)} sub={v6.weekly.separateRow} />
             </div>
             {r.quoteTime.medianBusinessHours !== null ? (
               <div className="meter" aria-hidden>
@@ -114,11 +115,11 @@ export function WeeklyReportPage() {
           </Card>
 
           {/* docs/12 plan 5: haftalık "kapora önce" istisnaları — tek satır özet, ayrıntı ayrı ekranda */}
-          <Card title="Kapora önce istisnaları" actions={<Link to="/kapora-istisnalari" className="small">Listeyi aç</Link>}>
+          <Card title={v6.weekly.depositTitle} actions={<Link to="/kapora-istisnalari" className="small">{v6.weekly.openList}</Link>}>
             <p className="small" data-testid="weekly-deposit-exceptions">
               {r.depositExceptions?.count
-                ? `${r.depositExceptions.count} istisna · ${r.depositExceptions.approved} onaylı · ${r.depositExceptions.pending} bekliyor · toplam ${money(r.depositExceptions.totalBase, r.depositExceptions.baseCurrency)}`
-                : 'Bu hafta kapora gelmeden yapılan ödeme yok.'}
+                ? v6.weekly.depositSummary(r.depositExceptions.count, r.depositExceptions.approved, r.depositExceptions.pending, money(r.depositExceptions.totalBase, r.depositExceptions.baseCurrency))
+                : v6.weekly.depositNone}
             </p>
           </Card>
 

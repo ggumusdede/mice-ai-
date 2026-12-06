@@ -2,7 +2,8 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
 import { AppShell } from './components/AppShell';
 import { Button, Loading } from './components/ui';
-import { useT } from './i18n';
+import { useLang, useT } from './i18n';
+import { Fragment } from 'react';
 import { LoginPage, SsoReturnPage } from './pages/Login';
 import { BonusPage } from './pages/BonusPage';
 import { useAuth as useAuthV05b } from './auth/AuthContext';
@@ -55,7 +56,11 @@ function RequireAuth() {
 }
 
 export function App() {
+  const { lang } = useLang();
+  const t = useT();
   return (
+    // v0.6 L-1: keyed by language → every screen re-reads its dictionaries after a switch (auth / router state stay mounted)
+    <Fragment key={lang}>
     <Routes>
       {/* Public token pages — no login, minimal layout (§10, §7 Adım 4/6/8, §17.7, §17.9) */}
       <Route path="/s/rfq/:token" element={<SupplierRfqPage />} />
@@ -98,10 +103,11 @@ export function App() {
             <Route path="ekip" element={<TeamPage />} />
             <Route path="devir" element={<HandoverPage />} />
           </Route>
-          <Route path="*" element={<EmptyState icon="info" title="Sayfa bulunamadı" />} />
+          <Route path="*" element={<EmptyState icon="info" title={t.common.pageNotFound} />} />
         </Route>
       </Route>
     </Routes>
+    </Fragment>
   );
 }
 

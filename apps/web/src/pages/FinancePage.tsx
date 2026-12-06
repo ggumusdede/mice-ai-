@@ -13,6 +13,7 @@ import { PageHeader } from '../components/AppShell';
 import { useToast } from '../components/Toast';
 import { ManualMatchAction, MarkPaidAction, ReconcileAction, entryLabel } from '../components/FinanceActions';
 import { Button, Callout, Card, ErrorBox, FilePicker, InlineError, Loading, Pill, Segmented, Stat, TextInput, type Tone } from '../components/ui';
+import { v6 } from '../i18n/v06ui';
 
 const TX_TONE: Record<string, Tone> = { matched: 'success', suggested: 'warning', unmatched: 'danger', ignored: 'neutral' };
 type TxFilter = 'all' | BankTransaction['status'];
@@ -32,8 +33,8 @@ export function FinancePage() {
   return (
     <ReadOnlyCtx.Provider value={readOnly}>
     <div className="page finance-page">
-      {readOnly ? <Callout tone="neutral" icon="shield">Salt okuma: mali müşavir görünümü — değişiklik yapılamaz.</Callout> : null}
-      <PageHeader title={t.finance.pageTitle} subtitle={t.finance.pageSubtitle} actions={isAdmin || readOnly ? <Link to="/kapora-istisnalari" className="btn btn--ghost btn--sm">Kapora önce istisnaları</Link> : undefined} />
+      {readOnly ? <Callout tone="neutral" icon="shield">{v6.finPage.readOnly}</Callout> : null}
+      <PageHeader title={t.finance.pageTitle} subtitle={t.finance.pageSubtitle} actions={isAdmin || readOnly ? <Link to="/kapora-istisnalari" className="btn btn--ghost btn--sm">{v6.finPage.depositExceptions}</Link> : undefined} />
       <div className="stack stack--lg">
         <BankCard entries={entries.data ?? []} kindLabel={kindLabel} onChanged={() => void entries.reload()} />
         <div className="grid-2 grid-2--top">
@@ -220,7 +221,7 @@ function Commissions({ entries, onChanged }: { entries: FinanceEntry[] | undefin
         <div className="table-wrap">
           <table className="table">
             <thead>
-              <tr><th scope="col">{t.finance.reference}</th><th scope="col">{t.finance.invoiceNo}</th><th scope="col" className="num">{t.common.amount}</th><th scope="col">{t.common.status}</th><th scope="col"><span className="sr-only">İşlem</span></th></tr>
+              <tr><th scope="col">{t.finance.reference}</th><th scope="col">{t.finance.invoiceNo}</th><th scope="col" className="num">{t.common.amount}</th><th scope="col">{t.common.status}</th><th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th></tr>
             </thead>
             <tbody>
               {list.map((e) => (

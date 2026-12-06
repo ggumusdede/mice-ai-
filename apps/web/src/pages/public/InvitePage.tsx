@@ -8,16 +8,11 @@ import { useApi } from '../../api/hooks';
 import { pilotApi } from '../../api/pilotClient';
 import { startSso } from '../../api/v05bClient';
 import { useAuth } from '../../auth/AuthContext';
-import { useT } from '../../i18n';
+import { getLocale, useT } from '../../i18n';
 import { registerBiometric, webauthnSupported } from '../../lib/webauthn';
 import { PublicLayout } from '../../components/PublicLayout';
 import { Button, Callout, EmptyState, InlineError, Loading, TextInput } from '../../components/ui';
-
-const GONE: Record<string, string> = {
-  INVITE_USED: 'Bu davet bağlantısı zaten kullanıldı. Şifrenizle giriş yapabilirsiniz.',
-  INVITE_EXPIRED: 'Davet bağlantısının süresi doldu. Yöneticinizden yeni bir davet isteyin.',
-  INVITE_REVOKED: 'Bu davet bağlantısı geçersiz (yenisi gönderilmiş olabilir).',
-};
+import { v6 } from '../../i18n/v06ui';
 
 export function InvitePage() {
   const t = useT();
@@ -35,26 +30,25 @@ export function InvitePage() {
   if (res.error && !res.data && !accepted) {
     const code = res.error instanceof ApiClientError ? res.error.code : '';
     return (
-      <PublicLayout title="Davet">
-        <EmptyState icon="link" title={GONE[code] ?? t.publicPages.invalidLink}>
-          <Button onClick={() => nav('/giris')}>Girişe git</Button>
+      <PublicLayout title={v6.invite.title}>
+        <EmptyState icon="link" title={v6.invite.gone[code] ?? t.publicPages.invalidLink}>
+          <Button onClick={() => nav('/giris')}>{v6.invite.toLogin}</Button>
         </EmptyState>
       </PublicLayout>
     );
   }
-  if (!res.data) return <PublicLayout title="Davet"><Loading /></PublicLayout>;
+  if (!res.data) return <PublicLayout title={v6.invite.title}><Loading /></PublicLayout>;
   const v = res.data;
 
   if (accepted) {
     return (
-      <PublicLayout agencyName={v.agencyName} title="Hesabınız açıldı">
+      <PublicLayout agencyName={v.agencyName} title={v6.invite.created}>
         <div className="stack">
-          <Callout tone="success" icon="check">Şifreniz kaydedildi, giriş yaptınız.</Callout>
+          <Callout tone="success" icon="check">{v6.invite.saved}</Callout>
           <p>
-            Para, sözleşme ve müşteri teklifi onayları <strong>Face ID / cihaz anahtarı</strong> ister. Bu cihazı şimdi ekleyin
-            (telefonda ve bilgisayarda ayrı ayrı).
+            {v6.invite.bioBefore}<strong>{v6.invite.bioIntro}</strong>{v6.invite.bioAfter}
           </p>
-          {bioDone ? <Callout tone="success" icon="check">Face ID / cihaz anahtarı eklendi.</Callout> : null}
+          {bioDone ? <Callout tone="success" icon="check">{v6.invite.bioAdded}</Callout> : null}
           <InlineError message={error} />
           <div className="row">
             {!bioDone && webauthnSupported() ? (
@@ -68,11 +62,11 @@ export function InvitePage() {
                 } finally {
                   setBusy(false);
                 }
-              }}>Face ID / cihaz anahtarı ekle</Button>
+              }}>{v6.invite.bioAdd}</Button>
             ) : null}
-            <Button variant={bioDone ? 'primary' : 'ghost'} onClick={() => nav('/', { replace: true })}>{bioDone ? 'Uygulamaya geç' : 'Şimdilik geç'}</Button>
+            <Button variant={bioDone ? 'primary' : 'ghost'} onClick={() => nav('/', { replace: true })}>{bioDone ? v6.invite.goApp : v6.invite.skip}</Button>
           </div>
-          {!webauthnSupported() ? <p className="muted small">Bu tarayıcı Face ID / cihaz anahtarını desteklemiyor; uygulamayı telefonunuzda HTTPS adresinden açıp menüden ekleyin.</p> : null}
+          {!webauthnSupported() ? <p className="muted small">{v6.invite.bioUnsupported}</p> : null}
         </div>
       </PublicLayout>
     );
@@ -82,7 +76,7 @@ export function InvitePage() {
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     if (problem) return setError(problem);
-    if (password !== password2) return setError('Şifreler aynı değil');
+    if (password !== password2) return setError(v6.invite.mismatch);
     setBusy(true);
     setError(null);
     try {
@@ -98,26 +92,26 @@ export function InvitePage() {
   };
 
   return (
-    <PublicLayout agencyName={v.agencyName} title={v.purpose === 'bootstrap' ? 'Yönetici hesabını kurun' : 'Ekibe katılın'}
+    <PublicLayout agencyName={v.agencyName} title={v.purpose === 'bootstrap' ? v6.invite.setupAdmin : v6.invite.joinTeam}
       subtitle={<>{v.fullName} · {v.email} · {t.role[v.role]}</>}>
       {v.passwordLoginEnabled ? (
         <form className="stack" onSubmit={submit} noValidate>
-          <TextInput label="Yeni şifre" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
-            hint={`En az ${PASSWORD_MIN_LENGTH} karakter, harf ve rakam; e-posta adınızı içermesin.`} required />
-          <TextInput label="Yeni şifre (tekrar)" type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} required />
+          <TextInput label={v6.invite.newPassword} type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)}
+            hint={v6.invite.passwordHint(PASSWORD_MIN_LENGTH)} required />
+          <TextInput label={v6.invite.newPassword2} type="password" autoComplete="new-password" value={password2} onChange={(e) => setPassword2(e.target.value)} required />
           {problem ? <p className="muted small">{problem}</p> : null}
           <InlineError message={error} />
-          <Button type="submit" busy={busy} disabled={!password || !!problem || password !== password2}>Şifreyi kaydet ve giriş yap</Button>
+          <Button type="submit" busy={busy} disabled={!password || !!problem || password !== password2}>{v6.invite.submit}</Button>
         </form>
-      ) : <Callout>Bu acentada giriş Google / Microsoft hesabıyla yapılır.</Callout>}
+      ) : <Callout>{v6.invite.ssoOnly}</Callout>}
       {v.ssoProviders.length ? (
         <div className="stack mt-xs">
-          <p className="muted small">veya aynı e-posta adresiyle ({v.email}) şirket hesabınızla girin — davet otomatik kabul edilir:</p>
-          {v.ssoProviders.includes('google') ? <Button variant="secondary" onClick={() => void startSso('google')}>Google ile devam et</Button> : null}
-          {v.ssoProviders.includes('microsoft') ? <Button variant="secondary" onClick={() => void startSso('microsoft')}>Microsoft ile devam et</Button> : null}
+          <p className="muted small">{v6.invite.orSso(v.email)}</p>
+          {v.ssoProviders.includes('google') ? <Button variant="secondary" onClick={() => void startSso('google')}>{v6.invite.google}</Button> : null}
+          {v.ssoProviders.includes('microsoft') ? <Button variant="secondary" onClick={() => void startSso('microsoft')}>{v6.invite.microsoft}</Button> : null}
         </div>
       ) : null}
-      <p className="muted small">Bağlantı tek kullanımlıktır; {new Date(v.expiresAt).toLocaleString('tr-TR')} tarihine kadar geçerlidir.</p>
+      <p className="muted small">{v6.invite.singleUse(new Date(v.expiresAt).toLocaleString(getLocale()))}</p>
     </PublicLayout>
   );
 }

@@ -8,6 +8,7 @@ import { Button, Callout, Card, Checkbox, CopyLink, EmptyState, InlineError, Pil
 import { useProject } from './ProjectContext';
 import { unitLabel } from '../../components/OfferLinesEditor';
 import { supplierName, useSuppliers } from './useSuppliers';
+import { v6 } from '../../i18n/v06ui';
 
 export function ItemsTab() {
   const t = useT();
@@ -145,7 +146,7 @@ function ItemRfqCard({ item }: { item: ServiceItemDetail }) {
         <div className="table-wrap">
           <table className="table table--compact">
             <caption className="table__caption">{t.items.rfqs}</caption>
-            <thead><tr><th scope="col">{t.offers.supplier}</th><th scope="col">{t.common.status}</th><th scope="col">{t.publicPages.deadline}</th><th scope="col">{t.common.reason}</th><th scope="col"><span className="sr-only">İşlem</span></th></tr></thead>
+            <thead><tr><th scope="col">{t.offers.supplier}</th><th scope="col">{t.common.status}</th><th scope="col">{t.publicPages.deadline}</th><th scope="col">{t.common.reason}</th><th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th></tr></thead>
             <tbody>
               {item.rfqs.map((r) => (
                 <tr key={r.id}>

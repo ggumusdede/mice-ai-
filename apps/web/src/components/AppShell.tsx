@@ -2,7 +2,8 @@ import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { useState, type ReactNode } from 'react';
 import type { Role } from '@mice/shared';
 import { useAuth } from '../auth/AuthContext';
-import { useT } from '../i18n';
+import { getLocale, useT } from '../i18n';
+import { LanguageSwitch } from './LanguageSwitch';
 import { Icon, type IconName } from './Icon';
 import { BottomSheet } from './BottomSheet';
 import { Button, Callout } from './ui';
@@ -13,6 +14,7 @@ import { useOfflineQueue } from '../lib/OfflineQueueProvider';
 import { PushToggle } from './PushToggle';
 import { PasswordChange } from './PasswordChange';
 import { MailAccountConnect } from './MailAccountConnect';
+import { v6 } from '../i18n/v06ui';
 
 /** every staff role except the read-only accountant (v0.5 §20.13: finance + bonus only) */
 const STAFF: Role[] = ['admin', 'clerk_sales', 'clerk_ops', 'field', 'finance', 'signatory'];
@@ -34,10 +36,10 @@ export function AppShell() {
     { to: '/saha', label: t.nav.field, icon: 'field', roles: STAFF },
     { to: '/finans', label: t.nav.finance, icon: 'doc', roles: ['admin', 'finance', 'accountant'] },
     // v0.5 §20.9: bonus panel — only the owner / admin and the read-only accountant
-    { to: '/prim', label: 'Prim', icon: 'chart', roles: ['admin', 'accountant'] },
+    { to: '/prim', label: v6.shell.bonus, icon: 'chart', roles: ['admin', 'accountant'] },
     { to: '/rapor', label: t.nav.report, icon: 'chart', roles: ['admin'] }, // GET /api/reports/weekly is admin-only
     { to: '/yonetim', label: t.nav.admin, icon: 'settings', roles: ['admin'] },
-    { to: '/benim', label: 'Benim panom', icon: 'user', roles: STAFF }, // v0.5 S-10: own figures only
+    { to: '/benim', label: v6.shell.myPanel, icon: 'user', roles: STAFF }, // v0.5 S-10: own figures only
   ];
   const visible = nav.filter((n) => !n.roles || (user && n.roles.includes(user.role)));
   const canCreate = !!user && ['admin', 'clerk_sales', 'clerk_ops'].includes(user.role);
@@ -51,8 +53,8 @@ export function AppShell() {
 
   return (
     <div className={`shell ${wide ? 'shell--wide' : ''}`}>
-      <a href="#main" className="skip-link">İçeriğe geç</a>
-      <aside className="sidebar" aria-label="Ana menü">
+      <a href="#main" className="skip-link">{v6.shell.skip}</a>
+      <aside className="sidebar" aria-label={v6.shell.mainMenu}>
         <div className="sidebar__brand">
           <img src="/icon.svg" alt="" width={28} height={28} />
           <div>
@@ -75,6 +77,7 @@ export function AppShell() {
           ))}
         </nav>
         <div className="sidebar__foot">
+          <div className="sidebar__lang"><span>{t.lang.label}</span><LanguageSwitch /></div>
           {!q.online || q.pending.length ? (
             <div className="sidebar__offline">
               <Icon name={q.online ? 'cloud' : 'cloudOff'} size={16} />
@@ -85,7 +88,7 @@ export function AppShell() {
             <span className="avatar" aria-hidden>{initials(user?.fullName)}</span>
             <span className="sidebar__user-text">
               <span className="sidebar__user-name">{user?.fullName}</span>
-              <span className="sidebar__user-role">{user ? t.role[user.role] : ''}{isDelegate ? ' · Vekil' : ''}</span>
+              <span className="sidebar__user-role">{user ? t.role[user.role] : ''}{isDelegate ? ` · ${v6.shell.delegate}` : ''}</span>
             </span>
           </button>
         </div>
@@ -95,7 +98,7 @@ export function AppShell() {
         <Outlet />
       </main>
 
-      <nav className="tabbar" aria-label="Ana menü">
+      <nav className="tabbar" aria-label={v6.shell.mainMenu}>
         {tabs.map((n) => (
           <NavLink key={n.to} to={n.to} end={n.end || n.to === '/projeler'} className={({ isActive }) => `tabbar__link ${n.to === '/projeler/yeni' ? 'tabbar__link--new' : ''} ${isActive ? 'is-active' : ''}`}>
             {n.to === '/projeler/yeni' ? <span className="tabbar__plus" aria-hidden><Icon name="plus" size={20} /></span> : <Icon name={n.icon} size={22} />}
@@ -110,6 +113,7 @@ export function AppShell() {
 
       <BottomSheet open={profileOpen} onClose={() => setProfileOpen(false)} title={user?.fullName ?? ''}>
         <p className="muted">{user?.email} · {user ? t.role[user.role] : ''}</p>
+        <div className="row-between"><span className="muted small">{t.lang.current}</span><LanguageSwitch /></div>
         {isDelegate ? <Callout tone="purple" icon="shield">{t.inbox.delegationMarker}</Callout> : null}
         {overflow.length ? (
           <nav className="sheet-nav" aria-label={t.nav.more}>
@@ -169,7 +173,7 @@ export function AppShell() {
 
 function initials(name?: string | null) {
   if (!name) return '·';
-  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toLocaleUpperCase('tr-TR')).join('');
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]?.toLocaleUpperCase(getLocale())).join('');
 }
 
 export function PageHeader({ title, subtitle, actions, large = true }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; large?: boolean }) {

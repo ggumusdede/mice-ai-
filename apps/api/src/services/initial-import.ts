@@ -4,14 +4,18 @@
 // Imported projects are `historical` (closed / lost, closed_at set): no active list, inbox, follow-up, ops-calendar or
 // worker job picks them up, but similar projects / know-how, price-history medians, supplier scores and the rule-suggestion
 // generator read them like any other closed project. Batches are never deleted: open → committed | abandoned.
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import ExcelJS from 'exceljs';
 import {
-  IMPORT_COMMIT_ORDER, IMPORT_ENTITIES, IMPORT_TEMPLATES, cellText, historicalProjectCode, importNaturalKey, importWindowStart,
-  localDate, matchHeaders, matchSalesOwner, normalizeImportRow, normalizeName, parseCsv, rowStatus, slugTr, supplierScore,
-  type ImportCell, type ImportEntity, type ImportIssue,
+  DuplicateIndex, IMPORT_COMMIT_ORDER, IMPORT_ENTITIES, IMPORT_TEMPLATES, cellText, companyKey, describeCandidate, headerKey, historicalProjectCode,
+  importNaturalKey, importWindowStart, isDedupEntity, localDate, matchHeaders, matchSalesOwner, normalizeEmail, normalizeImportRow,
+  normalizeName, normalizePhone, parseCsv, rowStatus, slugTr, supplierScore,
+  type DedupKind, type DedupRecord, type ImportCell, type ImportDedupEntity, type ImportEntity, type ImportIssue,
 } from '@mice/domain';
-import type { ImportBatch, ImportBatchDetail, ImportFile, ImportReviewRequest, ImportRow, ImportSummary } from '@mice/shared';
+import type {
+  ImportBatch, ImportBatchDetail, ImportDuplicateCandidateView, ImportDuplicateRequest, ImportDuplicateTarget, ImportDuplicateView, ImportFile,
+  ImportPreviewCounts, ImportReviewRequest, ImportRow, ImportRowsPage, ImportSummary,
+} from '@mice/shared';
 import type { Ctx } from '../context.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { assertSafeZip } from '../lib/zip-guard.js';
@@ -21,7 +25,15 @@ import { currentFx, type FxSnapshot } from './fx.js';
 import { projectRealizedFx } from './realized-fx.js';
 import { nextSeq } from './projects.js';
 
-export const MAX_IMPORT_ROWS = 5000;
+/** v0.6: one file may hold the whole founding load of an entity (≈ 20.000 kişi / tedarikçi). */
+export const MAX_IMPORT_ROWS = 25_000;
+/** rows per multi-row INSERT / UPDATE statement (staging, validation write-back, commit) */
+const CHUNK = 1000;
+const ENTITY_SQL_ORDER = `ARRAY['suppliers','customers','projects','service_lines','price_points','channel_prices','finance_movements','contacts']`;
+
+async function inChunks<T>(items: T[], fn: (chunk: T[]) => Promise<unknown>, size = CHUNK): Promise<void> {
+  for (let i = 0; i < items.length; i += size) await fn(items.slice(i, i + size));
+}
 
 const iso = (v: unknown): string | null => (v == null ? null : v instanceof Date ? v.toISOString() : String(v));
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -121,10 +133,11 @@ function mapFile(r: Row): ImportFile {
   return { id: r.id, entity: r.entity, fileName: r.file_name, rowCount: r.row_count, unknownHeaders: r.unknown_headers ?? [], createdAt: iso(r.created_at)! };
 }
 function mapRow(r: Row): ImportRow {
+  const { duplicate, ...resolved } = (r.resolved ?? {}) as Record<string, unknown> & { duplicate?: ImportDuplicateView };
   return {
     id: r.id, fileId: r.file_id, entity: r.entity, rowNo: r.row_no, input: r.input ?? {}, data: r.data ?? {}, status: r.status,
-    issues: r.issues ?? [], review: r.review, resolved: r.resolved ?? {}, committedEntityId: r.committed_entity_id ?? null,
-    committedAction: r.committed_action ?? null,
+    issues: r.issues ?? [], review: r.review, resolved, committedEntityId: r.committed_entity_id ?? null,
+    committedAction: r.committed_action ?? null, duplicate: duplicate ?? null,
   };
 }
 
@@ -138,17 +151,48 @@ function assertOpen(b: Row): void {
 }
 
 async function activeRows(ctx: Ctx, batchId: string): Promise<Row[]> {
-  const order = `array_position(ARRAY['suppliers','customers','projects','service_lines','price_points','channel_prices','finance_movements'], r.entity)`;
+  const order = `array_position(${ENTITY_SQL_ORDER}, r.entity)`;
   return (await ctx.db.query(
     `SELECT r.* FROM import_rows r JOIN import_files f ON f.id = r.file_id AND f.superseded_at IS NULL
       WHERE r.batch_id = $1 ORDER BY ${order}, r.row_no`, [batchId])).rows;
 }
 
-export async function getBatchDetail(ctx: Ctx, id: string): Promise<ImportBatchDetail> {
+export interface DetailOptions { rows?: 'all' | 'none' }
+
+/** `rows: 'none'` (v0.6, large batches): batch + files + summary only; rows come page by page from listImportRows. */
+export async function getBatchDetail(ctx: Ctx, id: string, opts: DetailOptions = {}): Promise<ImportBatchDetail> {
   assertImportAdmin(ctx);
   const b = await batchRow(ctx, id);
   const files = (await ctx.db.query('SELECT * FROM import_files WHERE batch_id = $1 AND superseded_at IS NULL ORDER BY created_at', [id])).rows;
-  return { batch: mapBatch(b), files: files.map(mapFile), rows: (await activeRows(ctx, id)).map(mapRow) };
+  return { batch: mapBatch(b), files: files.map(mapFile), rows: opts.rows === 'none' ? [] : (await activeRows(ctx, id)).map(mapRow) };
+}
+
+export interface RowFilter {
+  entity?: ImportEntity; status?: 'ok' | 'warning' | 'error'; review?: 'pending' | 'approved' | 'rejected';
+  duplicate?: 'pending' | 'any'; q?: string; offset?: number; limit?: number;
+}
+
+/** v0.6: one page of the verification table — errors first, then warnings (what needs a human comes first). */
+export async function listImportRows(ctx: Ctx, batchId: string, f: RowFilter): Promise<ImportRowsPage> {
+  assertImportAdmin(ctx);
+  await batchRow(ctx, batchId);
+  const where = ['r.batch_id = $1'];
+  const p: unknown[] = [batchId];
+  const add = (sql: string, v: unknown) => { p.push(v); where.push(sql.replace('?', `$${p.length}`)); };
+  if (f.entity) add('r.entity = ?', f.entity);
+  if (f.status) add('r.status = ?', f.status);
+  if (f.review) add('r.review = ?', f.review);
+  if (f.duplicate === 'pending') where.push(`(r.resolved->'duplicate'->>'pending')::boolean`);
+  if (f.duplicate === 'any') where.push(`jsonb_array_length(COALESCE(r.resolved->'duplicate'->'candidates', '[]'::jsonb)) > 0`);
+  if (f.q?.trim()) add(`r.input::text ILIKE ?`, `%${f.q.trim().replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+  const limit = Math.min(Math.max(f.limit ?? 100, 1), 500);
+  const offset = Math.max(f.offset ?? 0, 0);
+  const from = `FROM import_rows r JOIN import_files fl ON fl.id = r.file_id AND fl.superseded_at IS NULL WHERE ${where.join(' AND ')}`;
+  const total = Number((await ctx.db.query(`SELECT count(*)::int AS n ${from}`, p)).rows[0].n);
+  const rows = (await ctx.db.query(
+    `SELECT r.* ${from} ORDER BY array_position(ARRAY['error','warning','ok'], r.status), array_position(${ENTITY_SQL_ORDER}, r.entity), r.row_no
+      LIMIT ${limit} OFFSET ${offset}`, p)).rows;
+  return { items: rows.map(mapRow), total, offset, limit };
 }
 
 export async function listBatches(ctx: Ctx): Promise<ImportBatch[]> {
@@ -174,7 +218,7 @@ export async function abandonBatch(ctx: Ctx, id: string, reason?: string): Promi
 }
 
 // ------------------------------------------------------------------ upload → staging
-export async function addImportFile(ctx: Ctx, batchId: string, entity: ImportEntity, file: ImportUpload): Promise<ImportBatchDetail> {
+export async function addImportFile(ctx: Ctx, batchId: string, entity: ImportEntity, file: ImportUpload, opts: DetailOptions = {}): Promise<ImportBatchDetail> {
   assertImportAdmin(ctx);
   const b = await batchRow(ctx, batchId, true);
   assertOpen(b);
@@ -183,7 +227,7 @@ export async function addImportFile(ctx: Ctx, batchId: string, entity: ImportEnt
     `SELECT f.batch_id, b.status FROM import_files f JOIN import_batches b ON b.id = f.batch_id
       WHERE f.file_sha256 = $1 AND f.entity = $2 AND f.superseded_at IS NULL AND b.status <> 'abandoned'`, [sha, entity])).rows;
   // idempotent: the identical file is already staged in this batch → nothing new
-  if (same.some((s) => s.batch_id === batchId)) return getBatchDetail(ctx, batchId);
+  if (same.some((s) => s.batch_id === batchId)) return getBatchDetail(ctx, batchId, opts);
   if (same.length) throw conflict('Bu dosya başka bir aktarımda zaten yüklü', 'DUPLICATE_FILE', { batchId: same[0].batch_id, status: same[0].status });
 
   const table = await readImportFile(file);
@@ -199,17 +243,21 @@ export async function addImportFile(ctx: Ctx, batchId: string, entity: ImportEnt
     `INSERT INTO import_files (tenant_id, batch_id, entity, file_name, file_sha256, row_count, unknown_headers, uploaded_by)
      VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7) RETURNING *`,
     [batchId, entity, file.filename.slice(0, 200), sha, body.length, header.unknown, ctx.user!.id])).rows[0];
-  for (const [i, cells] of body.entries()) {
+  const headers = table[0].map((h, j) => cellText(h) || `col${j + 1}`);
+  const staged = body.map((cells, i) => {
     const input: Record<string, ImportCell> = {};
     header.keys.forEach((k, j) => { if (k) input[k] = cells[j] ?? null; });
     const raw: Record<string, ImportCell> = {};
-    table[0].forEach((h, j) => { raw[cellText(h) || `col${j + 1}`] = cells[j] ?? null; });
-    await ctx.db.query(
-      `INSERT INTO import_rows (tenant_id, batch_id, file_id, entity, row_no, raw, input) VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6)`,
-      [batchId, f.id, entity, i + 2, JSON.stringify(raw), JSON.stringify(input)]);
-  }
+    headers.forEach((h, j) => { raw[h] = cells[j] ?? null; });
+    return { row_no: i + 2, raw, input };
+  });
+  // v0.6: multi-row INSERTs (1.000 rows / statement) inside the same tenant transaction — 20.000 rows in seconds
+  await inChunks(staged, (chunk) => ctx.db.query(
+    `INSERT INTO import_rows (tenant_id, batch_id, file_id, entity, row_no, raw, input)
+     SELECT app_tenant_id(), $1, $2, $3, x.row_no, x.raw, x.input FROM jsonb_to_recordset($4::jsonb) AS x(row_no int, raw jsonb, input jsonb)`,
+    [batchId, f.id, entity, JSON.stringify(chunk)]));
   await validateBatch(ctx, batchId);
-  return getBatchDetail(ctx, batchId);
+  return getBatchDetail(ctx, batchId, opts);
 }
 
 // ------------------------------------------------------------------ validation (row-level + live data)
@@ -220,6 +268,8 @@ interface Lookup {
   fx: FxSnapshot;
   suppliers: Row[];
   customers: Row[];
+  /** v0.6: live business contacts (not merged) */
+  contacts: Row[];
   histProjects: Map<string, Row>;
   liveProjectKeys: Set<string>;
   /** v0.5 D-3: users for the optional "Satış sorumlusu" column */
@@ -241,8 +291,9 @@ async function loadLookup(ctx: Ctx, windowStart: string): Promise<Lookup> {
   const hist = await q(`SELECT id, source_ref, outcome, start_date, pax, city, district FROM projects WHERE historical`);
   return {
     fx: await currentFx(ctx.db),
-    suppliers: await q('SELECT id, name, tax_number, city, district, kinds, status, segment FROM suppliers'),
-    customers: await q('SELECT id, name, tax_number, short_code FROM customers'),
+    suppliers: await q('SELECT id, name, tax_number, city, district, kinds, status, segment, email, phone, contact_email, contact_phone FROM suppliers'),
+    customers: await q('SELECT id, name, tax_number, short_code, city, email, phone, contacts FROM customers'),
+    contacts: await q(`SELECT id, full_name, email, phone, mobile, supplier_id, customer_id, organization_name, city FROM contacts WHERE status <> 'merged'`),
     histProjects: new Map(hist.map((h) => [h.source_ref, h])),
     users: await q('SELECT id, email, full_name, active FROM users'),
     liveProjectKeys: new Set((await q(`SELECT customer_id, start_date FROM projects WHERE NOT historical AND customer_id IS NOT NULL AND start_date IS NOT NULL`))
@@ -256,29 +307,85 @@ async function loadLookup(ctx: Ctx, windowStart: string): Promise<Lookup> {
   };
 }
 
-function resolveParty(existing: Row[], staged: Staged[], vkn: string | null, name: string | null): { ref: Ref | null; ambiguous: boolean; label: string | null; stagedUnusable?: boolean } {
-  if (vkn) {
-    const e = existing.find((x) => x.tax_number && String(x.tax_number).replace(/\D/g, '') === vkn);
-    if (e) return { ref: { existingId: e.id }, ambiguous: false, label: e.name };
-    const s = staged.find((x) => x.vkn === vkn);
-    if (s) return s.usable ? { ref: { stagedRowId: s.rowId }, ambiguous: false, label: String(s.data.name) } : { ref: null, ambiguous: false, label: null, stagedUnusable: true };
+const digits = (v: unknown) => (v == null ? '' : String(v).replace(/\D/g, ''));
+
+/** Supplier / customer resolution by VKN, then normalized name — hash lookups (v0.6: 20.000 rows × thousands of records). */
+class PartyIndex {
+  private readonly byVkn = new Map<string, Row>();
+  private readonly byName = new Map<string, Row[]>();
+  private readonly stagedByVkn = new Map<string, Staged>();
+  private readonly stagedByName = new Map<string, Staged[]>();
+  readonly ids = new Set<string>();
+  constructor(existing: Row[]) {
+    for (const e of existing) {
+      this.ids.add(e.id);
+      const v = digits(e.tax_number);
+      if (v && !this.byVkn.has(v)) this.byVkn.set(v, e);
+      const k = normalizeName(e.name);
+      if (k) (this.byName.get(k) ?? this.byName.set(k, []).get(k)!).push(e);
+    }
   }
-  const key = normalizeName(name);
-  if (!key) return { ref: null, ambiguous: false, label: null };
-  const es = existing.filter((x) => normalizeName(x.name) === key);
-  if (es.length > 1) return { ref: null, ambiguous: true, label: null };
-  if (es.length === 1) return { ref: { existingId: es[0].id }, ambiguous: false, label: es[0].name };
-  const ss = staged.filter((x) => x.nameKey === key);
-  if (ss.length > 1) return { ref: null, ambiguous: true, label: null };
-  if (ss.length === 1) return ss[0].usable ? { ref: { stagedRowId: ss[0].rowId }, ambiguous: false, label: String(ss[0].data.name) } : { ref: null, ambiguous: false, label: null, stagedUnusable: true };
-  return { ref: null, ambiguous: false, label: null };
+  addStaged(s: Staged): void {
+    if (s.vkn && !this.stagedByVkn.has(s.vkn)) this.stagedByVkn.set(s.vkn, s);
+    if (s.nameKey) (this.stagedByName.get(s.nameKey) ?? this.stagedByName.set(s.nameKey, []).get(s.nameKey)!).push(s);
+  }
+  resolve(vkn: string | null, name: string | null): { ref: Ref | null; ambiguous: boolean; label: string | null; stagedUnusable?: boolean } {
+    if (vkn) {
+      const e = this.byVkn.get(vkn);
+      if (e) return { ref: { existingId: e.id }, ambiguous: false, label: e.name };
+      const s = this.stagedByVkn.get(vkn);
+      if (s) return s.usable ? { ref: { stagedRowId: s.rowId }, ambiguous: false, label: String(s.data.name) } : { ref: null, ambiguous: false, label: null, stagedUnusable: true };
+    }
+    const key = normalizeName(name);
+    if (!key) return { ref: null, ambiguous: false, label: null };
+    const es = this.byName.get(key) ?? [];
+    if (es.length > 1) return { ref: null, ambiguous: true, label: null };
+    if (es.length === 1) return { ref: { existingId: es[0].id }, ambiguous: false, label: es[0].name };
+    const ss = this.stagedByName.get(key) ?? [];
+    if (ss.length > 1) return { ref: null, ambiguous: true, label: null };
+    if (ss.length === 1) return ss[0].usable ? { ref: { stagedRowId: ss[0].rowId }, ambiguous: false, label: String(ss[0].data.name) } : { ref: null, ambiguous: false, label: null, stagedUnusable: true };
+    return { ref: null, ambiguous: false, label: null };
+  }
 }
 
 function emptySummary(): ImportSummary {
   return { rows: 0, ok: 0, warning: 0, error: 0, pending: 0, approved: 0, rejected: 0, byEntity: {} };
 }
+const emptyCounts = (): ImportPreviewCounts => ({ new: 0, merge: 0, duplicatePending: 0, error: 0, rejected: 0 });
 
-/** Re-runs every check for the batch's active rows (idempotent; only changed rows are written). */
+// ---- v0.6 duplicate proposals (suppliers / customers / contacts) -----------------------------------------------------------
+const DEDUP_KIND: Record<ImportDedupEntity, DedupKind> = { suppliers: 'company', customers: 'company', contacts: 'person' };
+
+function liveDedupRecord(entity: ImportDedupEntity, e: Row): DedupRecord {
+  if (entity === 'suppliers') {
+    return { id: e.id, name: e.name, taxNo: digits(e.tax_number) || null, city: e.city, emails: [e.email, e.contact_email],
+      phones: [e.phone, e.contact_phone].map((p) => normalizePhone(p).value) };
+  }
+  if (entity === 'customers') {
+    const contacts = Array.isArray(e.contacts) ? (e.contacts as { email?: string; phone?: string }[]) : [];
+    return { id: e.id, name: e.name, taxNo: digits(e.tax_number) || null, city: e.city, emails: [e.email, ...contacts.map((c) => c.email)],
+      phones: [e.phone, ...contacts.map((c) => c.phone)].map((p) => normalizePhone(p).value) };
+  }
+  return { id: e.id, name: e.full_name, emails: [e.email], phones: [e.phone, e.mobile], city: e.city, org: e.supplier_id ?? e.customer_id ?? null };
+}
+
+function stagedDedupRecord(entity: ImportDedupEntity, rowId: string, d: Record<string, unknown>, org: string | null): DedupRecord {
+  const s = (v: unknown) => (v == null ? null : String(v));
+  if (entity === 'contacts') return { id: rowId, name: s(d.fullName), emails: [s(d.email)], phones: [s(d.phone), s(d.mobile)], city: s(d.city), org };
+  const emails = entity === 'suppliers' ? [s(d.email), s(d.contactEmail)] : [s(d.companyEmail), s(d.contactEmail)];
+  const phones = (entity === 'suppliers' ? [d.phone, d.contactPhone] : [d.companyPhone, d.contactPhone]).map((p) => normalizePhone(p).value);
+  return { id: rowId, name: s(d.name), taxNo: s(d.vkn), city: s(d.city), emails, phones };
+}
+
+const liveLabel = (entity: ImportDedupEntity, e: Row): string =>
+  entity === 'contacts' ? [e.full_name, e.organization_name, e.email].filter(Boolean).join(' · ') : [e.name, e.city, e.tax_number].filter(Boolean).join(' · ');
+const stagedLabel = (entity: ImportDedupEntity, d: Record<string, unknown>): string =>
+  (entity === 'contacts' ? [d.fullName, d.organization, d.email] : [d.name, d.city, d.vkn]).filter((x) => x != null && x !== '').join(' · ');
+
+const sameTarget = (a: ImportDuplicateTarget | null | undefined, b: ImportDuplicateTarget | null | undefined) =>
+  !!a && !!b && JSON.stringify(a) === JSON.stringify(b);
+
+/** Re-runs every check for the batch's active rows (idempotent; only changed rows are written, 1.000 per statement). */
 export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSummary> {
   const rules = await ctx.rules();
   const today = localDate(ctx.now(), rules.businessHours.timezone);
@@ -286,12 +393,24 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
   const windowStart = importWindowStart(today, windowMonths);
   const L = await loadLookup(ctx, windowStart);
   const rows = await activeRows(ctx, batchId);
-  const staged: Record<'suppliers' | 'customers', Staged[]> = { suppliers: [], customers: [] };
+  const party = { suppliers: new PartyIndex(L.suppliers), customers: new PartyIndex(L.customers) };
+  const live: Record<ImportDedupEntity, Map<string, Row>> = {
+    suppliers: new Map(L.suppliers.map((x) => [x.id, x])), customers: new Map(L.customers.map((x) => [x.id, x])), contacts: new Map(L.contacts.map((x) => [x.id, x])),
+  };
+  const dedup = {} as Record<ImportDedupEntity, DuplicateIndex>;
+  for (const e of ['suppliers', 'customers', 'contacts'] as const) {
+    dedup[e] = new DuplicateIndex(DEDUP_KIND[e]);
+    for (const x of live[e].values()) dedup[e].add(liveDedupRecord(e, x), 'existing');
+  }
+  /** staged dedup rows seen so far: id → { usable, label, rowNo, existingId (when it links to a live record) } */
+  const stagedSeen = new Map<string, { usable: boolean; label: string; rowNo: number; existingId?: string }>();
   const stagedProjects = new Map<string, Staged>();
   const seenKeys = new Map<string, number>();
   const summary = emptySummary();
   summary.windowMonths = windowMonths;
   summary.windowStart = windowStart;
+  const preview = { ...emptyCounts(), byEntity: {} as Partial<Record<ImportEntity, ImportPreviewCounts>> };
+  const changes: Record<string, unknown>[] = [];
 
   for (const r of rows) {
     const entity = r.entity as ImportEntity;
@@ -301,9 +420,12 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
     const warn = (code: string, message: string, field?: string) => issues.push({ code, severity: 'warning', message, field });
     const info = (code: string, message: string, field?: string) => issues.push({ code, severity: 'info', message, field });
     const nk = importNaturalKey(entity, data);
-    const firstRow = seenKeys.get(`${entity}:${nk}`);
-    if (firstRow != null) err('DUPLICATE_IN_FILE', `Dosyada mükerrer satır (satır ${firstRow} ile aynı)`);
-    else seenKeys.set(`${entity}:${nk}`, r.row_no);
+    // v0.6: founding-load entities get a "birleştir / ayrı tut" proposal instead of the in-file duplicate error
+    if (!isDedupEntity(entity)) {
+      const firstRow = seenKeys.get(`${entity}:${nk}`);
+      if (firstRow != null) err('DUPLICATE_IN_FILE', `Dosyada mükerrer satır (satır ${firstRow} ile aynı)`);
+      else seenKeys.set(`${entity}:${nk}`, r.row_no);
+    }
     const currencyKnown = (cur: unknown) => {
       if (cur && !L.fx.rates[String(cur)]) err('FX_MISSING', `${cur} için kur kaydı yok (EUR karşılığı hesaplanamaz)`, 'currency');
     };
@@ -311,7 +433,7 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
       const name = (data.supplier as string | null) ?? null;
       const vkn = (data.supplierVkn as string | null) ?? null;
       if (!name && !vkn) return null;
-      const res = resolveParty(L.suppliers, staged.suppliers, vkn, name);
+      const res = party.suppliers.resolve(vkn, name);
       if (res.ambiguous) err('SUPPLIER_AMBIGUOUS', `Tedarikçi adı birden fazla kayıtla eşleşti: ${name} — VKN girin`, 'supplier');
       else if (res.stagedUnusable) err('SUPPLIER_NOT_USABLE', 'Bağlı tedarikçi satırı hatalı veya reddedildi', 'supplier');
       else if (!res.ref) {
@@ -322,22 +444,85 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
       }
       return res.ref;
     };
+    let dupView: ImportDuplicateView | null = null;
+
+    // v0.6 contacts: the organisation the person belongs to (supplier / venue or customer company; optional)
+    let orgKey: string | null = null;
+    if (entity === 'contacts' && (data.organization || data.organizationVkn)) {
+      const name = (data.organization as string | null) ?? null;
+      const vkn = (data.organizationVkn as string | null) ?? null;
+      const type = data.organizationType as 'supplier' | 'customer' | null;
+      const sup = type !== 'customer' ? party.suppliers.resolve(vkn, name) : null;
+      const cus = type !== 'supplier' ? party.customers.resolve(vkn, name) : null;
+      const hit = sup?.ref && cus?.ref ? null : sup?.ref ? { k: 'supplier', res: sup } : cus?.ref ? { k: 'customer', res: cus } : null;
+      if (sup?.ref && cus?.ref) warn('ORGANIZATION_AMBIGUOUS', `"${name}" hem tedarikçi hem müşteri olarak var — Firma türü yazın; kişi bağlantısız aktarılır`, 'organization_type');
+      else if (sup?.ambiguous || cus?.ambiguous) warn('ORGANIZATION_AMBIGUOUS', `Firma adı birden fazla kayıtla eşleşti: ${name} — Firma VKN yazın; kişi bağlantısız aktarılır`, 'organization');
+      else if (sup?.stagedUnusable || cus?.stagedUnusable) warn('ORGANIZATION_NOT_USABLE', 'Bağlı firma satırı hatalı veya reddedildi — kişi bağlantısız aktarılır', 'organization');
+      else if (!hit) warn('ORGANIZATION_NOT_FOUND', `Firma bulunamadı: ${name ?? vkn} — kişi firma adıyla (bağlantısız) aktarılır`, 'organization');
+      if (hit) {
+        resolved[hit.k] = { ...hit.res.ref, name: hit.res.label };
+        const ref = hit.res.ref!;
+        orgKey = 'existingId' in ref ? ref.existingId : stagedSeen.get(ref.stagedRowId)?.existingId ?? ref.stagedRowId;
+        if ('stagedRowId' in ref) info('ORGANIZATION_IN_BATCH', `Firma bu aktarımdan: ${hit.res.label}`, 'organization');
+      }
+    }
 
     switch (entity) {
       case 'suppliers':
-      case 'customers': {
-        const existing = entity === 'suppliers' ? L.suppliers : L.customers;
-        const vkn = (data.vkn as string | null) ?? null;
-        const match = vkn ? existing.find((x) => x.tax_number && String(x.tax_number).replace(/\D/g, '') === vkn) : undefined;
-        const byName = !match ? existing.filter((x) => normalizeName(x.name) === normalizeName(data.name as string)) : [];
-        const hit = match ?? (byName.length === 1 ? byName[0] : undefined);
-        if (byName.length > 1) err('AMBIGUOUS', 'Ad birden fazla mevcut kayıtla eşleşti — VKN girin');
-        if (hit) {
-          resolved.existingId = hit.id;
-          warn('EXISTING_RECORD', `Mevcut kayıtla eşleşti (${match ? 'VKN' : 'ad'}): ${hit.name} — yeni kayıt açılmaz, bağlanır`);
-          if (entity === 'suppliers' && data.accredit) warn('ACCREDIT_IGNORED', 'Mevcut tedarikçide akreditasyon karar kutusundan istenir; aktarım değiştirmez', 'accredit');
+      case 'customers':
+      case 'contacts': {
+        const dupRec = stagedDedupRecord(entity, r.id, data, orgKey);
+        const cands = (rowStatus(issues) === 'error' && !data.name && !data.fullName) ? [] : dedup[entity].candidates(dupRec, 3);
+        const views: ImportDuplicateCandidateView[] = cands.map((c) => {
+          const st = c.source === 'staged' ? stagedSeen.get(c.id) : undefined;
+          return {
+            target: c.source === 'existing' ? { existingId: c.id } : { stagedRowId: c.id },
+            label: c.source === 'existing' ? liveLabel(entity, live[entity].get(c.id)!) : st?.label ?? '',
+            ...(st ? { rowNo: st.rowNo } : {}),
+            confidence: c.confidence, score: c.score, reasons: c.reasons, reasonText: describeCandidate(c),
+          };
+        });
+        const stored = (r.dup_target ?? null) as ImportDuplicateTarget | null;
+        const targetOk = (t: ImportDuplicateTarget | null) =>
+          !!t && ('existingId' in t ? live[entity].has(t.existingId) : stagedSeen.has(t.stagedRowId));
+        let decision: 'merge' | 'separate' | null = null;
+        let target: ImportDuplicateTarget | null = null;
+        let defaulted = false;
+        if (r.dup_decision === 'separate') decision = 'separate';
+        else if (r.dup_decision === 'merge' && targetOk(stored)) { decision = 'merge'; target = stored; }
+        else {
+          // an exact match with exactly ONE live record is proposed as "birleştir" (bağlanır) — visible, changeable, and the
+          // row still needs the human approval; everything else waits for an explicit decision
+          const exactLive = views.filter((v) => v.confidence === 'exact' && 'existingId' in v.target);
+          if (exactLive.length === 1 && views[0] === exactLive[0]) { decision = 'merge'; target = exactLive[0].target; defaulted = true; }
         }
-        if (match && normalizeName(match.name) !== normalizeName(data.name as string)) warn('NAME_DIFFERS', `VKN eşleşti ama ad farklı (sistemde: ${match.name})`, 'name');
+        if (views.length || decision) {
+          dupView = { candidates: views, decision, target, defaulted, pending: views.length > 0 && decision == null };
+        }
+        if (decision === 'merge' && target && 'existingId' in target) {
+          const hit = live[entity].get(target.existingId)!;
+          resolved.existingId = hit.id;
+          const via = views.find((v) => sameTarget(v.target, target));
+          if (defaulted) {
+            warn('EXISTING_RECORD', `Mevcut kayıtla eşleşti (${via?.reasons.includes('tax_no') ? 'VKN' : via?.reasonText ?? 'ad'}): ${liveLabel(entity, hit)} — yeni kayıt açılmaz, bağlanır (boş alanlar dosyadan tamamlanır)`);
+          } else info('MERGE_EXISTING', `Mevcut kayıtla birleştirilecek: ${liveLabel(entity, hit)} (boş alanlar dosyadan tamamlanır)`);
+          if (entity === 'suppliers' && data.accredit) warn('ACCREDIT_IGNORED', 'Mevcut tedarikçide akreditasyon karar kutusundan istenir; aktarım değiştirmez', 'accredit');
+          if (entity !== 'contacts' && via?.reasons.includes('tax_no') && companyKey(hit.name) !== companyKey(data.name as string)) {
+            warn('NAME_DIFFERS', `VKN eşleşti ama ad farklı (sistemde: ${hit.name})`, 'name');
+          }
+        } else if (decision === 'merge' && target && 'stagedRowId' in target) {
+          const st = stagedSeen.get(target.stagedRowId)!;
+          if (!st.usable) err('DUPLICATE_TARGET_NOT_USABLE', `Birleştirilecek satır ${st.rowNo} hatalı veya reddedildi — kararı değiştirin`);
+          else {
+            resolved.mergeInto = { stagedRowId: target.stagedRowId };
+            info('MERGE_IN_FILE', `Satır ${st.rowNo} ile birleştirilecek (${st.label}); boş alanlar bu satırdan tamamlanır`);
+          }
+        } else if (decision === 'separate') {
+          info('KEEP_SEPARATE', 'Ayrı kayıt olarak aktarılacak (mükerrer önerisi reddedildi)');
+        } else if (views.length) {
+          const v = views[0];
+          warn('DUPLICATE_DECISION_NEEDED', `${v.confidence === 'exact' ? 'Mükerrer' : 'Olası mükerrer'}: ${v.rowNo ? `satır ${v.rowNo} — ` : 'sistemde — '}${v.label} (${v.reasonText}) — Birleştir veya Ayrı tut`);
+        }
         break;
       }
       case 'projects': {
@@ -351,7 +536,7 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
             m.reason === 'ambiguous' ? `Satış sorumlusu birden fazla kullanıcıyla eşleşti: ${data.salesOwner} — e-posta yazın` : `Satış sorumlusu kullanıcılarla eşleşmedi: ${data.salesOwner} — proje sahipsiz aktarılır (ekip performansına girmez)`, 'sales_owner');
         }
         if (data.customer || data.customerVkn) {
-          const res = resolveParty(L.customers, staged.customers, (data.customerVkn as string | null) ?? null, (data.customer as string | null) ?? null);
+          const res = party.customers.resolve((data.customerVkn as string | null) ?? null, (data.customer as string | null) ?? null);
           if (res.ambiguous) err('CUSTOMER_AMBIGUOUS', 'Müşteri adı birden fazla kayıtla eşleşti — VKN girin', 'customer');
           else if (res.stagedUnusable) err('CUSTOMER_NOT_USABLE', 'Bağlı müşteri satırı hatalı veya reddedildi', 'customer');
           else if (!res.ref) err('CUSTOMER_NOT_FOUND', `Müşteri bulunamadı: ${data.customer} — müşteri dosyasına ekleyin veya adı düzeltin`, 'customer');
@@ -406,31 +591,38 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
             : L.channelKeys.has(cpKey(sref.existingId, data.stayDate, data.roomType, data.board, data.cancellation, data.price, data.currency));
           if (dup) err('ALREADY_IMPORTED', 'Aynı fiyat kaydı sistemde zaten var');
           if (entity === 'channel_prices') {
-            const s = L.suppliers.find((x) => x.id === sref.existingId);
+            const s = live.suppliers.get(sref.existingId);
             if (s && !(s.kinds ?? []).includes('accommodation')) warn('NOT_ACCOMMODATION', 'Kanal fiyatı yalnız konaklama tedarikçileri için anlamlı');
           }
         }
         break;
       }
     }
+    if (dupView) resolved.duplicate = dupView;
 
     const status = rowStatus(issues);
-    // an approved row that became invalid must be reviewed again
-    const review = status === 'error' && r.review === 'approved' ? 'pending' : r.review;
+    // an approved row that became invalid — or now needs a duplicate decision — must be reviewed again
+    const review = (status === 'error' || dupView?.pending) && r.review === 'approved' ? 'pending' : r.review;
     const usable = status !== 'error' && review !== 'rejected';
-    if (entity === 'suppliers' || entity === 'customers') {
-      staged[entity].push({ rowId: r.id, usable, vkn: (data.vkn as string | null) ?? null, nameKey: normalizeName(data.name as string), data });
+    if (isDedupEntity(entity)) {
+      const label = stagedLabel(entity, data);
+      const mergesInFile = !!resolved.mergeInto;
+      const existingId = (resolved.existingId as string | undefined) ?? undefined;
+      stagedSeen.set(r.id, { usable, label, rowNo: r.row_no, ...(existingId ? { existingId } : {}) });
+      // only a row that becomes its OWN new record is a merge target / reference for later rows
+      if (usable && !mergesInFile && !existingId) dedup[entity].add(stagedDedupRecord(entity, r.id, data, orgKey), 'staged');
+      // an undecided in-file duplicate is not a reference target yet (references resolve to the earlier, primary row)
+      const pendingInFile = !!dupView?.pending && 'stagedRowId' in (dupView.candidates[0]?.target ?? {});
+      if (entity !== 'contacts' && !mergesInFile && !pendingInFile) {
+        party[entity].addStaged({ rowId: r.id, usable, vkn: (data.vkn as string | null) ?? null, nameKey: normalizeName(data.name as string), data });
+      }
     } else if (entity === 'projects' && data.code) {
       const k = slugTr(String(data.code));
       if (!stagedProjects.has(k)) stagedProjects.set(k, { rowId: r.id, usable, vkn: null, nameKey: k, data });
     }
     const changed = JSON.stringify(data) !== JSON.stringify(r.data) || JSON.stringify(issues) !== JSON.stringify(r.issues)
       || JSON.stringify(resolved) !== JSON.stringify(r.resolved) || status !== r.status || review !== r.review || nk !== r.natural_key;
-    if (changed && !r.committed_at) {
-      await ctx.db.query(
-        `UPDATE import_rows SET data = $2, issues = $3, resolved = $4, status = $5, review = $6, natural_key = $7 WHERE id = $1`,
-        [r.id, JSON.stringify(data), JSON.stringify(issues), JSON.stringify(resolved), status, review, nk]);
-    }
+    if (changed && !r.committed_at) changes.push({ id: r.id, data, issues, resolved, status, review, natural_key: nk });
     summary.rows++;
     summary[status]++;
     summary[review as 'pending' | 'approved' | 'rejected']++;
@@ -439,24 +631,111 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
     e[status]++;
     if (review === 'approved') e.approved++;
     if (review === 'pending' && status !== 'error') e.pending++;
+    // dry-run preview: what a commit would do with this row right now
+    const pe = (preview.byEntity[entity] ??= emptyCounts());
+    const bucket: keyof ImportPreviewCounts = status === 'error' ? 'error' : review === 'rejected' ? 'rejected' : dupView?.pending ? 'duplicatePending'
+      : resolved.existingId || resolved.mergeInto ? 'merge' : 'new';
+    pe[bucket]++;
+    preview[bucket]++;
   }
+  await inChunks(changes, (chunk) => ctx.db.query(
+    `UPDATE import_rows r SET data = x.data, issues = x.issues, resolved = x.resolved, status = x.status, review = x.review, natural_key = x.natural_key
+       FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, data jsonb, issues jsonb, resolved jsonb, status text, review text, natural_key text)
+      WHERE r.id = x.id AND r.committed_at IS NULL`, [JSON.stringify(chunk)]));
+  summary.preview = preview;
   const prev = (await ctx.db.query('SELECT summary FROM import_batches WHERE id = $1', [batchId])).rows[0]?.summary ?? {};
   if (prev.committed) summary.committed = prev.committed;
   await ctx.db.query('UPDATE import_batches SET summary = $2 WHERE id = $1 AND status = $3', [batchId, JSON.stringify(summary), 'open']);
   return summary;
 }
 
-export async function revalidateBatch(ctx: Ctx, batchId: string): Promise<ImportBatchDetail> {
+export async function revalidateBatch(ctx: Ctx, batchId: string, opts: DetailOptions = {}): Promise<ImportBatchDetail> {
   assertImportAdmin(ctx);
   assertOpen(await batchRow(ctx, batchId, true));
   await validateBatch(ctx, batchId);
-  return getBatchDetail(ctx, batchId);
+  return getBatchDetail(ctx, batchId, opts);
+}
+
+// ------------------------------------------------------------------ v0.6 duplicate decisions ("birleştir / ayrı tut")
+/** Human decision on duplicate proposals. Never silent: every decision is a row update by this admin (audited). */
+export async function decideDuplicates(ctx: Ctx, batchId: string, req: ImportDuplicateRequest, opts: DetailOptions = {}): Promise<ImportBatchDetail> {
+  assertImportAdmin(ctx);
+  assertOpen(await batchRow(ctx, batchId, true));
+  const rows = await activeRows(ctx, batchId);
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const updates: { id: string; decision: string | null; target: ImportDuplicateTarget | null }[] = [];
+  for (const d of req.decisions ?? []) {
+    const r = byId.get(d.rowId);
+    if (!r) throw notFound('Aktarım satırı');
+    if (r.committed_at) throw conflict('Satır zaten aktarıldı', 'ROW_COMMITTED');
+    const view = r.resolved?.duplicate as ImportDuplicateView | undefined;
+    if (d.action === 'reset') { updates.push({ id: r.id, decision: null, target: null }); continue; }
+    if (d.action === 'separate') { updates.push({ id: r.id, decision: 'separate', target: null }); continue; }
+    const target = d.target ?? view?.candidates[0]?.target ?? null;
+    if (!target || !view?.candidates.some((c) => sameTarget(c.target, target))) {
+      throw badRequest('Birleştirme hedefi bu satırın mükerrer önerilerinden biri olmalı', undefined, 'INVALID_MERGE_TARGET');
+    }
+    updates.push({ id: r.id, decision: 'merge', target });
+  }
+  if (req.mergeExact) {
+    for (const r of rows) {
+      const view = r.resolved?.duplicate as ImportDuplicateView | undefined;
+      if (r.committed_at || !view?.pending || (req.entity && r.entity !== req.entity)) continue;
+      const best = view.candidates[0];
+      if (best?.confidence === 'exact') updates.push({ id: r.id, decision: 'merge', target: best.target });
+    }
+  }
+  if (!updates.length && !(req.decisions?.length) && !req.mergeExact) throw badRequest('decisions veya mergeExact gerekli', undefined, 'NO_SELECTION');
+  // a decision changes what the row will do → its review starts again (pending)
+  await inChunks(updates, (chunk) => ctx.db.query(
+    `UPDATE import_rows r SET dup_decision = x.decision, dup_target = x.target,
+            dup_decided_by = CASE WHEN x.decision IS NULL THEN NULL ELSE $2::uuid END, dup_decided_at = CASE WHEN x.decision IS NULL THEN NULL ELSE $3::timestamptz END,
+            review = CASE WHEN r.review = 'approved' THEN 'pending' ELSE r.review END
+       FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, decision text, target jsonb)
+      WHERE r.id = x.id AND r.committed_at IS NULL`, [JSON.stringify(chunk), ctx.user!.id, ctx.now()]));
+  await validateBatch(ctx, batchId);
+  return getBatchDetail(ctx, batchId, opts);
+}
+
+// ------------------------------------------------------------------ v0.6 error rows download (fix in Excel → upload again)
+export async function importErrorRowsFile(ctx: Ctx, batchId: string, format: 'csv' | 'xlsx'): Promise<{ fileName: string; mimeType: string; data: Buffer }> {
+  assertImportAdmin(ctx);
+  await batchRow(ctx, batchId);
+  const rows = (await activeRows(ctx, batchId)).filter((r) => r.status === 'error');
+  // jsonb does not keep key order: template column order first, unknown headers after
+  const headers: string[] = [];
+  for (const r of rows) for (const k of Object.keys(r.raw ?? {})) if (!headers.includes(k)) headers.push(k);
+  const pos = (h: string) => {
+    for (const e of new Set(rows.map((r) => r.entity as ImportEntity))) {
+      const k = headerKey(e, h);
+      if (k) return IMPORT_TEMPLATES[e].columns.findIndex((c) => c.key === k);
+    }
+    return 1000;
+  };
+  headers.sort((a, b) => pos(a) - pos(b));
+  const cols = ['Tür', 'Satır', ...headers, 'Hata açıklaması'];
+  const lines = rows.map((r) => [
+    IMPORT_TEMPLATES[r.entity as ImportEntity].title, r.row_no, ...headers.map((h) => (r.raw ?? {})[h] ?? ''),
+    (r.issues as ImportIssue[]).filter((i) => i.severity === 'error').map((i) => i.message).join(' · '),
+  ]);
+  const stamp = `hatali-satirlar-${batchId.slice(0, 8)}`;
+  if (format === 'csv') {
+    const esc = (v: unknown) => { const s = v == null ? '' : String(v); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
+    const text = '﻿' + [cols, ...lines].map((l) => l.map(esc).join(';')).join('\r\n') + '\r\n';
+    return { fileName: `${stamp}.csv`, mimeType: 'text/csv; charset=utf-8', data: Buffer.from(text, 'utf8') };
+  }
+  const wb = new ExcelJS.Workbook();
+  const ws = wb.addWorksheet('Hatali satirlar');
+  ws.addRow(cols).font = { bold: true };
+  for (const l of lines) ws.addRow(l);
+  ws.columns.forEach((c) => { c.width = 22; });
+  return { fileName: `${stamp}.xlsx`, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', data: Buffer.from(await wb.xlsx.writeBuffer()) };
 }
 
 // ------------------------------------------------------------------ manual verification
 const EDIT_EXTRA_KEYS: Partial<Record<ImportEntity, string[]>> = { suppliers: ['accredit'] };
 
-export async function editImportRow(ctx: Ctx, rowId: string, input: Record<string, unknown>): Promise<ImportBatchDetail> {
+export async function editImportRow(ctx: Ctx, rowId: string, input: Record<string, unknown>, opts: DetailOptions = {}): Promise<ImportBatchDetail> {
   assertImportAdmin(ctx);
   const r = (await ctx.db.query('SELECT * FROM import_rows WHERE id = $1', [rowId])).rows[0];
   if (!r) throw notFound('Aktarım satırı');
@@ -473,10 +752,12 @@ export async function editImportRow(ctx: Ctx, rowId: string, input: Record<strin
     `UPDATE import_rows SET input = $2, review = 'pending', edited_by = $3, edited_at = $4 WHERE id = $1`,
     [rowId, JSON.stringify(next), ctx.user!.id, ctx.now()]);
   await validateBatch(ctx, r.batch_id);
-  return getBatchDetail(ctx, r.batch_id);
+  return getBatchDetail(ctx, r.batch_id, opts);
 }
 
-export async function reviewImportRows(ctx: Ctx, batchId: string, req: ImportReviewRequest): Promise<ImportBatchDetail> {
+const dupPending = (r: Row) => (r.resolved?.duplicate as ImportDuplicateView | undefined)?.pending === true;
+
+export async function reviewImportRows(ctx: Ctx, batchId: string, req: ImportReviewRequest, opts: DetailOptions = {}): Promise<ImportBatchDetail> {
   assertImportAdmin(ctx);
   assertOpen(await batchRow(ctx, batchId, true));
   if (!req.rowIds?.length && !req.statuses?.length) throw badRequest('rowIds veya statuses gerekli', undefined, 'NO_SELECTION');
@@ -487,15 +768,18 @@ export async function reviewImportRows(ctx: Ctx, batchId: string, req: ImportRev
   if (req.action === 'approve') {
     const bad = target.filter((r) => r.status === 'error');
     if (req.rowIds?.length && bad.length) throw conflict('Hatalı satırlar onaylanamaz; önce düzeltin', 'ROW_HAS_ERRORS', { rowIds: bad.map((r) => r.id) });
+    // v0.6: no silent merge — a row with an open duplicate proposal needs "birleştir / ayrı tut" first (bulk skips it)
+    const dup = target.filter(dupPending);
+    if (req.rowIds?.length && dup.length) throw conflict('Mükerrer önerisine karar verin (Birleştir / Ayrı tut)', 'DUPLICATE_DECISION_NEEDED', { rowIds: dup.map((r) => r.id) });
   }
   const review = req.action === 'approve' ? 'approved' : req.action === 'reject' ? 'rejected' : 'pending';
-  const ids = target.filter((r) => !(req.action === 'approve' && r.status === 'error')).map((r) => r.id);
+  const ids = target.filter((r) => !(req.action === 'approve' && (r.status === 'error' || dupPending(r)))).map((r) => r.id);
   if (ids.length) {
     await ctx.db.query(`UPDATE import_rows SET review = $2, reviewed_by = $3, reviewed_at = $4 WHERE id = ANY($1) AND committed_at IS NULL`,
       [ids, review, ctx.user!.id, ctx.now()]);
   }
   await validateBatch(ctx, batchId);
-  return getBatchDetail(ctx, batchId);
+  return getBatchDetail(ctx, batchId, opts);
 }
 
 // ------------------------------------------------------------------ commit
@@ -531,13 +815,15 @@ const seasonOf = (date: string | null) => {
   return m >= 4 && m <= 10 ? 'high' : 'low';
 };
 
-export async function commitBatch(ctx: Ctx, batchId: string): Promise<ImportBatchDetail> {
+export async function commitBatch(ctx: Ctx, batchId: string, opts: DetailOptions = {}): Promise<ImportBatchDetail> {
   assertImportAdmin(ctx);
   const user = ctx.user!;
   const b = await batchRow(ctx, batchId, true);
   assertOpen(b);
   await validateBatch(ctx, batchId);
   const rows = await activeRows(ctx, batchId);
+  const undecided = rows.filter((r) => r.status !== 'error' && r.review !== 'rejected' && dupPending(r));
+  if (undecided.length) throw conflict(`${undecided.length} satırda mükerrer önerisi karar bekliyor (Birleştir / Ayrı tut)`, 'DUPLICATES_UNDECIDED', { count: undecided.length });
   const pending = rows.filter((r) => r.status !== 'error' && r.review === 'pending');
   if (pending.length) throw conflict(`${pending.length} satır henüz doğrulanmadı (onayla / reddet)`, 'ROWS_PENDING', { count: pending.length });
   const approved = rows.filter((r) => r.review === 'approved' && r.status !== 'error');
@@ -545,7 +831,7 @@ export async function commitBatch(ctx: Ctx, batchId: string): Promise<ImportBatc
   const approvedIds = new Set(approved.map((r) => r.id));
   const missingDeps: { rowId: string; entity: string; rowNo: number; dependsOn: string }[] = [];
   for (const r of approved) {
-    for (const k of ['supplier', 'customer', 'project']) {
+    for (const k of ['supplier', 'customer', 'project', 'mergeInto']) {
       const ref = (r.resolved ?? {})[k] as { stagedRowId?: string } | undefined;
       if (ref?.stagedRowId && !approvedIds.has(ref.stagedRowId)) missingDeps.push({ rowId: r.id, entity: r.entity, rowNo: r.row_no, dependsOn: ref.stagedRowId });
     }
@@ -563,11 +849,14 @@ export async function commitBatch(ctx: Ctx, batchId: string): Promise<ImportBatc
   const touchedSuppliers = new Set<string>();
   const movementProjects = new Set<string>();
   const accredit: { id: string; name: string }[] = [];
-  const mark = async (r: Row, id: string, action: 'created' | 'linked') => {
+  // v0.6: row marks are collected and written 1.000 per statement at the end (same transaction)
+  const marks: { id: string; eid: string; action: string }[] = [];
+  const mark = async (r: Row, id: string, action: 'created' | 'linked' | 'merged') => {
     idMap.set(r.id, id);
     const c = (committed[r.entity as ImportEntity] ??= { created: 0, linked: 0 });
-    c[action]++;
-    await ctx.db.query('UPDATE import_rows SET committed_entity_id = $2, committed_action = $3, committed_at = $4 WHERE id = $1', [r.id, id, action, ctx.now()]);
+    if (action === 'merged') c.merged = (c.merged ?? 0) + 1;
+    else c[action]++;
+    marks.push({ id: r.id, eid: id, action });
   };
   const byEntity = (e: ImportEntity) => approved.filter((r) => r.entity === e);
 
@@ -583,34 +872,91 @@ export async function commitBatch(ctx: Ctx, batchId: string): Promise<ImportBatc
     lineTotals.set(key, t);
   }
 
+  // ---- v0.6: suppliers / customers / contacts in multi-row statements; "birleştir" = link + fill only EMPTY fields
+  const commitParties = async (entity: ImportDedupEntity, list: Row[]) => {
+    const inserts: Record<string, unknown>[] = [];
+    const fills: { targetId: string; d: Record<string, unknown>; r: Row }[] = [];
+    for (const r of list) {
+      const d = r.data;
+      if (r.resolved.existingId) {
+        fills.push({ targetId: r.resolved.existingId, d, r });
+        await mark(r, r.resolved.existingId, 'linked');
+      } else if (r.resolved.mergeInto?.stagedRowId) {
+        const target = idMap.get(r.resolved.mergeInto.stagedRowId);
+        if (!target) throw conflict(`Satır ${r.row_no}: birleştirilecek satır aktarılmadı`, 'DEPENDENCY_NOT_APPROVED');
+        fills.push({ targetId: target, d, r });
+        await mark(r, target, 'merged');
+      } else {
+        const id = randomUUID();
+        if (entity === 'suppliers') {
+          inserts.push({ id, name: d.name, kinds: d.kinds ?? [], city: d.city, district: d.district, status: d.status, segment: d.segment, email: d.email,
+            phone: d.phone, contact_name: d.contactName, capacity_pax: d.capacityPax, room_count: d.roomCount, payment_terms: d.paymentTerms, tax_number: d.vkn,
+            tax_office: d.taxOffice ?? null, invoice_title: d.invoiceTitle ?? null, invoice_address: d.invoiceAddress ?? null, iban: d.iban ?? null,
+            contact_phone: d.contactPhone ?? null, contact_email: d.contactEmail ?? null, signatory_name: d.signatoryName ?? null });
+          if (d.accredit) accredit.push({ id, name: String(d.name) });
+        } else if (entity === 'customers') {
+          const contacts = d.contactName || d.contactEmail || d.contactPhone
+            ? [{ name: d.contactName ?? '', ...(d.contactEmail ? { email: d.contactEmail } : {}), ...(d.contactPhone ? { phone: d.contactPhone } : {}) }] : [];
+          inserts.push({ id, name: d.name, short_code: d.shortCode, tax_office: d.taxOffice, tax_number: d.vkn, billing_address: d.billingAddress, contacts,
+            city: d.city ?? null, phone: d.companyPhone ?? null, email: d.companyEmail ?? null, website: d.website ?? null });
+        } else {
+          inserts.push({ id, full_name: d.fullName, job_title: d.jobTitle, email: d.email, phone: d.phone, mobile: d.mobile,
+            supplier_id: live(r.resolved.supplier), customer_id: live(r.resolved.customer), organization_name: d.organization, city: d.city,
+            notes: d.notes, source: d.source, legal_basis: d.legalBasis ?? 'legitimate_interest' });
+        }
+        await mark(r, id, 'created');
+      }
+    }
+    const sql = {
+      suppliers: `INSERT INTO suppliers (id, tenant_id, name, kinds, city, district, status, segment, email, phone, contact_name, capacity_pax, room_count,
+          payment_terms, tax_number, created_by, import_batch_id, tax_office, invoice_title, invoice_address, iban, contact_phone, contact_email, signatory_name)
+        SELECT x.id, app_tenant_id(), x.name, ARRAY(SELECT jsonb_array_elements_text(x.kinds)), x.city, x.district, x.status, x.segment, x.email, x.phone,
+          x.contact_name, x.capacity_pax, x.room_count, x.payment_terms, x.tax_number, $2, $3, x.tax_office, x.invoice_title, x.invoice_address, x.iban,
+          x.contact_phone, x.contact_email, x.signatory_name
+        FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, name text, kinds jsonb, city text, district text, status text, segment text, email text, phone text,
+          contact_name text, capacity_pax int, room_count int, payment_terms text, tax_number text, tax_office text, invoice_title text, invoice_address text,
+          iban text, contact_phone text, contact_email text, signatory_name text)`,
+      customers: `INSERT INTO customers (id, tenant_id, name, short_code, tax_office, tax_number, billing_address, contacts, import_batch_id, city, phone, email, website)
+        SELECT x.id, app_tenant_id(), x.name, x.short_code, x.tax_office, x.tax_number, x.billing_address, x.contacts, $3, x.city, x.phone, x.email, x.website
+        FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, name text, short_code text, tax_office text, tax_number text, billing_address text, contacts jsonb,
+          city text, phone text, email text, website text) WHERE $2::uuid IS NOT NULL`,
+      contacts: `INSERT INTO contacts (id, tenant_id, full_name, job_title, email, phone, mobile, supplier_id, customer_id, organization_name, city, notes, source,
+          legal_basis, import_batch_id, created_by)
+        SELECT x.id, app_tenant_id(), x.full_name, x.job_title, x.email, x.phone, x.mobile, x.supplier_id, x.customer_id, x.organization_name, x.city, x.notes,
+          x.source, x.legal_basis, $3, $2
+        FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, full_name text, job_title text, email text, phone text, mobile text, supplier_id uuid, customer_id uuid,
+          organization_name text, city text, notes text, source text, legal_basis text)`,
+    }[entity];
+    await inChunks(inserts, (chunk) => ctx.db.query(sql, [JSON.stringify(chunk), user.id, batchId]));
+    // fill only empty fields of the surviving record (never overwrite; invoice / IBAN / tax data stay with accreditation)
+    for (const { targetId, d, r } of fills) {
+      if (entity === 'suppliers') {
+        await ctx.db.query(
+          `UPDATE suppliers SET email = COALESCE(email, $2), phone = COALESCE(phone, $3), contact_name = COALESCE(contact_name, $4), district = COALESCE(district, $5),
+             segment = COALESCE(segment, $6), capacity_pax = COALESCE(capacity_pax, $7), room_count = COALESCE(room_count, $8),
+             payment_terms = COALESCE(payment_terms, $9), contact_phone = COALESCE(contact_phone, $10), contact_email = COALESCE(contact_email, $11) WHERE id = $1`,
+          [targetId, d.email ?? null, d.phone ?? null, d.contactName ?? null, d.district ?? null, d.segment ?? null, d.capacityPax ?? null, d.roomCount ?? null,
+            d.paymentTerms ?? null, d.contactPhone ?? null, d.contactEmail ?? null]);
+      } else if (entity === 'customers') {
+        await ctx.db.query(`UPDATE customers SET city = COALESCE(city, $2), phone = COALESCE(phone, $3), email = COALESCE(email, $4), website = COALESCE(website, $5) WHERE id = $1`,
+          [targetId, d.city ?? null, d.companyPhone ?? null, d.companyEmail ?? null, d.website ?? null]);
+      } else {
+        await ctx.db.query(
+          `UPDATE contacts SET job_title = COALESCE(job_title, $2), email = COALESCE(email, $3), phone = COALESCE(phone, $4), mobile = COALESCE(mobile, $5),
+             city = COALESCE(city, $6), notes = COALESCE(notes, $7), organization_name = COALESCE(organization_name, $8),
+             supplier_id = CASE WHEN supplier_id IS NULL AND customer_id IS NULL THEN $9::uuid ELSE supplier_id END,
+             customer_id = CASE WHEN supplier_id IS NULL AND customer_id IS NULL AND $9::uuid IS NULL THEN $10::uuid ELSE customer_id END WHERE id = $1`,
+          [targetId, d.jobTitle ?? null, d.email ?? null, d.phone ?? null, d.mobile ?? null, d.city ?? null, d.notes ?? null, d.organization ?? null,
+            live(r.resolved.supplier), live(r.resolved.customer)]);
+      }
+    }
+  };
+
   for (const entity of IMPORT_COMMIT_ORDER) {
+    if (isDedupEntity(entity)) { await commitParties(entity, byEntity(entity)); continue; }
     for (const r of byEntity(entity)) {
       const d = r.data;
       switch (entity) {
-        case 'suppliers': {
-          if (r.resolved.existingId) { await mark(r, r.resolved.existingId, 'linked'); break; }
-          const s = (await ctx.db.query(
-            `INSERT INTO suppliers (tenant_id, name, kinds, city, district, status, segment, email, phone, contact_name, capacity_pax, room_count,
-               payment_terms, tax_number, created_by, import_batch_id, tax_office, invoice_title, invoice_address, iban, contact_phone, contact_email, signatory_name)
-             VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING id, name`,
-            [d.name, d.kinds, d.city, d.district, d.status, d.segment, d.email, d.phone, d.contactName, d.capacityPax, d.roomCount, d.paymentTerms,
-              d.vkn, user.id, batchId, d.taxOffice ?? null, d.invoiceTitle ?? null, d.invoiceAddress ?? null, d.iban ?? null, d.contactPhone ?? null,
-              d.contactEmail ?? null, d.signatoryName ?? null])).rows[0];
-          if (d.accredit) accredit.push(s);
-          await mark(r, s.id, 'created');
-          break;
-        }
-        case 'customers': {
-          if (r.resolved.existingId) { await mark(r, r.resolved.existingId, 'linked'); break; }
-          const contacts = d.contactName || d.contactEmail || d.contactPhone
-            ? [{ name: d.contactName ?? '', ...(d.contactEmail ? { email: d.contactEmail } : {}), ...(d.contactPhone ? { phone: d.contactPhone } : {}) }] : [];
-          const c = (await ctx.db.query(
-            `INSERT INTO customers (tenant_id, name, short_code, tax_office, tax_number, billing_address, contacts, import_batch_id)
-             VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-            [d.name, d.shortCode, d.taxOffice, d.vkn, d.billingAddress, JSON.stringify(contacts), batchId])).rows[0];
-          await mark(r, c.id, 'created');
-          break;
-        }
         case 'projects': {
           const customerId = live(r.resolved.customer);
           const cust = customerId ? (await ctx.db.query('SELECT name FROM customers WHERE id = $1', [customerId])).rows[0] : null;
@@ -735,12 +1081,15 @@ export async function commitBatch(ctx: Ctx, batchId: string): Promise<ImportBatc
   }
   let rescored = 0;
   for (const sid of touchedSuppliers) if (await refreshSupplierScore(ctx, sid)) rescored++;
+  await inChunks(marks, (chunk) => ctx.db.query(
+    `UPDATE import_rows r SET committed_entity_id = x.eid, committed_action = x.action, committed_at = $2
+       FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, eid uuid, action text) WHERE r.id = x.id`, [JSON.stringify(chunk), ctx.now()]));
 
   const summary = { ...(b.summary ?? {}), committed, effects, rescoredSuppliers: rescored };
   await ctx.db.query(
     `UPDATE import_batches SET status = 'committed', committed_by = $2, committed_at = $3, summary = $4 WHERE id = $1`,
     [batchId, user.id, ctx.now(), JSON.stringify(summary)]);
-  return getBatchDetail(ctx, batchId);
+  return getBatchDetail(ctx, batchId, opts);
 }
 
 export type { ImportIssue };

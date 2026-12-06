@@ -383,7 +383,12 @@ export interface GenerateDocumentRequest { kind: 'program' | 'rooming_list' | 'p
 // POST  /api/import/batches/:id/commit                  -> ImportBatchDetail (approved rows → live tables, one transaction)
 // POST  /api/import/batches/:id/abandon body {reason?}  -> ImportBatch
 // GET   /api/projects?historical=exclude|include|only   (default exclude: imported past projects never show in active lists)
-export type ImportEntityName = 'suppliers' | 'customers' | 'projects' | 'service_lines' | 'price_points' | 'channel_prices' | 'finance_movements';
+// v0.6 kuruluş veri yükü (≈ 20.000 kayıt, ADDITIVE):
+//   every endpoint above that returns ImportBatchDetail accepts `?rows=none` (detail without rows — large batches)
+// GET   /api/import/batches/:id/rows?entity&status&review&duplicate=pending|any&q&offset&limit -> ImportRowsPage (errors first)
+// POST  /api/import/batches/:id/duplicates body ImportDuplicateRequest -> ImportBatchDetail ("birleştir / ayrı tut", human)
+// GET   /api/import/batches/:id/errors?format=csv|xlsx  -> error rows with their original columns + "Hata açıklaması"
+export type ImportEntityName = 'suppliers' | 'customers' | 'projects' | 'service_lines' | 'price_points' | 'channel_prices' | 'finance_movements' | 'contacts';
 export type ImportRowStatusName = 'ok' | 'warning' | 'error';
 export type ImportReview = 'pending' | 'approved' | 'rejected';
 export interface ImportIssueView { code: string; severity: 'error' | 'warning' | 'info'; message: string; field?: string }
@@ -395,14 +400,54 @@ export interface ImportBatch {
 export interface ImportSummary {
   rows: number; ok: number; warning: number; error: number; pending: number; approved: number; rejected: number;
   byEntity: Partial<Record<ImportEntityName, { rows: number; ok: number; warning: number; error: number; approved: number; pending: number }>>;
-  committed?: Partial<Record<ImportEntityName, { created: number; linked: number }>>;
+  committed?: Partial<Record<ImportEntityName, { created: number; linked: number; merged?: number }>>;
   windowMonths?: number; windowStart?: string;
+  /** v0.6 dry-run preview: what a commit would do right now */
+  preview?: ImportPreview;
+}
+export interface ImportPreviewCounts {
+  /** new live record */ new: number;
+  /** merged into an existing record or an earlier row of the file (birleştir) */ merge: number;
+  /** duplicate proposal without a human decision yet */ duplicatePending: number;
+  error: number; rejected: number;
+}
+export interface ImportPreview extends ImportPreviewCounts { byEntity: Partial<Record<ImportEntityName, ImportPreviewCounts>> }
+export type ImportDuplicateTarget = { existingId: ID } | { stagedRowId: ID };
+export interface ImportDuplicateCandidateView {
+  target: ImportDuplicateTarget;
+  /** name (+ city / organisation) of the record it looks like */
+  label: string;
+  /** staged row number when the target is an earlier row of the file */
+  rowNo?: number;
+  confidence: 'exact' | 'probable';
+  score: number;
+  reasons: string[];
+  /** plain Turkish: "aynı VKN, benzer ad (benzerlik %91)" */
+  reasonText: string;
+}
+export interface ImportDuplicateView {
+  candidates: ImportDuplicateCandidateView[];
+  decision: 'merge' | 'separate' | null;
+  target: ImportDuplicateTarget | null;
+  /** exact match with a live record: proposed as "birleştir" (shown, changeable) */
+  defaulted: boolean;
+  /** a human decision is still needed (row cannot be approved) */
+  pending: boolean;
+}
+export interface ImportRowsPage { items: ImportRow[]; total: number; offset: number; limit: number }
+export interface ImportDuplicateRequest {
+  decisions?: { rowId: ID; action: 'merge' | 'separate' | 'reset'; target?: ImportDuplicateTarget }[];
+  /** bulk: "birleştir" every undecided row whose best candidate is an EXACT match (still a human click) */
+  mergeExact?: boolean;
+  entity?: ImportEntityName;
 }
 export interface ImportFile { id: ID; entity: ImportEntityName; fileName: string; rowCount: number; unknownHeaders: string[]; createdAt: string }
 export interface ImportRow {
   id: ID; fileId: ID; entity: ImportEntityName; rowNo: number; input: Record<string, string | number | null>;
   data: Record<string, unknown>; status: ImportRowStatusName; issues: ImportIssueView[]; review: ImportReview;
-  resolved: Record<string, unknown>; committedEntityId: ID | null; committedAction: 'created' | 'linked' | null;
+  resolved: Record<string, unknown>; committedEntityId: ID | null; committedAction: 'created' | 'linked' | 'merged' | null;
+  /** v0.6: duplicate proposal (suppliers / customers / contacts) */
+  duplicate?: ImportDuplicateView | null;
 }
 export interface ImportBatchDetail { batch: ImportBatch; files: ImportFile[]; rows: ImportRow[] }
 export interface ImportReviewRequest {

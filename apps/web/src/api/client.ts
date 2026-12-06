@@ -1,5 +1,6 @@
 // Typed HTTP client for the FIXED contract in @mice/shared (packages/shared/src/api.ts).
 // Base path /api, Bearer JWT, errors { error: { code, message, details? } }, lists { items: T[] }.
+import { T } from '../i18n/live';
 import type {
   ApiError, AskResponse, AuditEntry, AutomationCounter, BankStatementImportResult, BankTransaction, BuildQuoteRequest, CloseProjectResponse, CustomerInvoiceInput,
   GenerateDocumentRequest, UnreflectedTotals, ChannelPriceInput, ChecklistQuestion,
@@ -130,7 +131,7 @@ export async function request<T>(method: Method, path: string, body?: unknown, o
     res = await fetch(`${API_BASE}${path}${buildQuery(opts.query)}`, { method, headers, body: payload, signal: opts.signal });
   } catch (e) {
     if (e instanceof DOMException && e.name === 'AbortError') throw e;
-    throw new ApiClientError(0, 'network', 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.');
+    throw new ApiClientError(0, 'network', T.common.networkError);
   }
   if (!res.ok) {
     const err = await parseError(res);
@@ -177,6 +178,8 @@ export const api = {
   auth: {
     login: (b: LoginRequest) => post<LoginResponse>('/auth/login', b, { auth: false }),
     me: () => get<MeResponse>('/auth/me'),
+    /** v0.6 L-1: save the UI language on the user's profile */
+    setLanguage: (language: 'tr' | 'en') => request<{ uiLanguage: 'tr' | 'en' }>('PUT', '/auth/language', { language }),
     /** G-17: ends every other session (token_version + 1); returns a fresh token for this one */
     changePassword: (currentPassword: string, newPassword: string) => post<{ token: string }>('/auth/password', { currentPassword, newPassword }),
     webauthnRegisterOptions: (password: string) => post<Record<string, unknown>>('/auth/webauthn/register/options', { password }),
@@ -359,5 +362,5 @@ export const api = {
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiClientError) return e.message;
   if (e instanceof Error) return e.message;
-  return 'Beklenmeyen bir hata oluştu';
+  return T.common.unknownError;
 }

@@ -821,6 +821,12 @@ tr.diff th { font-weight: 600; }
 .import-row--error td { background: color-mix(in srgb, #f04438 6%, transparent); }
 .data-import .row-end { gap: 0.5rem; flex-wrap: wrap; align-items: flex-end; }
 .import-commit { border-top: 1px solid var(--border, #e4e7ec); padding-top: 0.75rem; }
+/* v0.6 kuruluş yükü: ön izleme, mükerrer kararları, sayfalama */
+.import-preview .row-wrap > *, .import-dup__cand > * { flex: 0 0 auto; }
+.import-dup-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.import-dup { border: 1px solid var(--border, #e4e7ec); border-radius: 8px; padding: 0.5rem 0.75rem; display: grid; gap: 0.35rem; }
+.import-dup__cand { align-items: center; }
+.import-pager { align-items: center; }
 
 /* Q7 Ekip performansı: cards on phones, table on desktop */
 .tp__period { flex-wrap: wrap; }
@@ -897,3 +903,10 @@ html.native button, html.native .btn, html.native .tabbar, html.native a { -webk
 .scroll-target { scroll-margin-top: calc(var(--safe-t) + 12px); }
 .rules-group + .rules-group { margin-top: 18px; padding-top: 14px; border-top: 0.5px solid var(--border); }
 .rules-group__title { font-size: 13px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-2); margin-bottom: 10px; }
+
+/* v0.6 L-1 language switch */
+.lang-switch { flex: none; }
+.lang-switch .segmented__opt { min-width: 36px; padding: 4px 8px; font-size: 12px; }
+.public__brand .lang-switch { margin-left: auto; }
+.sidebar__lang { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 8px; font-size: 12px; color: var(--text-2); }
+.login__lang { align-self: center; margin-top: 8px; }

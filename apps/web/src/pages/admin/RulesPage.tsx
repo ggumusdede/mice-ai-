@@ -9,28 +9,22 @@ import { useToast } from '../../components/Toast';
 import { Button, Card, ErrorBox, InlineError, Loading } from '../../components/ui';
 import { ProductDecisionRules } from '../../components/ProductDecisionRules';
 import { MoneyRules } from '../../components/MoneyRules';
+import { v6 } from '../../i18n/v06ui';
 
 /** Keys whose values are fractions → edited as %. */
 const FRACTION_KEYS = new Set<keyof TenantRules>(['targetMarginMin', 'goodPriceAdvantage', 'goodPriceVsMedian', 'automationSampleRate', 'aiConfidenceThreshold', 'accommodationTaxRate']);
 /** The scalar rules, in plain-language groups so the page reads as a few short lists instead of one wall of 25 fields. */
-const SCALAR_GROUPS: { title: string; keys: (keyof TenantRules)[] }[] = [
-  { title: 'Teklif ve fiyat', keys: ['targetMarginMin', 'goodPriceAdvantage', 'goodPriceVsMedian', 'customerOptionBusinessDays', 'quoteTargetBusinessDays', 'quoteFollowupBusinessDays', 'optionExpiryWarningDays', 'quoteOptionsMin', 'quoteOptionsMax', 'accommodationTaxRate'] },
-  { title: 'Tedarikçi ve RFQ', keys: ['rfqMinSuppliers', 'rfqMaxSuppliers', 'rfqReminderHours', 'rfqCallTaskHours', 'maxNegotiationRounds', 'lowSupplierScore'] },
-  { title: 'Saha, finans ve kapanış', keys: ['fieldExtraPerItemLimitTry', 'fieldExtraPerProjectLimitTry', 'unbilledPaymentEscalationDays', 'closingDeadlineDays'] },
-  { title: 'Otomasyon, yapay zekâ, bildirim ve KVKK', keys: ['automationPromotionThreshold', 'automationSampleRate', 'aiConfidenceThreshold', 'criticalPushFallbackMinutes', 'guestDataRetentionDays'] },
+const SCALAR_GROUP_KEYS: { id: 'quote' | 'supplier' | 'field' | 'auto'; keys: (keyof TenantRules)[] }[] = [
+  { id: 'quote', keys: ['targetMarginMin', 'goodPriceAdvantage', 'goodPriceVsMedian', 'customerOptionBusinessDays', 'quoteTargetBusinessDays', 'quoteFollowupBusinessDays', 'optionExpiryWarningDays', 'quoteOptionsMin', 'quoteOptionsMax', 'accommodationTaxRate'] },
+  { id: 'supplier', keys: ['rfqMinSuppliers', 'rfqMaxSuppliers', 'rfqReminderHours', 'rfqCallTaskHours', 'maxNegotiationRounds', 'lowSupplierScore'] },
+  { id: 'field', keys: ['fieldExtraPerItemLimitTry', 'fieldExtraPerProjectLimitTry', 'unbilledPaymentEscalationDays', 'closingDeadlineDays'] },
+  { id: 'auto', keys: ['automationPromotionThreshold', 'automationSampleRate', 'aiConfidenceThreshold', 'criticalPushFallbackMinutes', 'guestDataRetentionDays'] },
 ];
 
 /** [Ürün kararı] boolean rules (docs/09 G-15 … G-17); defaults are the conservative option. */
-const PRODUCT_TOGGLES: { key: 'hideCustomerFromSuppliers' | 'fieldRoleCanSeeFinancials'; label: string; hint: string }[] = [
-  { key: 'hideCustomerFromSuppliers', label: 'Tedarikçiden müşteri adını gizle', hint: 'RFQ, hatırlatma, tedarikçi formu, konfirmasyon, rooming list: PRJ-0042-20270312-80 referansı (varsayılan: açık).' },
-  { key: 'fieldRoleCanSeeFinancials', label: 'Saha rolü finansal verileri görebilir', hint: 'Kâr, P&L, finans kayıtları, teklif maliyet / marj, sözleşme tutarları (varsayılan: kapalı).' },
-];
+const PRODUCT_TOGGLE_KEYS = ['hideCustomerFromSuppliers', 'fieldRoleCanSeeFinancials'] as const;
 /** Candidates for `neverAutomateKinds` (AI action types / decision kinds that a promotion could otherwise automate). */
-const AUTOMATABLE: { key: string; label: string }[] = [
-  { key: 'customer_quote', label: 'Müşteri teklifi' }, { key: 'quote_approval', label: 'Teklif onayı' }, { key: 'margin_override', label: 'Marj altı açma' },
-  { key: 'rfq_send', label: 'RFQ gönderimi' }, { key: 'negotiation_message', label: 'Pazarlık mesajı' }, { key: 'option_extension_request', label: 'Opsiyon uzatma talebi' },
-  { key: 'revision_request', label: 'Revizyon talebi' }, { key: 'team_assignment', label: 'Ekip ataması' }, { key: 'low_confidence_payment_match', label: 'Düşük güvenli ödeme eşleşmesi' },
-];
+const AUTOMATABLE_KEYS = ['customer_quote', 'quote_approval', 'margin_override', 'rfq_send', 'negotiation_message', 'option_extension_request', 'revision_request', 'team_assignment', 'low_confidence_payment_match'];
 
 /** §8 Blok 5 — "Kod değil tablo; yönetici değiştirir." Admin only; AI can never call PATCH /rules. */
 export function RulesPage() {
@@ -62,9 +56,9 @@ export function RulesPage() {
             <thead>
               <tr>
                 <th scope="col">{t.admin.minAdvantage}</th>
-                <th scope="col">{t.admin.markup} (Kâr ÷ Alış)</th>
-                <th scope="col">{t.admin.impliedMargin} (Kâr ÷ Satış)</th>
-                <th scope="col"><span className="sr-only">İşlem</span></th>
+                <th scope="col">{t.admin.markup} {v6.rulesX.byCost}</th>
+                <th scope="col">{t.admin.impliedMargin} {v6.rulesX.bySale}</th>
+                <th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th>
               </tr>
             </thead>
             <tbody>
@@ -96,15 +90,15 @@ export function RulesPage() {
       </Card>
 
       {rules.supplierSeasonMarkups?.length || rules.supplierRfqHours?.length ? (
-        <Card title="Kapsamlı kurallar (§16.5 kural önerilerinden)" padded={false}>
+        <Card title={v6.rulesX.scoped} padded={false}>
           <div className="table-wrap">
             <table className="table table--compact">
-              <thead><tr><th scope="col">Tedarikçi</th><th scope="col">Kural</th><th scope="col">Değer</th><th scope="col"><span className="sr-only">İşlem</span></th></tr></thead>
+              <thead><tr><th scope="col">{v6.rulesX.supplier}</th><th scope="col">{v6.rulesX.rule}</th><th scope="col">{v6.rulesX.value}</th><th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th></tr></thead>
               <tbody>
                 {(rules.supplierSeasonMarkups ?? []).map((o, i) => (
                   <tr key={`s${i}`}>
                     <td>{o.supplierName ?? o.supplierId}</td>
-                    <td>Sezon markup ({o.months.join(', ')}. ay) — yalnız fiyat sınıfı bilinmiyorsa</td>
+                    <td>{v6.rulesX.season(o.months.join(', '))}</td>
                     <td className="num">{pct(o.markup)}</td>
                     <td className="num">{isAdmin ? <Button size="sm" variant="ghost" icon="x" onClick={() => setRules({ ...rules, supplierSeasonMarkups: rules.supplierSeasonMarkups.filter((_, j) => j !== i) })}>{t.common.remove}</Button> : null}</td>
                   </tr>
@@ -112,8 +106,8 @@ export function RulesPage() {
                 {(rules.supplierRfqHours ?? []).map((o, i) => (
                   <tr key={`r${i}`}>
                     <td>{o.supplierName ?? o.supplierId}</td>
-                    <td>RFQ hatırlatma / telefon görevi</td>
-                    <td className="num">{o.reminderHours} / {o.callTaskHours} sa</td>
+                    <td>{v6.rulesX.rfqHours}</td>
+                    <td className="num">{o.reminderHours} / {o.callTaskHours} {v6.rulesX.hoursShort}</td>
                     <td className="num">{isAdmin ? <Button size="sm" variant="ghost" icon="x" onClick={() => setRules({ ...rules, supplierRfqHours: rules.supplierRfqHours.filter((_, j) => j !== i) })}>{t.common.remove}</Button> : null}</td>
                   </tr>
                 ))}
@@ -124,9 +118,9 @@ export function RulesPage() {
       ) : null}
 
       <Card title={t.admin.rules}>
-        {SCALAR_GROUPS.map((g) => (
-          <section key={g.title} className="rules-group">
-            <h3 className="rules-group__title">{g.title}</h3>
+        {SCALAR_GROUP_KEYS.map((g) => (
+          <section key={g.id} className="rules-group">
+            <h3 className="rules-group__title">{v6.rulesX.groups[g.id]}</h3>
             <div className="rules-grid">
               {g.keys.map((k) => {
                 const v = rules[k] as number;
@@ -146,71 +140,71 @@ export function RulesPage() {
           </section>
         ))}
         <section className="rules-group">
-          <h3 className="rules-group__title">Genel</h3>
+          <h3 className="rules-group__title">{v6.rulesX.groups.general}</h3>
         <div className="rules-grid">
           <div className="field">
             <label className="field__label" htmlFor="rule-prefix">{t.ruleLabels.projectCodePrefix}</label>
             <input id="rule-prefix" className="input" disabled={!isAdmin} value={rules.projectCodePrefix} onChange={(e) => setRules({ ...rules, projectCodePrefix: e.target.value })} />
           </div>
           <div className="field">
-            <label className="field__label" htmlFor="rule-vat-acc">KDV konaklama / hizmet</label>
+            <label className="field__label" htmlFor="rule-vat-acc">{v6.rulesX.vat}</label>
             <span className="row">
               <span className="input-affix"><input id="rule-vat-acc" className="input" type="number" disabled={!isAdmin} value={+(rules.vatRates.accommodation * 100).toFixed(2)} onChange={(e) => setRules({ ...rules, vatRates: { ...rules.vatRates, accommodation: Number(e.target.value) / 100 } })} /><span>%</span></span>
-              <span className="input-affix"><input aria-label="KDV hizmet" className="input" type="number" disabled={!isAdmin} value={+(rules.vatRates.service * 100).toFixed(2)} onChange={(e) => setRules({ ...rules, vatRates: { ...rules.vatRates, service: Number(e.target.value) / 100 } })} /><span>%</span></span>
+              <span className="input-affix"><input aria-label={v6.rulesX.vatService} className="input" type="number" disabled={!isAdmin} value={+(rules.vatRates.service * 100).toFixed(2)} onChange={(e) => setRules({ ...rules, vatRates: { ...rules.vatRates, service: Number(e.target.value) / 100 } })} /><span>%</span></span>
             </span>
           </div>
           <div className="field">
-            <label className="field__label" htmlFor="rule-bh">Mesai saatleri</label>
+            <label className="field__label" htmlFor="rule-bh">{v6.rulesX.hours}</label>
             <span className="row">
               <input id="rule-bh" className="input" type="time" disabled={!isAdmin} value={rules.businessHours.start} onChange={(e) => setRules({ ...rules, businessHours: { ...rules.businessHours, start: e.target.value } })} />
-              <input aria-label="Mesai bitişi" className="input" type="time" disabled={!isAdmin} value={rules.businessHours.end} onChange={(e) => setRules({ ...rules, businessHours: { ...rules.businessHours, end: e.target.value } })} />
+              <input aria-label={v6.rulesX.hoursEnd} className="input" type="time" disabled={!isAdmin} value={rules.businessHours.end} onChange={(e) => setRules({ ...rules, businessHours: { ...rules.businessHours, end: e.target.value } })} />
             </span>
           </div>
         </div>
         </section>
       </Card>
 
-      <Card title="Ürün kararları — gizlilik ve otomasyon">
-        <p className="muted small">Ürün sahibi karar verene kadar güvenli (muhafazakâr) varsayılanlar; yalnız yönetici değiştirir.</p>
+      <Card title={v6.rulesX.product}>
+        <p className="muted small">{v6.rulesX.productHint}</p>
         <div className="stack">
-          {PRODUCT_TOGGLES.map(({ key, label, hint }) => (
+          {PRODUCT_TOGGLE_KEYS.map((key) => { const label = key === 'hideCustomerFromSuppliers' ? v6.rulesX.hideCustomer : v6.rulesX.fieldFin; const hint = key === 'hideCustomerFromSuppliers' ? v6.rulesX.hideCustomerHint : v6.rulesX.fieldFinHint; return (
             <label key={key} className={`row ${changed.includes(key) ? 'field--changed' : ''}`}>
               <input type="checkbox" disabled={!isAdmin} checked={rules[key] === true} onChange={(e) => setRules({ ...rules, [key]: e.target.checked })} />
               <span><strong>{label}</strong><br /><span className="muted small">{hint}</span></span>
             </label>
-          ))}
+          ); })}
           <fieldset className={`field ${changed.includes('neverAutomateKinds') ? 'field--changed' : ''}`}>
-            <legend className="field__label">Asla otomatiğe alınmayan işler (Face ID gereken para onayları)</legend>
-            {AUTOMATABLE.map(({ key, label }) => (
+            <legend className="field__label">{v6.rulesX.neverAuto}</legend>
+            {AUTOMATABLE_KEYS.map((key) => (
               <label key={key} className="row">
                 <input type="checkbox" disabled={!isAdmin} checked={rules.neverAutomateKinds.includes(key)}
                   onChange={(e) => setRules({ ...rules, neverAutomateKinds: e.target.checked ? [...rules.neverAutomateKinds, key] : rules.neverAutomateKinds.filter((x) => x !== key) })} />
-                <span title={key}>{label}</span>
+                <span title={key}>{v6.rulesX.automatable[key]}</span>
               </label>
             ))}
           </fieldset>
           <label className={`field ${changed.includes('fxRateTypeForReporting') ? 'field--changed' : ''}`}>
-            <span className="field__label">TL raporlamada kur türü (EUR'ya çevrimsiz ödeme / tahsilat: valör günü TCMB kuru)</span>
+            <span className="field__label">{v6.rulesX.fxType}</span>
             <select className="input select" disabled={!isAdmin} value={rules.fxRateTypeForReporting ?? 'tcmb_forex_buying'}
               onChange={(e) => setRules({ ...rules, fxRateTypeForReporting: e.target.value as TenantRules['fxRateTypeForReporting'] })}>
-              <option value="tcmb_forex_buying">TCMB döviz alış (varsayılan, VUK değerleme)</option>
-              <option value="tcmb_forex_selling">TCMB döviz satış</option>
-              <option value="tcmb_banknote_buying">TCMB efektif alış</option>
-              <option value="tcmb_banknote_selling">TCMB efektif satış</option>
+              <option value="tcmb_forex_buying">{v6.rulesX.fxBuying}</option>
+              <option value="tcmb_forex_selling">{v6.rulesX.fxSelling}</option>
+              <option value="tcmb_banknote_buying">{v6.rulesX.fxNoteBuying}</option>
+              <option value="tcmb_banknote_selling">{v6.rulesX.fxNoteSelling}</option>
             </select>
           </label>
           <label className={`field ${changed.includes('fieldExtraComplianceDefault') ? 'field--changed' : ''}`}>
-            <span className="field__label">Müşteri uyum kuralı ihlalinde saha ekstrası</span>
+            <span className="field__label">{v6.rulesX.compliance}</span>
             <select className="input select" disabled={!isAdmin} value={rules.fieldExtraComplianceDefault ?? 'warn'}
               onChange={(e) => setRules({ ...rules, fieldExtraComplianceDefault: e.target.value as TenantRules['fieldExtraComplianceDefault'] })}>
-              <option value="warn">Uyar, kaydı al (varsayılan)</option>
-              <option value="block">Engelle</option>
+              <option value="warn">{v6.rulesX.complianceWarn}</option>
+              <option value="block">{v6.rulesX.complianceBlock}</option>
             </select>
           </label>
           <label className={`row ${changed.includes('showAgencyTimeForForeignEvents') ? 'field--changed' : ''}`}>
             <input type="checkbox" disabled={!isAdmin} checked={rules.showAgencyTimeForForeignEvents !== false}
               onChange={(e) => setRules({ ...rules, showAgencyTimeForForeignEvents: e.target.checked })} />
-            <span><strong>Yurt dışı etkinliklerde ofis saatini de göster</strong><br /><span className="muted small">Program ve görevlerde etkinlik yerel saatinin yanında Türkiye saati (varsayılan: açık).</span></span>
+            <span><strong>{v6.rulesX.foreignTime}</strong><br /><span className="muted small">{v6.rulesX.foreignTimeHint}</span></span>
           </label>
         </div>
       </Card>
@@ -220,7 +214,7 @@ export function RulesPage() {
       {isAdmin ? (
         <div className="sticky-actions">
           <InlineError message={error} />
-          <span className="muted small">{changed.length ? `${changed.length} değişiklik` : ''}</span>
+          <span className="muted small">{changed.length ? v6.rulesX.changes(changed.length) : ''}</span>
           <Button variant="ghost" disabled={!changed.length} onClick={() => setRules({ ...DEFAULT_RULES, ...res.data! })}>{t.common.cancel}</Button>
           <Button busy={busy} disabled={!changed.length} onClick={async () => {
             setBusy(true);

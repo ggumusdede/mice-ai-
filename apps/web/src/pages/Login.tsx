@@ -5,8 +5,10 @@ import { startSso, takeSsoVerifier, v05bApi } from '../api/v05bClient';
 import { useApi } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
 import { useT } from '../i18n';
+import { LanguageSwitch } from '../components/LanguageSwitch';
 import { Button, InlineError, TextInput } from '../components/ui';
 import { errorMessage } from '../api/client';
+import { v6 } from '../i18n/v06ui';
 
 export function LoginPage() {
   const t = useT();
@@ -56,23 +58,16 @@ export function LoginPage() {
         >
           {t.login.demoHint}
         </button>
+        <LanguageSwitch className="login__lang" />
       </form>
     </div>
   );
 }
 
 // ---------------------------------------------------------------- v0.5 §20.13 SSO (Google / Microsoft)
-const SSO_ERRORS: Record<string, string> = {
-  no_account: 'Bu e-posta ile kayıtlı aktif bir kullanıcı yok. Yöneticinizden hesap açmasını isteyin.',
-  personal_account_blocked: 'Kişisel hesapla giriş yapılamaz; kurumsal hesabınızı kullanın.',
-  provider_disabled: 'Acentanız bu giriş yöntemini kapattı.',
-  email_not_verified: 'Hesabınızın e-posta adresi doğrulanmamış.',
-  denied: 'Giriş iptal edildi.',
-  not_configured: 'Bu giriş yöntemi henüz kurulmadı.',
-};
 function ssoErrorText(code: string | null): string | null {
   if (!code) return null;
-  return SSO_ERRORS[code] ?? 'Google / Microsoft ile giriş tamamlanamadı; tekrar deneyin veya şifrenizle girin.';
+  return v6.login.sso[code] ?? v6.login.ssoGeneric;
 }
 
 function SsoButtons() {
@@ -81,10 +76,10 @@ function SsoButtons() {
   if (!enabled.length) return null;
   return (
     <div className="stack" style={{ gap: 8 }}>
-      <p className="muted small" style={{ textAlign: 'center', margin: '4px 0 0' }}>veya</p>
+      <p className="muted small" style={{ textAlign: 'center', margin: '4px 0 0' }}>{v6.login.or}</p>
       {enabled.map((p) => (
         <Button key={p.provider} variant="secondary" className="btn--block" onClick={() => void startSso(p.provider)}>
-          {p.provider === 'google' ? 'Google ile giriş' : 'Microsoft ile giriş'}
+          {p.provider === 'google' ? v6.login.google : v6.login.microsoft}
         </Button>
       ))}
     </div>
@@ -103,7 +98,7 @@ export function SsoReturnPage() {
     if (!code || started.current) return;
     started.current = true;
     const verifier = takeSsoVerifier();
-    if (!verifier) { setError('Giriş oturumu bulunamadı; lütfen yeniden deneyin.'); return; }
+    if (!verifier) { setError(v6.login.noSession); return; }
     v05bApi.ssoExchange(code, verifier)
       .then(async (r) => { setToken(r.token); await refresh(); nav('/', { replace: true }); })
       .catch((e) => setError(errorMessage(e)));
@@ -112,8 +107,8 @@ export function SsoReturnPage() {
   return (
     <div className="login">
       <div className="login__card">
-        <h1 className="login__title">Giriş</h1>
-        {error ? (<><InlineError message={error} /><Button className="btn--block" onClick={() => nav('/giris', { replace: true })}>Girişe dön</Button></>) : <p className="muted">Giriş yapılıyor…</p>}
+        <h1 className="login__title">{v6.login.title}</h1>
+        {error ? (<><InlineError message={error} /><Button className="btn--block" onClick={() => nav('/giris', { replace: true })}>{v6.login.backToLogin}</Button></>) : <p className="muted">{v6.login.signingIn}</p>}
       </div>
     </div>
   );

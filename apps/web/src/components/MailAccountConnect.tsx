@@ -4,15 +4,12 @@ import { useEffect, useState } from 'react';
 import { errorMessage, request } from '../api/client';
 import { Button, Callout } from './ui';
 import { useToast } from './Toast';
+import { v6 } from '../i18n/v06ui';
 
 interface MailAccount { id: string; provider: 'google' | 'microsoft'; emailAddress: string; status: 'active' | 'needs_reauth'; lastError: string | null }
 interface MailAccountsResponse { items: MailAccount[]; providers: { google: boolean; microsoft: boolean }; emailProvider: string; fallback: string }
 
 const PROVIDER_LABEL = { google: 'Google', microsoft: 'Microsoft' } as const;
-const REASON: Record<string, string> = {
-  mailbox_mismatch: 'Bağlanan posta kutusu giriş adresinizle aynı olmalı.', personal_account_blocked: 'Yalnız kurumsal posta kutusu bağlanabilir; kişisel hesap için yöneticinizden istisna isteyin.', state_expired: 'Bağlantı süresi doldu, yeniden deneyin.',
-  invalid_state: 'Geçersiz bağlantı isteği.', denied: 'İzin verilmedi.', no_refresh_token: 'Sağlayıcı kalıcı izin vermedi; yeniden deneyin.',
-};
 
 export function MailAccountConnect() {
   const toast = useToast();
@@ -28,7 +25,7 @@ export function MailAccountConnect() {
     const q = new URLSearchParams(window.location.search);
     const r = q.get('mail_oauth');
     if (r) {
-      toast(r === 'connected' ? `E-posta hesabı bağlandı: ${q.get('address') ?? ''}` : `E-posta hesabı bağlanamadı. ${REASON[q.get('reason') ?? ''] ?? ''}`, r === 'connected' ? undefined : 'danger');
+      toast(r === 'connected' ? v6.mail.connected(q.get('address') ?? '') : v6.mail.connectFailed(v6.mail.reasons[q.get('reason') ?? ''] ?? ''), r === 'connected' ? undefined : 'danger');
       ['mail_oauth', 'reason', 'provider', 'address'].forEach((k) => q.delete(k));
       window.history.replaceState(null, '', `${window.location.pathname}${q.toString() ? `?${q}` : ''}`);
     }
@@ -41,10 +38,10 @@ export function MailAccountConnect() {
     <div className="stack">
       {!oauthOn ? null : acc ? (
         <Callout tone={acc.status === 'active' ? 'neutral' : 'danger'} icon="link">
-          {acc.status === 'active' ? `E-posta: ${acc.emailAddress} (${PROVIDER_LABEL[acc.provider]}) bağlı — mesajlarınız bu posta kutusundan gider.` : `E-posta hesabınızın izni sona erdi (${acc.emailAddress}); yeniden bağlayın.`}
+          {acc.status === 'active' ? v6.mail.active(acc.emailAddress, PROVIDER_LABEL[acc.provider]) : v6.mail.expired(acc.emailAddress)}
         </Callout>
       ) : (
-        <p className="muted">E-posta hesabınız bağlı değil{data.emailProvider === 'oauth' ? (data.fallback === 'hold' ? ' — gönderdiğiniz e-postalar bağlayana kadar bekletilir.' : ' — e-postalar acenta sunucusu üzerinden gider.') : '.'}</p>
+        <p className="muted">{v6.mail.notConnected}{data.emailProvider === 'oauth' ? (data.fallback === 'hold' ? v6.mail.hold : v6.mail.viaAgency) : '.'}</p>
       )}
       {!oauthOn ? null : (['google', 'microsoft'] as const).filter((p) => data.providers[p]).map((p) => (
         <Button key={p} variant="secondary" icon="link" busy={busy === p} onClick={async () => {
@@ -57,7 +54,7 @@ export function MailAccountConnect() {
             setBusy(null);
           }
         }}>
-          {acc ? `${PROVIDER_LABEL[p]} ile yeniden bağla` : `E-posta hesabını bağla (${PROVIDER_LABEL[p]})`}
+          {acc ? v6.mail.reconnect(PROVIDER_LABEL[p]) : v6.mail.connect(PROVIDER_LABEL[p])}
         </Button>
       ))}
       {acc ? (
@@ -65,16 +62,16 @@ export function MailAccountConnect() {
           setBusy('off');
           try {
             await request('POST', `/mail/accounts/${acc.id}/disconnect`, {});
-            toast('E-posta hesabı ayrıldı');
+            toast(v6.mail.disconnected);
             await load();
           } catch (e) {
             toast(errorMessage(e), 'danger');
           } finally {
             setBusy(null);
           }
-        }}>E-posta hesabını ayır</Button>
+        }}>{v6.mail.disconnect}</Button>
       ) : null}
-      {phoneLive ? <input className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder="Yedek bildirim telefonu (WhatsApp / SMS)" aria-label="Yedek bildirim telefonu"
+      {phoneLive ? <input className="input" type="tel" inputMode="tel" autoComplete="tel" placeholder={v6.mail.phone} aria-label={v6.mail.phone}
         value={phone} onChange={(e) => setPhone(e.target.value)}
         onBlur={() => request<{ phone: string | null }>('POST', '/me/notify-phone', { phone: phone.trim() || null }).then((r) => setPhone(r.phone ?? '')).catch((e) => toast(errorMessage(e), 'danger'))} /> : null}
     </div>

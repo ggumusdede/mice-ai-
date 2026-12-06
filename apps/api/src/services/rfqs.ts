@@ -19,8 +19,8 @@ export const LINK_PLACEHOLDER = '{{TEDARIKCI_LINKI}}';
 /** link stays readable this long after the deadline when no option date is known */
 const DEFAULT_READONLY_DAYS = 30;
 
-export function supplierLink(ctx: Ctx, token: string): string {
-  return `${ctx.deps.config.publicBaseUrl}/s/rfq/${token}`;
+export function supplierLink(ctx: Ctx, token: string, lang: string | null = null): string {
+  return `${ctx.deps.config.publicBaseUrl}/s/rfq/${token}${lang === 'en' ? '?lang=en' : ''}`;
 }
 
 export async function getRfqRow(ctx: Ctx, id: string, forUpdate = false): Promise<Row> {
@@ -129,7 +129,7 @@ export async function sendApprovedRfqs(ctx: Ctx, rfqIds: string[], edits?: Recor
       const draft = await getDraftRow(ctx, rfq.draft_id);
       const e = perDraft[rfq.draft_id] ?? (typeof edits?.body === 'string' ? { body: edits.body as string } : undefined);
       await approveDraft(ctx, rfq.draft_id, ctx.user?.id ?? null, e);
-      const link = supplierLink(ctx, token);
+      const link = supplierLink(ctx, token, rfq.language);
       if (draft.to_address) {
         await sendDraft(ctx, rfq.draft_id, {
           approvedByDecision: true, fromUserId: draft.from_user_id,
@@ -159,7 +159,7 @@ export async function rotateRfqLink(ctx: Ctx, id: string): Promise<Rfq> {
   if (!['sent', 'responded'].includes(rfq.status)) throw conflict('Link yalnızca gönderilmiş RFQ için üretilebilir', 'RFQ_NOT_SENT');
   const { token, hash } = newPublicToken();
   const row = (await ctx.db.query('UPDATE rfqs SET token_hash = $2 WHERE id = $1 RETURNING *', [id, hash])).rows[0];
-  return { ...mapRfq(row), supplierLink: supplierLink(ctx, token) };
+  return { ...mapRfq(row), supplierLink: supplierLink(ctx, token, row.language) };
 }
 
 export async function cancelRfq(ctx: Ctx, id: string, reason: string): Promise<Rfq> {

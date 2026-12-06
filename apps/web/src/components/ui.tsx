@@ -4,6 +4,7 @@ import { useT } from '../i18n';
 import { confidenceLevel, eur, money, pct } from '../lib/format';
 import { Icon, type IconName } from './Icon';
 import { ApiClientError } from '../api/client';
+import { v6 } from '../i18n/v06ui';
 
 export type Tone = 'neutral' | 'accent' | 'success' | 'warning' | 'danger' | 'purple';
 
@@ -50,7 +51,7 @@ export function Spinner({ label }: { label?: string }) {
   return (
     <span className="spinner" role="status" aria-live="polite">
       <span className="spinner__dot" aria-hidden />
-      {label ? <span className="spinner__label">{label}</span> : <span className="sr-only">Yükleniyor</span>}
+      {label ? <span className="spinner__label">{label}</span> : <span className="sr-only">{v6.ui.loading}</span>}
     </span>
   );
 }

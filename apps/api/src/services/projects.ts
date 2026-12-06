@@ -74,6 +74,7 @@ const PATCHABLE: Record<string, string> = {
   transferNeeds: 'transfer_needs', budget: 'budget', budgetCurrency: 'budget_currency', budgetSegment: 'budget_segment',
   decisionDate: 'decision_date', billingInfo: 'billing_info', venueName: 'venue_name', targetBusinessDays: 'target_business_days',
   targetOverrideReason: 'target_override_reason', customerWaitMinutes: 'customer_wait_minutes', eventEndedAt: 'event_ended_at',
+  documentLanguage: 'document_language',
 };
 const CODE_FIELDS = new Set(['customer_id', 'customer_name', 'start_date', 'pax', 'venue_name']);
 
@@ -85,6 +86,7 @@ export async function patchProject(ctx: Ctx, id: string, patch: Record<string, u
   for (const [k, v] of Object.entries(patch)) {
     const col = PATCHABLE[k];
     if (!col) continue;
+    if (col === 'document_language' && v !== null && v !== 'tr' && v !== 'en') throw badRequest('Belge dili tr veya en olmalı', undefined, 'INVALID_LANGUAGE');
     params.push(v);
     sets.push(`${col} = $${params.length}`);
     changed.add(col);

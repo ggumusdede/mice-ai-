@@ -10,6 +10,7 @@ import { Button, Card, ErrorBox, Loading, Pill } from '../../components/ui';
 import { v5 } from '../../i18n/v05a';
 import { pilotApi } from '../../api/pilotClient';
 import { TextInput } from '../../components/ui';
+import { v6 } from '../../i18n/v06ui';
 
 export function UsersPage() {
   const t = useT();
@@ -25,12 +26,12 @@ export function UsersPage() {
           <thead>
             <tr>
               <th scope="col">{t.common.name}</th>
-              <th scope="col">Rol</th>
+              <th scope="col">{v6.usersX.role}</th>
               <th scope="col">{t.admin.authorityLevel}</th>
               <th scope="col">{t.admin.canSign}</th>
-              <th scope="col" title={v5.negotiation.canApproveHint}>Pazarlık onayı</th>
+              <th scope="col" title={v5.negotiation.canApproveHint}>{v6.usersX.negotiationApproval}</th>
               <th scope="col">{t.admin.stats}</th>
-              <th scope="col"><span className="sr-only">İşlem</span></th>
+              <th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th>
             </tr>
           </thead>
           <tbody>
@@ -56,7 +57,7 @@ function InviteUserCard({ onInvited }: { onInvited: (u: User) => void }) {
   const [link, setLink] = useState<string | null>(null);
   if (!isAdmin) return null;
   return (
-    <Card title="Kullanıcı davet et">
+    <Card title={v6.usersX.invite}>
       <form className="stack" onSubmit={async (e) => {
         e.preventDefault();
         setBusy(true);
@@ -66,7 +67,7 @@ function InviteUserCard({ onInvited }: { onInvited: (u: User) => void }) {
           setLink(r.inviteLink);
           setFullName('');
           setEmail('');
-          toast(`Davet ${r.user.email} adresine sizin adresinizden gönderildi`);
+          toast(v6.usersX.invited(r.user.email));
         } catch (err) {
           toast(errorMessage(err), 'danger');
         } finally {
@@ -75,26 +76,26 @@ function InviteUserCard({ onInvited }: { onInvited: (u: User) => void }) {
       }}>
         <div className="row-wrap">
           <TextInput label={t.common.name} value={fullName} onChange={(e) => setFullName(e.target.value)} required maxLength={200} />
-          <TextInput label="E-posta" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <TextInput label={v6.usersX.email} type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <label className="field">
-            <span className="field__label">Rol</span>
-            <select className="input select" aria-label="Davet rolü" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            <span className="field__label">{v6.usersX.role}</span>
+            <select className="input select" aria-label={v6.usersX.inviteRole} value={role} onChange={(e) => setRole(e.target.value as Role)}>
               {ROLES.map((r) => <option key={r} value={r}>{t.role[r]}</option>)}
             </select>
           </label>
           <label className="field">
             <span className="field__label">{t.admin.authorityLevel}</span>
-            <select className="input select" aria-label="Davet yetki düzeyi" value={level} onChange={(e) => setLevel(e.target.value as AuthorityLevel)}>
+            <select className="input select" aria-label={v6.usersX.inviteLevel} value={level} onChange={(e) => setLevel(e.target.value as AuthorityLevel)}>
               {AUTHORITY_LEVELS.map((l) => <option key={l} value={l}>{t.authority[l]}</option>)}
             </select>
           </label>
         </div>
-        <p className="muted small">Kişi, tek kullanımlık ve 72 saat geçerli bağlantıyla şifresini belirler (veya aynı e-postayla Google / Microsoft girişi yapar), sonra Face ID ekler. Davet e-postası sizin adresinizden gider.</p>
+        <p className="muted small">{v6.usersX.inviteHint}</p>
         <div className="row">
-          <Button type="submit" busy={busy} disabled={!fullName.trim() || !email.trim()}>Davet et</Button>
+          <Button type="submit" busy={busy} disabled={!fullName.trim() || !email.trim()}>{v6.usersX.inviteSubmit}</Button>
         </div>
         {link ? (
-          <p className="small" data-testid="invite-link">E-posta ulaşmazsa bağlantıyı kişiye güvenli kanaldan iletin: <span className="mono">{link}</span></p>
+          <p className="small" data-testid="invite-link">{v6.usersX.linkHint}: <span className="mono">{link}</span></p>
         ) : null}
       </form>
     </Card>
@@ -128,7 +129,7 @@ function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
           {AUTHORITY_LEVELS.map((l) => <option key={l} value={l}>{t.authority[l]}</option>)}
         </select>
         {level === 'scoped' ? (
-          <input aria-label="Serbest etkinlik tipleri (virgülle)" className="input input--sm mt-xs" placeholder="toplantı, lansman" disabled={!isAdmin} value={scope} onChange={(e) => setScope(e.target.value)} />
+          <input aria-label={v6.usersX.scopeLabel} className="input input--sm mt-xs" placeholder={v6.usersX.scopePlaceholder} disabled={!isAdmin} value={scope} onChange={(e) => setScope(e.target.value)} />
         ) : null}
       </td>
       <td>
@@ -140,7 +141,7 @@ function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
       </td>
       <td className="small">
         {stats ? (
-          <span>{t.admin.corrected}: {stats.quotesCorrected}/{stats.quotesTotal} · {t.admin.winRate}: {pct(stats.winRate, 0)} · Ø fiyat Δ {pct(stats.avgPriceChangePct / 100)}</span>
+          <span>{t.admin.corrected}: {stats.quotesCorrected}/{stats.quotesTotal} · {t.admin.winRate}: {pct(stats.winRate, 0)} · {v6.usersX.avgPrice} {pct(stats.avgPriceChangePct / 100)}</span>
         ) : (
           <button type="button" className="link-btn" onClick={() => void api.users.stats(u.id).then(setStats).catch((e) => toast(errorMessage(e), 'danger'))}>{t.common.details}</button>
         )}
@@ -162,14 +163,14 @@ function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
         ) : null}
         {isAdmin && !dirty ? (
           <Button size="sm" variant="ghost" onClick={async () => {
-            if (!window.confirm(`${u.fullName}: tüm cihazlardaki oturumlar kapatılsın mı?`)) return;
+            if (!window.confirm(v6.usersX.revokeConfirm(u.fullName))) return;
             try {
               await api.users.revokeSessions(u.id);
-              toast('Oturumlar kapatıldı');
+              toast(v6.usersX.revoked);
             } catch (e) {
               toast(errorMessage(e), 'danger');
             }
-          }}>Oturumları kapat</Button>
+          }}>{v6.usersX.revoke}</Button>
         ) : null}
       </td>
     </tr>

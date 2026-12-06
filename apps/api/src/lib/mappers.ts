@@ -20,6 +20,7 @@ export function mapUser(r: Row): User {
     languages: r.languages ?? ['tr'], active: r.active, canApproveNegotiation: !!r.can_approve_negotiation,
     // (additive, pilot) invited, link not used yet
     invitePending: r.active === false && r.password_hash === PENDING_PASSWORD_HASH,
+    uiLanguage: r.ui_language === 'en' ? 'en' : 'tr',
   };
 }
 
@@ -74,6 +75,8 @@ export function mapProject(r: Row): Project {
     baseCurrency: r.base_currency ?? 'EUR',
     // (additive, v0.5-C §20.11) event country + local zone (project value, else the country default)
     eventCountry: r.event_country ?? 'TR', eventTimezone: eventTimezone({ eventTimezone: r.event_timezone, eventCountry: r.event_country }).tz,
+    // (additive, v0.6 L-1) language of the customer-facing documents; null = follow the customer
+    documentLanguage: r.document_language === 'en' || r.document_language === 'tr' ? r.document_language : null,
   };
 }
 

@@ -10,6 +10,7 @@ import { unitLabel } from '../../components/OfferLinesEditor';
 import { supplierName, useSuppliers } from './useSuppliers';
 import { InboxPanel } from './InboxPanel';
 import { useCanSeeFinancials } from '../../lib/visibility';
+import { v6 } from '../../i18n/v06ui';
 
 export function OverviewTab() {
   const t = useT();
@@ -43,7 +44,7 @@ export function OverviewTab() {
               <tbody>
                 {items.map((i) => (
                   <tr key={i.id}>
-                    <td>{t.serviceKind[i.kind]}{i.valueAdd ? <div><Pill tone="purple">Katma değer</Pill></div> : null}</td>
+                    <td>{t.serviceKind[i.kind]}{i.valueAdd ? <div><Pill tone="purple">{v6.projectPage.valueAdd}</Pill></div> : null}</td>
                     <td>{i.description}<div className="muted small">{i.quantity} {unitLabel(i.unit)}{i.nights ? ` · ${i.nights} gece` : ''}</div></td>
                     <td>{i.selectedSupplierName ?? <span className="muted">—</span>}</td>
                     {money ? <>

@@ -48,7 +48,7 @@ function watch(page, label) {
 }
 
 async function newPage(browser, label, mobile = false) {
-  const ctx = await browser.newContext({ timezoneId: process.env.TZ || 'Europe/Istanbul', ...(
+  const ctx = await browser.newContext({ timezoneId: process.env.TZ || 'Europe/Istanbul', locale: 'tr-TR', ...(
     mobile
       ? { viewport: { width: 390, height: 844 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true }
       : { viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1 }

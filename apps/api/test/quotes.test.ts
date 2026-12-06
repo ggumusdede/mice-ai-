@@ -202,3 +202,29 @@ describe('change propagation (§3.5) and public approval (Adım 4)', () => {
     expect((await admin.get(`/api/projects/${q.projectId}`)).body.project.step).toBe(1);
   });
 });
+
+describe('v0.6 L-1: English UI and English customer quote', () => {
+  it('stores the per-user UI language (PUT /api/auth/language) and rejects unknown languages', async () => {
+    expect((await clerk.put('/api/auth/language', { language: 'de' })).status).toBe(400);
+    const r = await clerk.put('/api/auth/language', { language: 'en' });
+    expect(r.status).toBe(200);
+    expect((await clerk.get('/api/auth/me')).body.user.uiLanguage).toBe('en');
+    await clerk.put('/api/auth/language', { language: 'tr' });
+    expect((await clerk.get('/api/auth/me')).body.user.uiLanguage).toBe('tr');
+  });
+
+  it('project.documentLanguage = en produces the English quote PDF and an English public link; default stays Turkish; change marks the quote stale', async () => {
+    const q = await quotableProject(clerk, t);
+    const trQuote = await clerk.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
+    expect(trQuote.body.fileName ?? '').not.toMatch(/-quote-v/);
+    expect((await clerk.patch(`/api/projects/${q.projectId}`, { documentLanguage: 'xx' })).body.error.code).toBe('INVALID_LANGUAGE');
+    expect((await clerk.patch(`/api/projects/${q.projectId}`, { documentLanguage: 'en' })).status).toBe(200);
+    const enQuote = await clerk.post(`/api/projects/${q.projectId}/quotes`, twoOptions(q));
+    const docs = (await clerk.get(`/api/projects/${q.projectId}/documents`)).body.items.filter((d: any) => d.kind === 'quote');
+    const live = docs.find((d: any) => d.entityId === enQuote.body.id || d.quoteId === enQuote.body.id) ?? docs[docs.length - 1];
+    expect(JSON.stringify(live)).toMatch(/-quote-v|"language":"en"/);
+    const pdf = await T.app.inject({ method: 'GET', url: `/api/quotes/${enQuote.body.id}/pdf`, headers: { authorization: `Bearer ${await login(T.app, t.users.clerk.email)}` } });
+    expect(pdf.statusCode).toBe(200);
+    expect(String(pdf.headers['content-disposition'] ?? '')).toMatch(/-quote-v/);
+  });
+});

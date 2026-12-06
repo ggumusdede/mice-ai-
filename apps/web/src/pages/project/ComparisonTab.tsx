@@ -7,6 +7,7 @@ import { date, eur, pct, signedPct } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, Checkbox, EmptyState, ErrorBox, InlineError, Loading, Pill, PriceClassPill, Select, TextInput } from '../../components/ui';
 import { useProject } from './ProjectContext';
+import { v6 } from '../../i18n/v06ui';
 
 const ARGS: NegotiationArgument[] = ['volume', 'relationship', 'flexible_dates', 'payment_ease'];
 
@@ -83,7 +84,7 @@ function ItemComparison({ item }: { item: ServiceItemDetail }) {
                         {t.comparison.negotiate} · {t.comparison.round} {(offer.negotiationRound ?? 0) + 1}/{DEFAULT_RULES.maxNegotiationRounds}
                       </Button>
                     )
-                  ) : <p className="muted small">Maks. tur doldu — telefonla görüşün.</p>
+                  ) : <p className="muted small">{v6.cmp.maxRounds}</p>
                 ) : null}
               </article>
             );
@@ -159,14 +160,14 @@ function ChannelPriceForm({ item, suppliers, onDone }: { item: ServiceItemDetail
       <TextInput label={t.common.date} type="date" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} required />
       <TextInput label={t.offers.roomType} value={f.roomType} onChange={(e) => setF({ ...f, roomType: e.target.value })} />
       <TextInput label={t.offers.board} value={f.board} onChange={(e) => setF({ ...f, board: e.target.value })} />
-      <Select label="İptal koşulu" value={f.cancellation} onChange={(e) => setF({ ...f, cancellation: e.target.value as ChannelPriceInput['cancellation'] })}>
-        <option value="flexible">Esnek</option>
-        <option value="non_refundable">İadesiz</option>
+      <Select label={v6.cmp.cancellation} value={f.cancellation} onChange={(e) => setF({ ...f, cancellation: e.target.value as ChannelPriceInput['cancellation'] })}>
+        <option value="flexible">{v6.cmp.flexible}</option>
+        <option value="non_refundable">{v6.cmp.nonRefundable}</option>
       </Select>
       <TextInput label={t.project.channelPrice} type="number" min={0} step="0.01" value={f.price} onChange={(e) => setF({ ...f, price: Number(e.target.value) })} />
       <TextInput label={t.common.currency} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })} />
-      <TextInput label="Kaynak (OTA / toptancı)" value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} required />
-      <p className="muted small span-full">Karşılaştırma koşulları birebir aynı olmalı: tarih, oda tipi, pansiyon, iptal koşulu.</p>
+      <TextInput label={v6.cmp.source} value={f.source} onChange={(e) => setF({ ...f, source: e.target.value })} required />
+      <p className="muted small span-full">{v6.cmp.sameTerms}</p>
       <div className="span-full row-end">
         <InlineError message={error} />
         <Button variant="ghost" onClick={onDone}>{t.common.cancel}</Button>

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { labelFor } from './DetailView';
+import { v6 } from '../i18n/v06ui';
 
 /** Field-by-field editor for Decision.draft ("Düzelt"). Unknown shapes are edited as JSON. */
 export function DraftEditor({ draft, onChange }: { draft: Record<string, unknown>; onChange: (d: Record<string, unknown>) => void }) {
@@ -61,7 +62,7 @@ export function DraftEditor({ draft, onChange }: { draft: Record<string, unknown
                   set(k, JSON.parse(e.target.value));
                   setJsonErrors(({ [k]: _drop, ...rest }) => rest);
                 } catch {
-                  setJsonErrors((x) => ({ ...x, [k]: 'Geçersiz JSON' }));
+                  setJsonErrors((x) => ({ ...x, [k]: v6.ui.invalidJson }));
                 }
               }}
             />

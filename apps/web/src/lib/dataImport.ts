@@ -1,6 +1,7 @@
 // Pure helpers for the "Veri aktarımı" verification screen (§8 İlk veri yükü). Unit-tested.
-import type { ImportBatchDetail, ImportEntityName, ImportRow, ImportRowStatusName } from '@mice/shared';
+import type { ImportBatch, ImportBatchDetail, ImportEntityName, ImportRow, ImportRowStatusName } from '@mice/shared';
 import { IMPORT_ENTITIES, IMPORT_TEMPLATES } from '@mice/domain';
+import { imp } from '../i18n/v06import';
 
 export const ENTITY_ORDER = IMPORT_ENTITIES as readonly ImportEntityName[];
 export const ENTITY_LABEL = Object.fromEntries(ENTITY_ORDER.map((e) => [e, IMPORT_TEMPLATES[e].title])) as Record<ImportEntityName, string>;
@@ -34,10 +35,10 @@ export function commitReadiness(detail: ImportBatchDetail | null | undefined): C
   const rejected = rows.filter((r) => r.status !== 'error' && r.review === 'rejected').length;
   const excluded = rows.filter((r) => r.status === 'error').length;
   let reason: string | null = null;
-  if (!detail) reason = 'Aktarım seçilmedi';
-  else if (detail.batch.status !== 'open') reason = detail.batch.status === 'committed' ? 'Aktarım işlendi' : 'Aktarımdan vazgeçildi';
-  else if (pending) reason = `${pending} satır doğrulanmayı bekliyor`;
-  else if (!approved) reason = 'Onaylanmış satır yok';
+  if (!detail) reason = imp.readiness.noBatch;
+  else if (detail.batch.status !== 'open') reason = detail.batch.status === 'committed' ? imp.readiness.committed : imp.readiness.abandoned;
+  else if (pending) reason = imp.readiness.pending(pending);
+  else if (!approved) reason = imp.readiness.nothing;
   return { canCommit: reason == null, approved, pending, rejected, excluded, reason };
 }
 
@@ -46,4 +47,32 @@ export function approvedByEntity(rows: ImportRow[]): Partial<Record<ImportEntity
   const out: Partial<Record<ImportEntityName, number>> = {};
   for (const r of rows) if (r.review === 'approved' && r.status !== 'error') out[r.entity] = (out[r.entity] ?? 0) + 1;
   return out;
+}
+
+/** v0.6: the same rule from the batch summary alone (large batches load rows page by page). */
+export function summaryReadiness(batch: ImportBatch | null | undefined): CommitReadiness & { duplicatePending: number } {
+  const s = batch?.summary;
+  const by = Object.values(s?.byEntity ?? {});
+  const pending = by.reduce((n, e) => n + (e?.pending ?? 0), 0);
+  const approved = s?.approved ?? 0;
+  const duplicatePending = s?.preview?.duplicatePending ?? 0;
+  let reason: string | null = null;
+  if (!batch) reason = imp.readiness.noBatch;
+  else if (batch.status !== 'open') reason = batch.status === 'committed' ? imp.readiness.committed : imp.readiness.abandoned;
+  else if (duplicatePending) reason = imp.readiness.duplicates(duplicatePending);
+  else if (pending) reason = imp.readiness.pending(pending);
+  else if (!approved) reason = imp.readiness.nothing;
+  return { canCommit: reason == null, approved, pending, rejected: s?.rejected ?? 0, excluded: s?.error ?? 0, reason, duplicatePending };
+}
+
+/** Approved rows per entity from the summary (commit preview). */
+export function approvedFromSummary(batch: ImportBatch): Partial<Record<ImportEntityName, number>> {
+  const out: Partial<Record<ImportEntityName, number>> = {};
+  for (const [e, c] of Object.entries(batch.summary.byEntity ?? {})) if (c?.approved) out[e as ImportEntityName] = c.approved;
+  return out;
+}
+
+/** Label of a duplicate candidate: "satır 2 — Yalı Konak Otel · İstanbul" / "sistemde — …". */
+export function candidateLabel(c: { rowNo?: number; label: string }): string {
+  return `${c.rowNo ? imp.dupRow(c.rowNo) : imp.dupLive} — ${c.label}`;
 }

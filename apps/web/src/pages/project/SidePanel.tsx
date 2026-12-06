@@ -9,15 +9,8 @@ import { Button, DocStatusPill, ProfitBlock } from '../../components/ui';
 import { useProject } from './ProjectContext';
 import { useCanSeeFinancials } from '../../lib/visibility';
 import { RealizedFxBlock } from '../../components/RealizedFxBlock';
+import { v6 } from '../../i18n/v06ui';
 
-const ENTITY_LABEL: Record<string, string> = {
-  projects: 'Proje', service_items: 'Hizmet kalemi', supplier_offers: 'Tedarikçi teklifi', price_history: 'Fiyat geçmişi', rfqs: 'RFQ',
-  quotes: 'Müşteri teklifi', quote_lines: 'Teklif satırı', contracts: 'Sözleşme', decisions: 'Karar', message_drafts: 'Mesaj taslağı',
-  documents: 'Belge', finance_entries: 'Finans kaydı', tasks: 'Görev', guests: 'Misafir', field_extras: 'Saha ekstra',
-  offer_evaluations: 'Değerlendirme', negotiation_rounds: 'Pazarlık turu', inbound_messages: 'Gelen mesaj', public_tokens: 'Paylaşım linki', notifications: 'Bildirim', reservations: 'Rezervasyon', ai_actions: 'Yapay zekâ işlemi',
-  surveys: 'Anket', field_issues: 'Saha sorunu', bank_transactions: 'Banka hareketi', consent_events: 'Rıza kaydı', checklist_questions: 'Kontrol listesi sorusu', delegations: 'Vekâlet', rules: 'Kural', suppliers: 'Tedarikçi', customers: 'Müşteri',
-};
-const ACTION_LABEL: Record<string, string> = { insert: 'eklendi', update: 'güncellendi', delete: 'silindi' };
 /** Older audit rows carry the raw user-agent; keep it short. */
 function shortDevice(d: string): string {
   if (d.length <= 24) return d;
@@ -29,8 +22,6 @@ function shortDevice(d: string): string {
   if (/Linux/.test(d)) return 'Linux';
   return d.slice(0, 24) + '…';
 }
-const ACTOR_LABEL: Record<string, string> = { user: 'Ekip', ai: 'Yapay zekâ', supplier: 'Tedarikçi', customer: 'Müşteri', system: 'Sistem' };
-
 /** Right panel (§15): expected vs realized profit (margin & markup separate), document statuses, recent activity. */
 export function SidePanel() {
   const t = useT();
@@ -75,7 +66,7 @@ export function SidePanel() {
   };
 
   return (
-    <aside className="project__side" aria-label="Proje özeti">
+    <aside className="project__side" aria-label={v6.side.panel}>
       {canSeeFinancials ? (
         <section className="card card--padded">
           <ProfitBlock title={t.profit.expected} value={detail.profit.expected} />
@@ -137,7 +128,7 @@ export function SidePanel() {
                 <span className="timeline__dot" aria-hidden />
                 <div>
                   <div className="small">
-                    <strong>{ACTOR_LABEL[a.actorType] ?? a.actorType}</strong> · {ENTITY_LABEL[a.entity] ?? a.entity} {ACTION_LABEL[a.action] ?? a.action}
+                    <strong>{v6.side.actor[a.actorType] ?? a.actorType}</strong> · {v6.side.entity[a.entity] ?? a.entity} {v6.side.action[a.action] ?? a.action}
                   </div>
                   <div className="muted small">{relative(a.at)}{a.device ? ` · ${shortDevice(a.device)}` : ''}</div>
                 </div>
@@ -146,7 +137,7 @@ export function SidePanel() {
           </ol>
         ) : <p className="muted">—</p>}
         {!showAll && detail.recentActivity.length > 4 ? (
-          <Button variant="ghost" size="sm" onClick={() => setShowAll(true)}>Daha fazla göster</Button>
+          <Button variant="ghost" size="sm" onClick={() => setShowAll(true)}>{v6.side.more}</Button>
         ) : null}
       </section>
     </aside>

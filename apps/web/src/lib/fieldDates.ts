@@ -1,3 +1,4 @@
+import { getLocale } from '../i18n/lang';
 // Saha paneli (§7 Adım 6): "Bugünkü projeler" = event dates include today; "Yaklaşan" = starts within the next 7 days.
 import type { Project } from '@mice/shared';
 
@@ -40,9 +41,9 @@ function localISO(d: Date): string {
 /** "14:30" wall time of an instant in `tz` (null tz → device). */
 export function wallTimeIn(iso: string, tz?: string | null): string {
   try {
-    return new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) }).format(new Date(iso));
+    return new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit', ...(tz ? { timeZone: tz } : {}) }).format(new Date(iso));
   } catch {
-    return new Intl.DateTimeFormat('tr-TR', { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
+    return new Intl.DateTimeFormat(getLocale(), { hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
   }
 }
 

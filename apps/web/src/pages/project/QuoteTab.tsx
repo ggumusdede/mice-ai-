@@ -16,6 +16,7 @@ import { Button, Callout, Card, CopyLink, EmptyState, InlineError, Pill, Select,
 import { useProject } from './ProjectContext';
 import { TaxRuleNotes } from '../../components/EventScopeCards';
 import { supplierName, useSuppliers } from './useSuppliers';
+import { v6 } from '../../i18n/v06ui';
 
 const STATUS_TONE: Record<string, Tone> = {
   draft: 'neutral', blocked: 'danger', pending_approval: 'warning', approved: 'success', sent: 'accent', accepted: 'success',
@@ -94,7 +95,7 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
   const [options, setOptions] = useState<OptionState[]>(() => {
     if (revising) return prefillFromQuote(items, revising);
     const n = Math.max(DEFAULT_RULES.quoteOptionsMin, Math.min(DEFAULT_RULES.quoteOptionsMax, Math.max(...items.map((i) => offersForItem(i).length), 1)));
-    return Array.from({ length: Math.min(n, DEFAULT_RULES.quoteOptionsMin) }, (_, k) => ({ title: `Seçenek ${k + 1}`, lines: items.map((i) => initialLine(i, k, rules.targetMarkup)) }));
+    return Array.from({ length: Math.min(n, DEFAULT_RULES.quoteOptionsMin) }, (_, k) => ({ title: v6.quoteX.optionDefault(k + 1), lines: items.map((i) => initialLine(i, k, rules.targetMarkup)) }));
   });
   const [overrideReason, setOverrideReason] = useState(revising?.markupReason ?? '');
   // v0.5 S-07 kur politikası: defaults come from the server (rate source/date, validity = option date, rule buffer); only what the
@@ -180,7 +181,7 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
             </select>
           </label>
           {options.length < DEFAULT_RULES.quoteOptionsMax ? (
-            <Button size="sm" variant="secondary" icon="plus" onClick={() => setOptions((os) => [...os, { title: `Seçenek ${os.length + 1}`, lines: items.map((i) => initialLine(i, os.length, rules.targetMarkup)) }])}>
+            <Button size="sm" variant="secondary" icon="plus" onClick={() => setOptions((os) => [...os, { title: v6.quoteX.optionDefault(os.length + 1), lines: items.map((i) => initialLine(i, os.length, rules.targetMarkup)) }])}>
               {t.quote.addOption}
             </Button>
           ) : null}
@@ -216,7 +217,7 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
                         <input type="checkbox" checked={l.include} onChange={(e) => setLine(oi, li, { include: e.target.checked })} />
                         <span><strong>{t.serviceKind[item.kind]}</strong> · {item.description}</span>
                       </label>
-                      {item.valueAdd ? <Pill tone="purple">Katma değer</Pill> : ev ? <span className="small muted">{eur(l.costEur, 'detail')}</span> : null}
+                      {item.valueAdd ? <Pill tone="purple">{v6.projectPage.valueAdd}</Pill> : ev ? <span className="small muted">{eur(l.costEur, 'detail')}</span> : null}
                     </div>
                     {l.include ? (
                       item.valueAdd ? (
@@ -331,7 +332,7 @@ function QuoteResult({ q, candidates, projectId }: { q: Quote; candidates: { id:
           ) : null}
         </Callout>
       ) : q.status === 'pending_approval' ? (
-        <Callout tone="warning" icon="inbox">{t.quoteStatus.pending_approval} — karar kutusuna düştü.</Callout>
+        <Callout tone="warning" icon="inbox">{t.quoteStatus.pending_approval} — {v6.quoteX.pendingInbox}</Callout>
       ) : (
         <Callout tone="success" icon="check">{t.quoteStatus[q.status]}</Callout>
       )}
@@ -457,7 +458,7 @@ function MergeCurrency({ q }: { q: Quote }) {
         </Select>
         <label className="check"><input type="checkbox" checked={apply} onChange={(e) => setApply(e.target.checked)} /> <span>{v5.mergeApply(pct(sugg))}</span></label>
         <div className="row-end">
-          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Vazgeç</Button>
+          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>{v6.quoteX.discard}</Button>
           <Button size="sm" busy={busy} onClick={async () => {
             setBusy(true);
             try {
@@ -491,7 +492,7 @@ function CustomerCancelled({ projectId }: { projectId: string }) {
         <span className="small">{v5.penalty.estimateHint}</span>
         <label className="field"><span className="field__label">{v5.penalty.cancelDate}</span><input className="input" type="date" value={day} onChange={(e) => setDay(e.target.value)} /></label>
         <div className="row-end">
-          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>Vazgeç</Button>
+          <Button size="sm" variant="ghost" onClick={() => setOpen(false)}>{v6.quoteX.discard}</Button>
           <Button size="sm" busy={busy} onClick={async () => {
             setBusy(true);
             try {

@@ -1,7 +1,8 @@
 // PRD v0.5 §20 "kurallar A" — plain-Turkish UI strings (kept separate from tr.ts so parallel work does not collide).
 import type { MarkupBand } from '@mice/shared';
+import { defineDict } from './lang';
 
-export const v5 = {
+export const v5tr = {
   band: { green: 'Yeşil', light_yellow: 'Açık sarı', yellow: 'Sarı', red: 'Kırmızı' } as Record<MarkupBand, string>,
   bandTone: { green: 'success', light_yellow: 'warning', yellow: 'warning', red: 'danger' } as const,
   markupTarget: (t: string) => `Hedef markup ${t}`,
@@ -48,3 +49,54 @@ export const v5 = {
   },
   negotiation: { canApprove: 'Pazarlık mesajlarını kendisi onaylar', canApproveHint: 'Proje markup’ı hedefin altına inerse kart yine yöneticiye gider.' },
 };
+
+export const v5en: typeof v5tr = {
+  band: { green: 'Green', light_yellow: 'Light yellow', yellow: 'Yellow', red: 'Red' },
+  bandTone: { green: 'success', light_yellow: 'warning', yellow: 'warning', red: 'danger' },
+  markupTarget: (t: string) => `Target markup ${t}`,
+  markupReason: 'Why is it below target? (required)',
+  markupReasonHint: 'The approving admin sees this reason on the quote card. The quote is not blocked.',
+  currencyAuto: 'Automatic',
+  currencyAutoHint: 'The currency of most of the cost if the customer has no preference; if none reaches 60%, the quote is split by currency.',
+  fxSuggestion: (p: string, why: string) => `Suggestion: add an FX buffer of ${p} (${why}).`,
+  fxSuggestionApply: 'Apply suggestion',
+  fxSuggestionReasons: { mismatch: 'quote and cost currencies differ', lead: 'event is more than 90 days away' },
+  fxSpread: (p: string) => `CBRT forex selling rate + ${p} bank spread`,
+  split: 'Split quote',
+  splitHint: 'Each item is in its own currency; the customer sees a separate total for each currency.',
+  merge: 'Merge into one currency',
+  mergeTitle: 'The customer asked for a single currency',
+  mergeApply: (p: string) => `Add ${p} FX buffer (recommended)`,
+  mergeDo: 'Merge and create a new version',
+  mergeDone: 'Single-currency version ready — sent for approval',
+  fxSuggestionCard: (p: string, applied: boolean) => `FX buffer suggestion ${p}: ${applied ? 'applied' : 'not applied'}`,
+  compliance: 'Customer compliance rules',
+  penalty: {
+    title: 'Cancellation / attrition schedule',
+    status: { none: 'No schedule', proposed: 'Read by AI — please verify', verified: 'Verified', supplier_form: 'Entered by the supplier in the form' },
+    hint: 'No penalty is calculated from an unverified schedule.',
+    days: 'Days before the event (at least)', pct: 'Penalty %', addTier: 'Add tier', attrition: 'Guest / room reduction',
+    freePct: 'Free reduction %', penaltyPct: 'Penalty % on the excess', verify: 'Verify and save', read: 'Read from text', saved: 'Schedule verified',
+    estimateTitle: 'Customer cancelled', estimateHint: 'The supplier penalty is calculated; the admin enters the amount to pass on to the customer on the card (no suggestion).',
+    cancelDate: 'Cancellation date', estimate: 'Calculate penalty and send to admin', sent: 'Admin card created — supplier penalty',
+    chargeLabel: 'Amount to pass on to the customer', chargeHint: 'The system only shows the supplier penalty; you enter the amount. A reason is required if you enter 0.',
+    chargeReason: 'Reason (required if the amount is 0)',
+  },
+  supplier: {
+    accreditation: 'Accreditation details', warnings: 'Missing information (warning only)', taxOffice: 'Tax office', invoiceTitle: 'Invoice name',
+    invoiceAddress: 'Invoice address', iban: 'IBAN', contactPhone: 'Contact phone', contactEmail: 'Contact email', signatoryName: 'Authorised signatory',
+    signatoryTitle: 'Signatory title', ibanHint: 'Required for a payment request (26 characters starting with TR).',
+    volume: 'Annual volume', roomNights: 'Room nights', turnover: 'Turnover', target: 'Target', saveTarget: 'Save target',
+  },
+  customer: {
+    corporate: 'Corporate customer', poRequired: 'PO required (no invoice draft without a PO number)', paymentTerm: 'Payment terms (days)',
+    noTerm: 'No payment terms', documents: 'Documents we provide to the customer', docTitle: 'Document name', validUntil: 'Valid until', addDoc: 'Add document',
+    expiry: { expired: 'Expired', expiring: 'Expiring soon', ok: 'Valid', no_expiry: 'No expiry' },
+    compliance: 'Compliance rules (if the customer requires them)', ruleType: { max_per_person: 'Per-person limit', forbidden_keyword: 'Prohibited item', note: 'Note' },
+    addRule: 'Add rule', amount: 'Amount', keyword: 'Prohibited word (e.g. companion)', text: 'Description',
+  },
+  negotiation: { canApprove: 'Approves negotiation messages themselves', canApproveHint: 'If the project markup falls below target, the card still goes to the admin.' },
+};
+
+/** Follows the active language (see lang.ts `defineDict`); `v5en` must match `v5tr` key for key. */
+export const v5 = defineDict(v5tr, v5en);

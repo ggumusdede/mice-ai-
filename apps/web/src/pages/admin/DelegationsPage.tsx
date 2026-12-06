@@ -6,6 +6,7 @@ import { useT } from '../../i18n';
 import { dateTime } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, ErrorBox, InlineError, Loading, Pill, Select, TextInput } from '../../components/ui';
+import { v6 } from '../../i18n/v06ui';
 
 export function DelegationsPage() {
   const t = useT();
@@ -60,7 +61,7 @@ export function DelegationsPage() {
         {res.data ? (
           <div className="table-wrap">
             <table className="table">
-              <thead><tr><th scope="col">{t.admin.delegate}</th><th scope="col">{t.admin.startsAt}</th><th scope="col">{t.admin.endsAt}</th><th scope="col">{t.common.status}</th><th scope="col"><span className="sr-only">İşlem</span></th></tr></thead>
+              <thead><tr><th scope="col">{t.admin.delegate}</th><th scope="col">{t.admin.startsAt}</th><th scope="col">{t.admin.endsAt}</th><th scope="col">{t.common.status}</th><th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th></tr></thead>
               <tbody>
                 {res.data.map((d) => {
                   const active = new Date(d.startsAt).getTime() <= now && new Date(d.endsAt).getTime() >= now;
@@ -70,7 +71,7 @@ export function DelegationsPage() {
                       <td>{name(d.delegateId)}</td>
                       <td>{dateTime(d.startsAt)}</td>
                       <td>{dateTime(d.endsAt)}</td>
-                      <td>{active ? <Pill tone="success">{t.admin.active}</Pill> : ended ? <Pill>Bitti</Pill> : <Pill tone="accent">Planlı</Pill>}</td>
+                      <td>{active ? <Pill tone="success">{t.admin.active}</Pill> : ended ? <Pill>{v6.delegX.ended}</Pill> : <Pill tone="accent">{v6.delegX.planned}</Pill>}</td>
                       <td className="num">{isAdmin && !ended ? (
                         <Button size="sm" variant="ghost" onClick={async () => {
                           try {

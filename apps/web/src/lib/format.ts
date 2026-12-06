@@ -1,9 +1,12 @@
-// Display formatters. Money always via Intl.NumberFormat('tr-TR'); markup and margin always separate.
-const LOCALE = 'tr-TR';
+// Display formatters. Money always via Intl.NumberFormat in the active UI locale (tr-TR default, en-GB for English — v0.6 L-1);
+// markup and margin always separate.
+import { getLocale, getLang } from '../i18n/lang';
+import { T } from '../i18n/live';
 
 const moneyCache = new Map<string, Intl.NumberFormat>();
 function moneyFmt(currency: string, digits: number): Intl.NumberFormat {
-  const key = `${currency}:${digits}`;
+  const LOCALE = getLocale();
+  const key = `${LOCALE}:${currency}:${digits}`;
   let f = moneyCache.get(key);
   if (!f) {
     try {
@@ -43,16 +46,19 @@ export const eur = (v: number | null | undefined, style: MoneyStyle | number = '
 export const eurDetail = (v: number | null | undefined) => money(v, displayBase, 'detail');
 export const tl = (v: number | null | undefined, style: MoneyStyle | number = 'summary') => money(v, 'TRY', style);
 
-const numFmt = new Intl.NumberFormat(LOCALE, { maximumFractionDigits: 2 });
+const numCache = new Map<string, Intl.NumberFormat>();
 export function num(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return numFmt.format(value);
+  const loc = getLocale();
+  let f = numCache.get(loc);
+  if (!f) numCache.set(loc, (f = new Intl.NumberFormat(loc, { maximumFractionDigits: 2 })));
+  return f.format(value);
 }
 
 /** fraction → "%12,5". */
 export function pct(value: number | null | undefined, digits = 1): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—';
-  return new Intl.NumberFormat(LOCALE, { style: 'percent', minimumFractionDigits: 0, maximumFractionDigits: digits }).format(value);
+  return new Intl.NumberFormat(getLocale(), { style: 'percent', minimumFractionDigits: 0, maximumFractionDigits: digits }).format(value);
 }
 
 /** Signed percent for advantages: +%18 / −%3 */
@@ -66,7 +72,7 @@ export function date(value: string | null | undefined, opts: Intl.DateTimeFormat
   if (!value) return '—';
   const d = parseDate(value);
   if (!d) return value;
-  return new Intl.DateTimeFormat(LOCALE, opts).format(d);
+  return new Intl.DateTimeFormat(getLocale(), opts).format(d);
 }
 
 export function dateTime(value: string | null | undefined): string {
@@ -93,7 +99,7 @@ export function parseDate(value: string): Date | null {
   return Number.isNaN(d.getTime()) ? null : d;
 }
 
-/** "3 dk önce", "2 sa önce", "dün", or a date. */
+/** "3 min ago", "2 h ago", "yesterday", or a date (Turkish: "3 dk önce" …). */
 export function relative(value: string | null | undefined, now: Date = new Date()): string {
   if (!value) return '—';
   const d = parseDate(value);
@@ -101,15 +107,15 @@ export function relative(value: string | null | undefined, now: Date = new Date(
   const diff = (now.getTime() - d.getTime()) / 1000;
   if (diff < 0) {
     const ahead = -diff;
-    if (ahead < 3600) return `${Math.max(1, Math.round(ahead / 60))} dk sonra`;
-    if (ahead < 86400) return `${Math.round(ahead / 3600)} sa sonra`;
-    return `${Math.round(ahead / 86400)} gün sonra`;
+    if (ahead < 3600) return T.time.inMinutes(Math.max(1, Math.round(ahead / 60)));
+    if (ahead < 86400) return T.time.inHours(Math.round(ahead / 3600));
+    return T.time.inDays(Math.round(ahead / 86400));
   }
-  if (diff < 60) return 'şimdi';
-  if (diff < 3600) return `${Math.round(diff / 60)} dk önce`;
-  if (diff < 86400) return `${Math.round(diff / 3600)} sa önce`;
-  if (diff < 172800) return 'dün';
-  if (diff < 7 * 86400) return `${Math.round(diff / 86400)} gün önce`;
+  if (diff < 60) return T.time.now;
+  if (diff < 3600) return T.time.minutesAgo(Math.round(diff / 60));
+  if (diff < 86400) return T.time.hoursAgo(Math.round(diff / 3600));
+  if (diff < 172800) return T.time.yesterday;
+  if (diff < 7 * 86400) return T.time.daysAgo(Math.round(diff / 86400));
   return date(value);
 }
 
@@ -120,9 +126,9 @@ export function businessDuration(minutes: number | null | undefined, hoursPerDay
   const days = Math.floor(h / hoursPerDay);
   const rest = h % hoursPerDay;
   const mins = Math.round(minutes % 60);
-  if (days > 0) return rest ? `${days} iş günü ${rest} sa` : `${days} iş günü`;
-  if (h > 0) return mins ? `${h} sa ${mins} dk` : `${h} sa`;
-  return `${mins} dk`;
+  if (days > 0) return rest ? `${T.time.businessDays(days)} ${T.time.hoursShort(rest)}` : T.time.businessDays(days);
+  if (h > 0) return mins ? `${T.time.hoursShort(h)} ${T.time.minutesShort(mins)}` : T.time.hoursShort(h);
+  return T.time.minutesShort(mins);
 }
 
 /** Profit split — margin (Kâr÷Satış) and markup (Kâr÷Alış) are always separate (§9). */
@@ -164,23 +170,16 @@ export function confidenceLevel(c: number | null | undefined, threshold = 0.8): 
 /** Humanize a camelCase / snake_case key for generic detail rendering. */
 export function humanizeKey(key: string): string {
   const s = key.replace(/_/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase();
-  return s.charAt(0).toLocaleUpperCase('tr-TR') + s.slice(1);
+  return s.charAt(0).toLocaleUpperCase(getLocale()) + s.slice(1);
 }
 
-const STALE_SOURCE: Record<string, string> = {
-  quote: 'Müşteri teklifi', project: 'Proje', service_item: 'Hizmet kalemi', supplier_offer: 'Tedarikçi teklifi',
-  contract: 'Sözleşme', finance_entry: 'Finans kaydı', guest: 'Misafir listesi', field_extra: 'Saha ekstrası', customer: 'Müşteri',
-};
-const STALE_FIELD: Record<string, string> = {
-  accepted_option_no: 'kabul edilen seçenek', status: 'durum', pax: 'kişi sayısı', start_date: 'başlangıç', end_date: 'bitiş',
-  rooms_sgl: 'SGL oda', rooms_dbl: 'DBL oda', hall_layout: 'salon düzeni', fnb_needs: 'yiyecek-içecek', quantity: 'miktar',
-  nights: 'gece', lines: 'satırlar', options: 'seçenekler', currency: 'para birimi', billing_info: 'fatura bilgisi',
-};
 /** DB staleness reasons look like `quote değişti: accepted_option_no, status` (format used by the propagation trigger). */
 export function staleReason(reason: string | null | undefined): string {
   if (!reason) return '';
   const m = /^(\w+) değişti: (.*)$/.exec(reason.trim());
   if (!m) return reason;
-  const fields = m[2].split(/,\s*/).filter(Boolean).map((f) => STALE_FIELD[f] ?? f.replace(/_/g, ' '));
-  return `${STALE_SOURCE[m[1]] ?? m[1].replace(/_/g, ' ')} değişti${fields.length ? ` (${fields.join(', ')})` : ''}`;
+  const fields = m[2].split(/,\s*/).filter(Boolean).map((f) => T.stale.field[f] ?? f.replace(/_/g, ' '));
+  return T.stale.changed(T.stale.source[m[1]] ?? m[1].replace(/_/g, ' '), fields);
 }
+
+export { getLang };

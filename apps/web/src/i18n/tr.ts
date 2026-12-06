@@ -5,6 +5,8 @@ import type {
   QuoteStatus, Role, ServiceKind, SupplierStatus, AuthorityLevel, ContractStatus, RfqStatus, OfferSource,
 } from '@mice/shared';
 
+import { getLocale } from './lang';
+
 export const tr = {
   locale: 'tr-TR',
   app: { name: 'World MICE Club', short: 'World MICE Club', agency: 'Acenta' },
@@ -18,7 +20,7 @@ export const tr = {
     quantity: 'Adet', unit: 'Birim', confidence: 'Güven', verify: 'Doğrula', open: 'Aç', saved: 'Kaydedildi',
     offlineSaved: 'Çevrimdışı kaydedildi — bağlantı gelince gönderilecek', optional: 'isteğe bağlı',
     required: 'zorunlu', today: 'Bugün', logout: 'Çıkış', more: 'Daha fazla', unknownError: 'Beklenmeyen bir hata oluştu',
-    networkError: 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.', lastUpdated: 'Son güncelleme',
+    networkError: 'Sunucuya ulaşılamadı. Bağlantınızı kontrol edin.', lastUpdated: 'Son güncelleme', pageNotFound: 'Sayfa bulunamadı',
   },
   nav: {
     inbox: 'Karar kutusu', projects: 'Projeler', field: 'Saha', report: 'Rapor', admin: 'Yönetim',
@@ -292,7 +294,7 @@ export const tr = {
     sampleErrors: 'Hatalı', demotions: 'Onay moduna dönen', unreflected: 'Yansıtılmayan fiyat farkı',
     pending: 'Bekleyen öneriler', rules: 'Kural', automations: 'Otomasyon', checklist: 'Kontrol listesi',
     style: 'Üslup güncellemesi', noStyle: 'Bu hafta üslup değişikliği yok.', rfqOverrides: 'RFQ kural istisnaları',
-    hours: (h: number) => `${h.toLocaleString('tr-TR', { maximumFractionDigits: 1 })} iş saati`,
+    hours: (h: number) => `${h.toLocaleString(getLocale(), { maximumFractionDigits: 1 })} iş saati`,
   },
   teamPerf: {
     nav: 'Ekip performansı', title: 'Ekip performansı',
@@ -387,6 +389,27 @@ export const tr = {
     contractRates: 'Kontrat fiyatları', noContractRates: 'Kayıtlı kontrat fiyatı yok.', addContractRate: 'Kontrat fiyatı ekle',
     validFrom: 'Geçerlilik başı', validTo: 'Geçerlilik sonu', price: 'Fiyat (KDV hariç)', roomType: 'Oda tipi (boş = tümü)', conditions: 'Koşullar', archive: 'Arşivle',
     contractHint: 'Teklif kıyaslamasında "kontrat fiyatı" olarak görünür; üstündeki teklifler işaretlenir.',
+  },
+  // v0.6 L-1 — dil seçici, göreli zaman, eski belge nedenleri
+  lang: { label: 'Dil', switchTo: 'Dil değiştir', current: 'Arayüz dili' },
+  time: {
+    now: 'şimdi', yesterday: 'dün',
+    minutesAgo: (n: number) => `${n} dk önce`, hoursAgo: (n: number) => `${n} sa önce`, daysAgo: (n: number) => `${n} gün önce`,
+    inMinutes: (n: number) => `${n} dk sonra`, inHours: (n: number) => `${n} sa sonra`, inDays: (n: number) => `${n} gün sonra`,
+    businessDays: (n: number) => `${n} iş günü`, hoursShort: (n: number) => `${n} sa`, minutesShort: (n: number) => `${n} dk`,
+  },
+  stale: {
+    source: {
+      quote: 'Müşteri teklifi', project: 'Proje', service_item: 'Hizmet kalemi', supplier_offer: 'Tedarikçi teklifi',
+      contract: 'Sözleşme', finance_entry: 'Finans kaydı', guest: 'Misafir listesi', field_extra: 'Saha ekstrası', customer: 'Müşteri',
+    } as Record<string, string>,
+    field: {
+      accepted_option_no: 'kabul edilen seçenek', status: 'durum', pax: 'kişi sayısı', start_date: 'başlangıç', end_date: 'bitiş',
+      rooms_sgl: 'SGL oda', rooms_dbl: 'DBL oda', hall_layout: 'salon düzeni', fnb_needs: 'yiyecek-içecek', quantity: 'miktar',
+      nights: 'gece', lines: 'satırlar', options: 'seçenekler', currency: 'para birimi', billing_info: 'fatura bilgisi',
+      document_language: 'belge dili',
+    } as Record<string, string>,
+    changed: (source: string, fields: string[]) => `${source} değişti${fields.length ? ` (${fields.join(', ')})` : ''}`,
   },
 };
 

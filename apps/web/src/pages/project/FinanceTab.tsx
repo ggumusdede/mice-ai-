@@ -11,8 +11,8 @@ import { useProject } from './ProjectContext';
 import { TaxRuleNotes } from '../../components/EventScopeCards';
 import { MarkPaidAction, PaymentRequestAction, ReconcileAction } from '../../components/FinanceActions';
 import { supplierName, useSuppliers } from './useSuppliers';
+import { v6 } from '../../i18n/v06ui';
 
-const PART_LABEL: Record<string, string> = { prepayment: 'Ön ödeme', balance: 'Bakiye', deposit: 'Kapora', full: 'Tamamı' };
 const STATUS_TONE: Record<string, Tone> = { open: 'accent', pending_approval: 'warning', approved: 'success', paid: 'success', matched: 'success', cancelled: 'neutral' };
 
 export function FinanceTab() {
@@ -66,7 +66,7 @@ export function FinanceTab() {
                   <th scope="col" className="num">{displayBaseCurrency()}</th>
                   <th scope="col">{t.finance.dueDate}</th>
                   <th scope="col">{t.common.status}</th>
-                  <th scope="col"><span className="sr-only">İşlem</span></th>
+                  <th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -74,7 +74,7 @@ export function FinanceTab() {
                   <tr key={e.id}>
                     <td>{t.financeKind[e.kind]}</td>
                     <td>{e.supplierId ? supplierName(byId, e.supplierId) : '—'}</td>
-                    <td className="small">{e.invoiceNo ?? (e.reference && !e.reference.startsWith(projectSeq) ? e.reference : '—')}{typeof e.meta?.part === 'string' ? <div className="muted">{PART_LABEL[e.meta.part] ?? e.meta.part}</div> : null}</td>
+                    <td className="small">{e.invoiceNo ?? (e.reference && !e.reference.startsWith(projectSeq) ? e.reference : '—')}{typeof e.meta?.part === 'string' ? <div className="muted">{v6.finPart[e.meta.part] ?? e.meta.part}</div> : null}</td>
                     <td className="num nowrap">{moneyDetail(e.amount, e.currency)}</td>
                     <td className="num nowrap">{eur(e.amountEur, 'detail')}</td>
                     <td className="nowrap">{date(e.dueDate)}</td>

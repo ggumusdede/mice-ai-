@@ -6,23 +6,16 @@ import { useApi } from '../../api/hooks';
 import { Card, EmptyState, ErrorBox, Pill, type Tone } from '../../components/ui';
 import { dateTime } from '../../lib/format';
 import { useProject } from './ProjectContext';
+import { v6 } from '../../i18n/v06ui';
 
-export const INBOUND_KIND_LABEL: Record<string, { label: string; tone: Tone }> = {
-  new_request: { label: 'Yeni talep', tone: 'accent' },
-  supplier_reply: { label: 'Tedarikçi yanıtı', tone: 'success' },
-  supplier_message: { label: 'Tedarikçi iletisi', tone: 'warning' },
-  customer_reply: { label: 'Müşteri yanıtı', tone: 'neutral' },
-  customer_revision: { label: 'Revizyon isteği', tone: 'warning' },
-  customer_acceptance: { label: 'Kabul bildirimi', tone: 'purple' },
-  project_reply: { label: 'Yazışma', tone: 'neutral' },
-  extra_approval: { label: 'Ekstra onayı', tone: 'success' },
-  auto_reply: { label: 'Otomatik yanıt', tone: 'neutral' },
-  rejected: { label: 'Reddedildi', tone: 'danger' },
-  unlinked: { label: 'Bağlanamadı', tone: 'warning' },
+export const INBOUND_KIND_TONE: Record<string, Tone> = {
+  new_request: 'accent', supplier_reply: 'success', supplier_message: 'warning', customer_reply: 'neutral', customer_revision: 'warning',
+  customer_acceptance: 'purple', project_reply: 'neutral', extra_approval: 'success', auto_reply: 'neutral', rejected: 'danger', unlinked: 'warning',
 };
 
 export function inboundKind(kind: string | null): { label: string; tone: Tone } {
-  return (kind && INBOUND_KIND_LABEL[kind]) || { label: 'Gelen ileti', tone: 'neutral' };
+  if (kind && INBOUND_KIND_TONE[kind]) return { label: v6.inboundKind[kind] ?? kind, tone: INBOUND_KIND_TONE[kind] };
+  return { label: v6.inboundKind.other, tone: 'neutral' };
 }
 
 export function InboxPanel() {
@@ -30,18 +23,18 @@ export function InboxPanel() {
   const id = detail.project.id;
   const res = useApi(() => api.projects.inbound(id), [id]);
   return (
-    <Card title="Gelen kutusu" padded={false}>
+    <Card title={v6.inboxPanel.title} padded={false}>
       {res.error ? <div style={{ padding: 16 }}><ErrorBox error={res.error} onRetry={() => void res.reload()} /></div> : null}
-      {!res.error && res.data && !res.data.length ? <EmptyState icon="check" title="Bu projeye bağlı gelen e-posta / WhatsApp iletisi yok" /> : null}
+      {!res.error && res.data && !res.data.length ? <EmptyState icon="check" title={v6.inboxPanel.empty} /> : null}
       {res.data?.length ? (
         <div className="table-wrap">
           <table className="table">
             <thead>
               <tr>
-                <th scope="col">Gönderen</th>
-                <th scope="col">Konu / ileti</th>
-                <th scope="col">Zaman</th>
-                <th scope="col">Sonuç</th>
+                <th scope="col">{v6.inboxPanel.sender}</th>
+                <th scope="col">{v6.inboxPanel.subject}</th>
+                <th scope="col">{v6.inboxPanel.time}</th>
+                <th scope="col">{v6.inboxPanel.result}</th>
               </tr>
             </thead>
             <tbody>
@@ -60,19 +53,19 @@ function InboxRow({ m, projectId }: { m: InboundMessageSummary; projectId: strin
     <tr>
       <td>
         <strong>{m.supplierName ?? m.senderName ?? m.fromAddress ?? '—'}</strong>
-        <div className="muted small">{m.channel === 'whatsapp' ? 'WhatsApp' : 'E-posta'}{m.senderName && m.fromAddress ? ` · ${m.fromAddress}` : ''}</div>
+        <div className="muted small">{m.channel === 'whatsapp' ? 'WhatsApp' : v6.inboxPanel.email}{m.senderName && m.fromAddress ? ` · ${m.fromAddress}` : ''}</div>
       </td>
       <td className="col-notes">
         {m.subject ? <div>{m.subject}</div> : null}
         <div className="muted small">{m.preview.slice(0, 140)}</div>
-        {m.attachments.length ? <div className="muted small">Ek: {m.attachments.map((a) => `${a.filename}${a.accepted ? '' : ' (reddedildi)'}`).join(', ')}</div> : null}
+        {m.attachments.length ? <div className="muted small">{v6.inboxPanel.attach}: {m.attachments.map((a) => `${a.filename}${a.accepted ? '' : ` (${v6.inboxPanel.rejected})`}`).join(', ')}</div> : null}
       </td>
       <td className="small">{dateTime(m.receivedAt)}</td>
       <td>
         <Pill tone={k.tone}>{k.label}</Pill>
-        {m.status === 'needs_review' || m.status === 'failed' ? <div><Pill tone="warning" icon="alert">İnceleyin</Pill></div> : null}
-        {m.offerId ? <div className="small"><Link to={`/projeler/${projectId}/offers`}>Teklif v{m.offerVersion ?? '?'} →</Link></div> : null}
-        {m.intakeProjectId && m.intakeProjectId === projectId && m.kind === 'new_request' ? <div className="muted small">Bu talepten açıldı</div> : null}
+        {m.status === 'needs_review' || m.status === 'failed' ? <div><Pill tone="warning" icon="alert">{v6.inboxPanel.review}</Pill></div> : null}
+        {m.offerId ? <div className="small"><Link to={`/projeler/${projectId}/offers`}>{v6.inboxPanel.offer(m.offerVersion ?? '?')}</Link></div> : null}
+        {m.intakeProjectId && m.intakeProjectId === projectId && m.kind === 'new_request' ? <div className="muted small">{v6.inboxPanel.fromRequest}</div> : null}
         {m.note ? <div className="muted small">{m.note}</div> : null}
       </td>
     </tr>

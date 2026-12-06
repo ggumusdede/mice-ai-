@@ -6,6 +6,7 @@ import { useT } from '../../i18n';
 import { PublicLayout } from '../../components/PublicLayout';
 import { Button, Callout, InlineError, Loading } from '../../components/ui';
 import { InvalidLink } from './InvalidLink';
+import { v6 } from '../../i18n/v06ui';
 
 /** §7 Adım 8: 3-question customer survey. */
 export function SurveyPage() {
@@ -55,7 +56,7 @@ export function SurveyPage() {
                       type="button"
                       role="radio"
                       aria-checked={answers[q.id] === n}
-                      aria-label={`${n} / 5`}
+                      aria-label={v6.pub.ratingOf(n)}
                       className={`rating__btn ${typeof answers[q.id] === 'number' && (answers[q.id] as number) >= n ? 'is-on' : ''}`}
                       onClick={() => setAnswers({ ...answers, [q.id]: n })}
                     >

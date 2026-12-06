@@ -279,6 +279,58 @@ her kayıtta `import_batch_id`. Varlıklar: tedarikçi, müşteri, proje, hizmet
   maskelenmiş gider (ana çatı 9 ruhu, `Pseudonymizer`).
 - Kalite raporu: eksik IBAN / vergi no / e-posta, mükerrer şüphesi sayıları; yükleme sonrası akreditasyon uyarıları (kurallar A).
 
+## 15a. Kuruluş veri yükü — uygulanan (v0.6 hazırlık, PRD v0.5 §23 Q15, docs/12 madde 6)
+
+§15'teki değerlendirmenin ilk parçası uygulandı; ilk veri yükü altyapısı (Yönetim → Veri aktarımı) artık kendi acentamızın
+≈ 20.000 kayıtlık kuruluş yüküne (tedarikçi / tesis, müşteri firma, kişi) hazır.
+
+**Şablonlar (Türkçe başlıklı XLSX / CSV):**
+- **Kişiler** (yeni, `contacts`): Ad soyad*, Görev, Firma / tesis, Firma VKN, Firma türü (tedarikçi / müşteri), E-posta, Telefon,
+  Cep telefonu, Şehir, Not, Kaynak, Hukuki dayanak (meşru menfaat / açık rıza / sözleşme / alenileştirme; boşsa meşru menfaat —
+  [Doğrulanmalı: avukat]). Kişi, bu aktarımdaki veya sistemdeki tedarikçiye / müşteriye bağlanır; bulunamazsa firma adıyla bağlantısız
+  aktarılır (uyarı).
+- **Firma = Müşteriler şablonu** (eklemeli sütunlar): Şehir, Firma telefonu, Firma e-postası, Web sitesi. Eski başlıklar aynı anlamda
+  okunur ("Telefon" hâlâ yetkili telefonu).
+- **Tesis / mekân = Tedarikçiler şablonu** (hizmet türü konaklama / salon, kapasite, oda sayısı) — ayrı şablon açılmadı (ürün sahibinin
+  "karmaşık yapı yok" ilkesi). [Ürün kararı: ayrı "Tesisler" şablonu istenirse eklenir.]
+
+**Normalleştirme (`packages/domain/src/import-dedup.ts`):** Türkçe büyük / küçük harf (İ/ı), firma adı ekleri (A.Ş., Ltd. Şti.,
+San. ve Tic., Turizm, Otel / Hotel …) atılmış eşleşme anahtarı, kişi adında unvan (Dr., Sn. …) ve sıra bağımsızlığı, e-posta küçük
+harf (`mailto:` / görünen ad temizlenir), telefon **E.164** (varsayılan +90; 0532…, 0090…, +44…, dahili atılır), VKN / TCKN sağlama
+hanesi (tutmazsa yalnız bilgi notu — eski sistemlerdeki elle yazılmış numaralar insan kararıyla düzeltilir).
+
+**Mükerrer önerisi — birleştir / ayrı tut (sessiz birleştirme yok):**
+- Dosya içinde (her satır yalnız kendinden **önceki** satırlara benzetilir; ilk satır asıl kayıttır) ve canlı kayıtlara karşı.
+- Firma: aynı VKN → kesin; **farklı VKN → asla mükerrer değil**; aynı ad + şehir → kesin; benzer ad (trigram ≥ 0,85) veya ≥ 0,7 +
+  ikinci işaret (telefon, e-posta, alan adı, aynı şehir) → olası; başka şehirde benzer ad tek başına önerilmez (zincir otel).
+  Kişi: aynı e-posta → kesin; aynı ad + aynı firma → kesin; ortak santral telefonu tek başına eşleşme sayılmaz.
+- Canlı **tek** kayıtla kesin eşleşme "birleştir" olarak önerilir (eski "mevcut kayda bağlanır" davranışı; satırda görünür, "Ayrı tut"
+  ile değiştirilebilir, satır yine insan onayı ister). Diğer her öneri **karar bekler**: satır onaylanamaz (409
+  `DUPLICATE_DECISION_NEEDED`), toplu onay atlar, aktarım bloklanır (409 `DUPLICATES_UNDECIDED`). "Kesin eşleşmelerin hepsini
+  birleştir" tek tıkla ama yine insan eylemidir; olası eşleşmeler toplu birleştirilmez.
+- Birleştir: yeni kayıt açılmaz; hayatta kalan kaydın yalnız **boş** alanları dosyadan tamamlanır (hiçbir değer ezilmez; fatura / IBAN /
+  VKN alanları akreditasyon akışında kalır). Satır `committed_action = 'merged'`. Silme yok; kişi tablosunda birleşen kayıt
+  `status = 'merged'` + `merged_into` + kim / ne zaman (CHECK ile zorunlu). Her karar `import_rows.dup_*` alanında, denetim kaydında.
+
+**Hacim (20.000 satır):** dosya başına en fazla 25.000 satır; staging, doğrulama yazımı ve aktarım 1.000 satırlık çok satırlı
+INSERT / UPDATE ile, `withTenant` içinde tek işlemde; eşleştirme hash indeksleri + blok başına en fazla 400 bulanık karşılaştırma.
+Yerel ölçüm (API testi): 20.000 kişi yükle + doğrula ≈ 11 sn, yükle → karar → onay → aktar ≈ 40 sn (< 60 sn hedefi).
+- **Kuru çalıştırma (ön izleme):** her doğrulamada özet `preview` = yeni / birleşecek / mükerrer kararı bekleyen / hatalı / reddedilen
+  (varlık bazında da). Ekranda "Aktarırsanız ne olur?".
+- **Hatalı satırlar indirilir** (`GET …/errors?format=xlsx|csv`): özgün sütunlar + "Hata açıklaması"; düzeltilip yeni aktarımda
+  yüklenir (doğru satırlar mevcut aktarımla gider).
+- **Yeniden çalıştırma:** aktarım atomik (yarıda kalırsa hiçbir şey yazılmaz, "Aktar" yeniden güvenle basılır); aynı dosya ikinci kez
+  409 `DUPLICATE_FILE`; aynı satırlar yeni bir dosyada canlı kayıtlarla kesin eşleşir ve "birleştir" önerilir (yeni kayıt açılmaz).
+- Büyük aktarımda arayüz satırları sayfa sayfa alır (`GET …/rows`, önce hatalar), değişiklik uçları `?rows=none` ile yalnız özet döner.
+
+**KVKK:** kişiler iş bağlantısıdır (misafir değil): etkinlik / oda verisi yok, modele gönderilmez; mevcut iş bağlantısı alanları gibi
+(tedarikçi yetkilisi, müşteri `contacts`) düz sütunlarda, kiracı izolasyonlu (FORCE RLS) ve denetimli saklanır; her satırda kaynak +
+hukuki dayanak. Misafir PII şifrelemesi (`guests`) değişmedi. [Doğrulanmalı: avukat — iş bağlantısı kişi verisinin silme / anonimleştirme
+talebinde append-only denetim kaydındaki kopyalar; staging satırlarının saklama süresi.]
+
+**Açık:** canlı kayıtların kendi aralarında birleştirilmesi (ilişkilerin kazanana taşınması) ve kişi kartı ekranı ⛔ (yalnız aktarım
+sırasında birleştirme var); kişi listesi / arama API'si ⛔; yapay zekâ ile serbest metin ayrıştırma (§15) ⛔.
+
 ## 16. Veri havuzu mimarisi (ileride — yalnız tasarım, kurallar B)
 
 **İlke:** kiracı izolasyonu bozulmaz; havuz ayrı bir yerdir ve kiracı verisi havuza otomatik akmaz (ana çatı 2'nin kontrollü istisnası,

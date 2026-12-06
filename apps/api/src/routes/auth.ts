@@ -57,6 +57,15 @@ export async function authRoutes(app: FastifyInstance): Promise<void> {
     });
   });
 
+  // v0.6 L-1: per-user UI language (the web app also keeps it in localStorage so it applies before login)
+  app.put('/api/auth/language', { preHandler: requireAuth }, async (req) => {
+    const { language } = parse(z.object({ language: z.enum(['tr', 'en']) }), req.body);
+    return asUser(req, async (ctx) => {
+      await ctx.db.query('UPDATE users SET ui_language = $2 WHERE id = $1', [ctx.user!.id, language]);
+      return { uiLanguage: language };
+    });
+  });
+
   app.get('/api/auth/me', { preHandler: requireAuth }, async (req): Promise<MeResponse> =>
     asUser(req, async (ctx) => {
       const tenant = (await ctx.db.query('SELECT id, name FROM tenants WHERE id = app_tenant_id()')).rows[0];

@@ -8,6 +8,7 @@ import { dateRange, dateTime } from '../../lib/format';
 import { PublicLayout } from '../../components/PublicLayout';
 import { Button, Callout, InlineError, Loading } from '../../components/ui';
 import { InvalidLink } from './InvalidLink';
+import { v6 } from '../../i18n/v06ui';
 
 function blankGuest(v?: { startDate: string | null; endDate: string | null; roomTypes: string[] }): PublicRoomingGuestInput {
   // §17.9: consent is explicit and NOT pre-ticked.
@@ -57,16 +58,16 @@ export function RoomingPage() {
       title={t.publicPages.roomingTitle}
       subtitle={<><span className="mono">{v.projectCode}</span>{v.eventTitle ? ` · ${v.eventTitle}` : ''} · {dateRange(v.startDate, v.endDate)}</>}
     >
-      <p className="muted">{t.publicPages.roomingIntro}{v.deadlineAt ? ` ${t.publicPages.deadline}: ${dateTime(v.deadlineAt)}.` : ''}{v.submittedCount ? ` (${v.submittedCount} kayıt alındı)` : ''}</p>
+      <p className="muted">{t.publicPages.roomingIntro}{v.deadlineAt ? ` ${t.publicPages.deadline}: ${dateTime(v.deadlineAt)}.` : ''}{v.submittedCount ? ` (${v6.pub.recordsReceived(v.submittedCount)})` : ''}</p>
       {saved !== null ? <Callout tone="success" icon="check">{t.publicPages.roomingSaved(saved)}</Callout> : null}
       {v.readOnly ? <Callout tone="warning" icon="info">{t.publicPages.readOnly}</Callout> : null}
 
       <form onSubmit={submit} className="stack stack--lg">
         <fieldset disabled={v.readOnly} className="stack">
           {list.map((g, i) => (
-            <section key={i} className="card card--padded guest" aria-label={`Misafir ${i + 1}`}>
+            <section key={i} className="card card--padded guest" aria-label={v6.pub.guest(i + 1)}>
               <div className="row-between">
-                <h2 className="card__title">Misafir {i + 1}</h2>
+                <h2 className="card__title">{v6.pub.guest(i + 1)}</h2>
                 {list.length > 1 ? <Button size="sm" variant="ghost" icon="x" onClick={() => setGuests(list.filter((_, j) => j !== i))}>{t.common.remove}</Button> : null}
               </div>
               <div className="form-grid">
@@ -107,7 +108,7 @@ export function RoomingPage() {
                   <strong>{t.publicPages.consentLabel}</strong>
                   <span id={`g-consent-hint-${i}`} className="consent__hint">
                     {t.publicPages.consentHint}{' '}
-                    {v.privacyNoticeUrl ? <a href={v.privacyNoticeUrl} target="_blank" rel="noreferrer">{t.publicPages.privacyNotice}</a> : <span>{t.publicPages.privacyNotice}: talep üzerine iletilir.</span>}
+                    {v.privacyNoticeUrl ? <a href={v.privacyNoticeUrl} target="_blank" rel="noreferrer">{t.publicPages.privacyNotice}</a> : <span>{t.publicPages.privacyNotice}: {v6.pub.privacyOnRequest}.</span>}
                   </span>
                 </label>
               </div>
@@ -118,7 +119,7 @@ export function RoomingPage() {
         <InlineError message={error} />
         {!v.readOnly ? (
           <div className="public__submit">
-            <span className="muted">{list.filter((g) => g.fullName.trim()).length} misafir</span>
+            <span className="muted">{v6.pub.guestsCount(list.filter((g) => g.fullName.trim()).length)}</span>
             <Button type="submit" size="lg" icon="send" busy={busy} disabled={!list.some((g) => g.fullName.trim())}>{t.publicPages.submitRooming}</Button>
           </div>
         ) : null}

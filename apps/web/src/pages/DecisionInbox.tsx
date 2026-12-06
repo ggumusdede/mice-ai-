@@ -4,7 +4,7 @@ import type { Decision, DecisionInput } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
-import { useT } from '../i18n';
+import { getLocale, useT } from '../i18n';
 import { relative, dateTime } from '../lib/format';
 import { biometricAssertion, deviceLabel, webauthnSupported } from '../lib/webauthn';
 import { hapticSuccess } from '../lib/platform';
@@ -17,24 +17,12 @@ import { Button, Callout, DecisionBadgePill, ErrorBox, InlineError, Pill, Spinne
 import { OneTapStrip, QuickBatchCard, isQuickCard } from '../components/QuickApproval';
 import { v5 } from '../i18n/v05a';
 import { validateCustomerPenaltyCharge } from '@mice/domain';
+import { v6 } from '../i18n/v06ui';
 
-/** Decision effects come back as machine codes (`project_assigned:<uuid>`, `rfq_sent:<id>`); show them in Turkish. */
-const EFFECT_LABELS: Record<string, string> = {
-  project_assigned: 'Proje atandı', assignment_rejected: 'Atama reddedildi', rfq_sent: 'RFQ gönderildi', rfqs_cancelled: 'RFQ’lar iptal edildi',
-  quote_approved: 'Teklif onaylandı', quote_rejected: 'Teklif reddedildi', quote_returned_for_edit: 'Teklif düzeltmeye döndü',
-  margin_override_applied: 'Marj istisnası uygulandı', margin_override_recorded: 'Marj istisnası kaydedildi', margin_override_rejected: 'Marj istisnası reddedildi',
-  quote_still_blocked: 'Teklif hâlâ bloklu', supplier_accredited: 'Tedarikçi akredite edildi', accreditation_rejected: 'Akreditasyon reddedildi',
-  draft_approved: 'Taslak onaylandı', draft_sent: 'Mesaj gönderildi', draft_discarded: 'Taslak iptal edildi', revision_request_sent: 'Revizyon talebi gönderildi',
-  diff_dismissed: 'Fark kapatıldı', contract_approved: 'Sözleşme onaylandı', contract_returned: 'Sözleşme taslağa döndü', contract_locked: 'Sözleşme kilitlendi',
-  contract_approval_requested: 'Sözleşme onayı istendi', condition_risk_not_accepted: 'Koşul riski kabul edilmedi', condition_risk_accepted: 'Koşul riski kabul edildi', contract_not_pending: 'Sözleşme onay beklemiyor', acknowledged: 'Not alındı',
-  automation_promoted: 'Otomasyona alındı', automation_promotion_proposed: 'Otomasyon önerildi', automation_demoted: 'Otomasyondan çıkarıldı',
-  promotion_declined: 'Otomasyon önerisi reddedildi', sample_reviewed: 'Örneklem incelendi', audit_sample_created: 'Örneklem denetimi açıldı',
-  checklist_question_activated: 'Soru kontrol listesine eklendi', checklist_question_rejected: 'Soru reddedildi', rule_changed: 'Kural güncellendi',
-  rule_suggestion_rejected: 'Kural önerisi reddedildi', offer_verified: 'Okuma doğrulandı', reading_rejected: 'Okuma reddedildi',
-};
+/** Decision effects come back as machine codes (`project_assigned:<uuid>`, `rfq_sent:<id>`); show them in the UI language. */
 export function effectLabel(code: string): string {
   const [key, arg] = code.split(':', 2);
-  const label = EFFECT_LABELS[key];
+  const label = v6.effects[key];
   if (!label) return code.replace(/_/g, ' ');
   // ids carry no meaning for the user; keep short non-id arguments (rule key, action type)
   return arg && !/^[0-9a-f-]{20,}$/i.test(arg) ? `${label} (${arg})` : label;
@@ -100,7 +88,7 @@ export function DecisionInboxPage() {
 
       <header className="page-head page-head--large">
         <div>
-          <p className="page-head__eyebrow">{new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p>
+          <p className="page-head__eyebrow">{new Intl.DateTimeFormat(getLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p>
           <h1 className="page-head__title">{t.inbox.title}</h1>
           <p className="page-head__sub" aria-live="polite">{res.data ? t.inbox.subtitle(list.length) : ' '}</p>
         </div>

@@ -10,6 +10,7 @@ import { PageHeader } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { Card, EmptyState, ErrorBox, Loading, Pill, Stat, type Tone } from '../components/ui';
 import { date, dateTime, money, moneyDetail, todayISO, weekStartISO } from '../lib/format';
+import { v6 } from '../i18n/v06ui';
 
 function addDays(iso: string, days: number) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -17,12 +18,7 @@ function addDays(iso: string, days: number) {
 }
 const shiftWeek = (iso: string, weeks: number) => weekStartISO(new Date(`${addDays(iso, weeks * 7)}T12:00:00`));
 
-const STATUS: Record<DepositFirstException['decisionStatus'], { label: string; tone: Tone }> = {
-  open: { label: 'Onay bekliyor', tone: 'warning' },
-  approved: { label: 'Onaylandı', tone: 'success' },
-  rejected: { label: 'Reddedildi', tone: 'danger' },
-  other: { label: 'Kapandı', tone: 'neutral' },
-};
+const STATUS_TONE: Record<DepositFirstException['decisionStatus'], Tone> = { open: 'warning', approved: 'success', rejected: 'danger', other: 'neutral' };
 
 export function DepositExceptionsPage() {
   const [week, setWeek] = useState(() => weekStartISO());
@@ -32,26 +28,26 @@ export function DepositExceptionsPage() {
   return (
     <div className="page">
       <PageHeader
-        title="Kapora önce istisnaları"
+        title={v6.finPage.depositExceptions}
         actions={
           <div className="weekpicker" role="group" aria-label="Hafta">
-            <button type="button" className="icon-btn" aria-label="Önceki hafta" onClick={() => setWeek((w) => shiftWeek(w, -1))}><Icon name="chevronLeft" /></button>
+            <button type="button" className="icon-btn" aria-label={v6.weekly.prevWeek} onClick={() => setWeek((w) => shiftWeek(w, -1))}><Icon name="chevronLeft" /></button>
             <span className="weekpicker__label">{date(week, { day: 'numeric', month: 'short' })} – {date(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
             <button type="button" className="icon-btn" aria-label="Sonraki hafta" disabled={week >= thisWeek} onClick={() => setWeek((w) => shiftWeek(w, 1))}><Icon name="chevronRight" /></button>
           </div>
         }
       />
-      <p className="muted small">Müşterinin kaporası gelmeden tedarikçiye yapılan ödeme talepleri. Her biri gerekçeyle istendi ve yönetici Face ID ile onayladı (ya da bekliyor).</p>
+      <p className="muted small">{v6.dep.intro}</p>
       {res.error ? <ErrorBox error={res.error} onRetry={() => void res.reload()} /> : null}
       {res.loading && !r ? <Loading /> : null}
       {r ? (
         <div className="stack stack--lg" data-testid="deposit-exceptions">
           <Card>
             <div className="stats">
-              <Stat label="İstisna" value={r.summary.count} tone={r.summary.count ? 'warning' : undefined} />
-              <Stat label="Onaylanan" value={r.summary.approved} />
-              <Stat label="Bekleyen" value={r.summary.pending} tone={r.summary.pending ? 'warning' : undefined} />
-              <Stat label="Toplam" value={money(r.summary.totalBase, r.summary.baseCurrency)} />
+              <Stat label={v6.dep.count} value={r.summary.count} tone={r.summary.count ? 'warning' : undefined} />
+              <Stat label={v6.dep.approved} value={r.summary.approved} />
+              <Stat label={v6.dep.pending} value={r.summary.pending} tone={r.summary.pending ? 'warning' : undefined} />
+              <Stat label={v6.dep.total} value={money(r.summary.totalBase, r.summary.baseCurrency)} />
             </div>
           </Card>
           {r.items.length ? (
@@ -65,24 +61,24 @@ export function DepositExceptionsPage() {
                           {x.projectId ? <Link to={`/projeler/${x.projectId}/finance`} className="mono">{x.projectCode}</Link> : '—'}
                           {x.customerName ? <span className="muted"> · {x.customerName}</span> : null}
                         </strong>
-                        <Pill tone={STATUS[x.decisionStatus].tone}>{STATUS[x.decisionStatus].label}</Pill>
+                        <Pill tone={STATUS_TONE[x.decisionStatus]}>{v6.dep.status[x.decisionStatus]}</Pill>
                       </div>
                       <div className="row-wrap" style={{ justifyContent: 'space-between' }}>
                         <span>{x.supplierName ?? '—'}</span>
                         <strong className="num">{moneyDetail(x.amount, x.currency)}</strong>
                       </div>
-                      {x.missingDeposit != null ? <span className="small muted">Gelmeyen kapora: {moneyDetail(x.missingDeposit, x.baseCurrency)}</span> : null}
-                      <p className="small"><strong>Gerekçe:</strong> {x.reason}</p>
+                      {x.missingDeposit != null ? <span className="small muted">{v6.dep.missing}: {moneyDetail(x.missingDeposit, x.baseCurrency)}</span> : null}
+                      <p className="small"><strong>{v6.dep.reasonLabel}:</strong> {x.reason}</p>
                       <span className="small muted">
-                        İsteyen: {x.requestedBy ?? '—'} · {dateTime(x.requestedAt)}
-                        {x.approvedBy ? ` · ${x.decisionStatus === 'rejected' ? 'Reddeden' : 'Onaylayan'}: ${x.approvedBy}${x.approvedAt ? ` (${dateTime(x.approvedAt)})` : ''}` : ''}
+                        {v6.dep.requestedBy}: {x.requestedBy ?? '—'} · {dateTime(x.requestedAt)}
+                        {x.approvedBy ? ` · ${x.decisionStatus === 'rejected' ? v6.dep.rejectedBy : v6.dep.approvedBy}: ${x.approvedBy}${x.approvedAt ? ` (${dateTime(x.approvedAt)})` : ''}` : ''}
                       </span>
                     </div>
                   </Card>
                 </li>
               ))}
             </ul>
-          ) : <EmptyState icon="check" title="Bu hafta kapora önce istisnası yok" />}
+          ) : <EmptyState icon="check" title={v6.dep.none} />}
         </div>
       ) : null}
     </div>

@@ -9,6 +9,7 @@ import { PublicLayout } from '../../components/PublicLayout';
 import { emptyLine, linesTotal, OfferLinesEditor, unitLabel } from '../../components/OfferLinesEditor';
 import { Button, Callout, Card, FilePicker, InlineError, Loading, Select, TextInput } from '../../components/ui';
 import { InvalidLink } from './InvalidLink';
+import { v6 } from '../../i18n/v06ui';
 
 /** §10 karma model: token link, no login, only this item; revisable until deadline, read-only after. */
 export function SupplierRfqPage() {
@@ -64,7 +65,7 @@ export function SupplierRfqPage() {
         <h2 className="card__title">{t.serviceKind[v.item.kind]} — {v.item.description}</h2>
         <dl className="kv">
           <div className="kv__row"><dt>{t.common.date}</dt><dd>{dateRange(v.item.dateFrom, v.item.dateTo)}</dd></div>
-          <div className="kv__row"><dt>{t.common.quantity}</dt><dd>{v.item.quantity} {unitLabel(v.item.unit)}{v.item.nights ? ` · ${v.item.nights} gece` : ''}</dd></div>
+          <div className="kv__row"><dt>{t.common.quantity}</dt><dd>{v.item.quantity} {unitLabel(v.item.unit)}{v.item.nights ? ` · ${v6.pub.nights(v.item.nights)}` : ''}</dd></div>
           {specs.map(([k, x]) => <div key={k} className="kv__row"><dt>{t.extractionField[k] ?? k}</dt><dd>{String(x)}</dd></div>)}
           <div className="kv__row"><dt>{t.publicPages.deadline}</dt><dd><strong>{dateTime(v.deadlineAt)}</strong></dd></div>
         </dl>
@@ -85,7 +86,7 @@ export function SupplierRfqPage() {
           </div>
           <OfferLinesEditor lines={form.lines} onChange={(lines) => setForm({ ...form, lines })} currency={form.currency} readOnly={ro} lockKind={v.item.kind} />
         </Card>
-        <Card title="Koşullar">
+        <Card title={v6.pub.terms}>
           <fieldset className="form-grid" disabled={ro}>
             <TextInput label={t.offers.guaranteePax} type="number" min={0} value={form.guaranteePax ?? ''} onChange={(e) => setForm({ ...form, guaranteePax: e.target.value ? Number(e.target.value) : undefined })} />
             <TextInput label={t.offers.prepaymentRate} type="number" min={0} max={100} value={form.prepaymentRate !== undefined ? Math.round(form.prepaymentRate * 100) : ''} onChange={(e) => setForm({ ...form, prepaymentRate: e.target.value ? Number(e.target.value) / 100 : undefined })} />
@@ -94,15 +95,15 @@ export function SupplierRfqPage() {
             <TextInput label={t.offers.attritionTerms} className="span-full" value={form.attritionTerms ?? ''} onChange={(e) => setForm({ ...form, attritionTerms: e.target.value || undefined })} />
             {/* PRD v0.5 §20.3 structured cancellation schedule (optional, collapsed) */}
             <details className="more span-full">
-              <summary>İptal cezası tablosu (isteğe bağlı)</summary>
-              <p className="small muted">Etkinliğe kalan gün sayısına göre ceza oranı. Örn. 30+ gün %0 · 15+ gün %50 · 0+ gün %100.</p>
+              <summary>{v6.pub.cancelTable}</summary>
+              <p className="small muted">{v6.pub.cancelTableHint}</p>
               {(form.penaltySchedule?.cancellation ?? []).map((tier, i) => (
                 <div key={i} className="row">
-                  <TextInput label="En az gün" type="number" min={0} value={tier.minDaysBefore} onChange={(e) => setForm({ ...form, penaltySchedule: { ...form.penaltySchedule!, cancellation: form.penaltySchedule!.cancellation.map((x, j) => (j === i ? { ...x, minDaysBefore: Number(e.target.value) } : x)) } })} />
-                  <TextInput label="Ceza %" type="number" min={0} max={100} value={Math.round(tier.pct * 100)} onChange={(e) => setForm({ ...form, penaltySchedule: { ...form.penaltySchedule!, cancellation: form.penaltySchedule!.cancellation.map((x, j) => (j === i ? { ...x, pct: Number(e.target.value) / 100 } : x)) } })} />
+                  <TextInput label={v6.pub.minDays} type="number" min={0} value={tier.minDaysBefore} onChange={(e) => setForm({ ...form, penaltySchedule: { ...form.penaltySchedule!, cancellation: form.penaltySchedule!.cancellation.map((x, j) => (j === i ? { ...x, minDaysBefore: Number(e.target.value) } : x)) } })} />
+                  <TextInput label={v6.pub.penaltyPct} type="number" min={0} max={100} value={Math.round(tier.pct * 100)} onChange={(e) => setForm({ ...form, penaltySchedule: { ...form.penaltySchedule!, cancellation: form.penaltySchedule!.cancellation.map((x, j) => (j === i ? { ...x, pct: Number(e.target.value) / 100 } : x)) } })} />
                 </div>
               ))}
-              <Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => setForm({ ...form, penaltySchedule: { cancellation: [...(form.penaltySchedule?.cancellation ?? []), { minDaysBefore: 0, pct: 1 }], attrition: form.penaltySchedule?.attrition ?? null } })}>Kademe ekle</Button>
+              <Button type="button" size="sm" variant="ghost" icon="plus" onClick={() => setForm({ ...form, penaltySchedule: { cancellation: [...(form.penaltySchedule?.cancellation ?? []), { minDaysBefore: 0, pct: 1 }], attrition: form.penaltySchedule?.attrition ?? null } })}>{v6.pub.addTier}</Button>
             </details>
             <TextInput label={t.common.notes} className="span-full" value={form.notes ?? ''} onChange={(e) => setForm({ ...form, notes: e.target.value || undefined })} />
           </fieldset>
@@ -135,7 +136,7 @@ export function SupplierRfqPage() {
             {[...v.previousVersions].reverse().map((p) => (
               <li key={p.version} className="list__row">
                 <span>v{p.version} · {dateTime(p.createdAt)}</span>
-                <span className="muted">{p.lines.length} satır · {moneyDetail(linesTotal(p.lines), form.currency)}</span>
+                <span className="muted">{v6.pub.versionLines(p.lines.length, moneyDetail(linesTotal(p.lines), form.currency))}</span>
               </li>
             ))}
           </ul>

@@ -23,6 +23,7 @@ import { FinanceTab } from './FinanceTab';
 import { ClosingTab } from './ClosingTab';
 import { FINANCIAL_TABS, useCanSeeFinancials } from '../../lib/visibility';
 import { ProjectMessaging } from '../../components/ProjectMessaging';
+import { v6 } from '../../i18n/v06ui';
 
 const TABS = ['overview', 'items', 'offers', 'comparison', 'quote', 'contracts', 'operations', 'finance', 'closing'] as const;
 type TabKey = (typeof TABS)[number];
@@ -62,7 +63,7 @@ export function ProjectPage() {
             <div className="project__meta">
               <span>{project.title}</span>
               <span>{dateRange(project.startDate, project.endDate)}</span>
-              {project.pax ? <span>{project.pax} kişi</span> : null}
+              {project.pax ? <span>{v6.projectPage.guests(project.pax)}</span> : null}
               {project.city ? <span>{[project.city, project.district].filter(Boolean).join(' / ')}</span> : null}
               <Pill tone={project.outcome === 'won' ? 'success' : project.outcome === 'lost' ? 'danger' : 'accent'}>{t.outcome[project.outcome]}</Pill>
             </div>
@@ -100,7 +101,7 @@ export function ProjectPage() {
           )}
         </section>
 
-        <nav ref={tabsRef} className="tabs" aria-label="Proje bölümleri">
+        <nav ref={tabsRef} className="tabs" aria-label={v6.projectPage.sections}>
           {tabs.map((k) => (
             <NavLink key={k} to={`/projeler/${id}/${k === 'overview' ? '' : k}`} end className={() => `tabs__tab ${current === k ? 'is-active' : ''}`} aria-current={current === k ? 'page' : undefined}>
               {t.project.tabs[k]}
@@ -189,5 +190,5 @@ export function ProjectNotFound() {
 function alertStale(message: string, docKind: Record<string, string>): string {
   const m = /^(\w+) belgesi eski: (.*)$/.exec(message);
   if (!m) return message;
-  return `${docKind[m[1]] ?? m[1]} güncel değil — ${staleReason(m[2])}`;
+  return v6.projectPage.docStale(docKind[m[1]] ?? m[1], staleReason(m[2]));
 }

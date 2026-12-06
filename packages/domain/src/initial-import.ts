@@ -7,8 +7,16 @@ import { validateIban } from './v05-rules-a.js';
 import { parseTrDate, parseTrNumber } from './bank-matching.js';
 import { slugTr } from './project-code.js';
 import { deriveMovementRates } from './realized-fx.js';
+import { normalizeEmail, normalizePhone, normalizeTaxNo, personKey } from './import-dedup.js';
 
-export const IMPORT_ENTITIES = ['suppliers', 'customers', 'projects', 'service_lines', 'price_points', 'channel_prices', 'finance_movements'] as const;
+// v0.6 (additive): `contacts` (kişiler — firma / tesis yetkilileri) commits after suppliers + customers it links to
+export const IMPORT_ENTITIES = ['suppliers', 'customers', 'projects', 'service_lines', 'price_points', 'channel_prices', 'finance_movements', 'contacts'] as const;
+/** v0.6 founding-load entities: duplicate proposals ("birleştir / ayrı tut") instead of the in-file duplicate error. */
+export const IMPORT_DEDUP_ENTITIES = ['suppliers', 'customers', 'contacts'] as const;
+export type ImportDedupEntity = (typeof IMPORT_DEDUP_ENTITIES)[number];
+export function isDedupEntity(e: string): e is ImportDedupEntity {
+  return (IMPORT_DEDUP_ENTITIES as readonly string[]).includes(e);
+}
 export type ImportEntity = (typeof IMPORT_ENTITIES)[number];
 /** Commit order: referenced rows first. */
 export const IMPORT_COMMIT_ORDER: readonly ImportEntity[] = IMPORT_ENTITIES;
@@ -68,6 +76,11 @@ export const IMPORT_TEMPLATES: Record<ImportEntity, ImportTemplate> = {
       col('contact_name', 'Yetkili', 'Selin Aydın', { aliases: ['kontak', 'ilgili kisi'] }),
       col('contact_email', 'Yetkili e-posta', 'selin@example.com', { aliases: ['eposta', 'mail'] }),
       col('contact_phone', 'Yetkili telefon', '+90 532 000 00 00', { aliases: ['telefon', 'tel'] }),
+      // v0.6 (additive): company card fields — the same template serves as the "firma" template of the founding load
+      col('city', 'Şehir', 'İstanbul', { aliases: ['il', 'sehir'] }),
+      col('company_phone', 'Firma telefonu', '+90 216 000 00 00', { aliases: ['santral', 'firma tel', 'sabit telefon'] }),
+      col('company_email', 'Firma e-postası', 'info@anadoluilac.example.com', { aliases: ['firma eposta', 'genel eposta', 'kurumsal eposta'] }),
+      col('website', 'Web sitesi', 'www.anadoluilac.example.com', { aliases: ['web', 'website', 'internet sitesi'] }),
     ],
   },
   projects: {
@@ -156,7 +169,44 @@ export const IMPORT_TEMPLATES: Record<ImportEntity, ImportTemplate> = {
       col('settles_doc_no', 'Kapattığı fatura no', '', { aliases: ['fatura', 'ilgili fatura'], hint: 'tahsilat / ödeme hangi faturayı kapattı (boşsa tarih sırasıyla)' }),
     ],
   },
+  // v0.6 founding load: business contacts of suppliers / venues / customer companies (NOT guests: no rooming / event data)
+  contacts: {
+    entity: 'contacts', title: 'Kişiler', sheet: 'Kisiler', columns: [
+      col('full_name', 'Ad soyad', 'Ayşe Yılmaz', { required: true, aliases: ['ad', 'adi soyadi', 'isim', 'kisi', 'yetkili', 'ilgili kisi'] }),
+      col('job_title', 'Görev', 'Satış Müdürü', { aliases: ['unvan', 'pozisyon', 'gorevi'] }),
+      col('organization', 'Firma / tesis', 'Moda Sahil Otel', { aliases: ['firma', 'tesis', 'otel', 'sirket', 'kurum', 'tedarikci', 'musteri'], hint: 'tedarikçi / tesis veya müşteri firmanın adı (sistemdeki veya bu aktarımdaki)' }),
+      col('organization_vkn', 'Firma VKN', '', { aliases: ['firma vergi no', 'vkn', 'vergi no'] }),
+      col('organization_type', 'Firma türü', 'tedarikçi', { aliases: ['tur', 'kayit turu'], hint: 'tedarikçi / müşteri — boşsa önce tedarikçilerde, sonra müşterilerde aranır' }),
+      col('email', 'E-posta', 'ayse.yilmaz@modasahil.example.com', { aliases: ['eposta', 'mail', 'e mail'] }),
+      col('phone', 'Telefon', '0216 555 00 00', { aliases: ['tel', 'is telefonu', 'sabit'] }),
+      col('mobile', 'Cep telefonu', '0532 555 00 00', { aliases: ['cep', 'gsm', 'mobil'] }),
+      col('city', 'Şehir', 'İstanbul', { aliases: ['il', 'sehir'] }),
+      col('notes', 'Not', '', { aliases: ['notlar', 'aciklama'] }),
+      col('source', 'Kaynak', 'eski CRM', { aliases: ['veri kaynagi', 'nereden'], hint: 'kart vizit, fuar, eski CRM, web sitesi …' }),
+      col('legal_basis', 'Hukuki dayanak', 'meşru menfaat', { aliases: ['kvkk dayanak', 'isleme sarti', 'riza'], hint: 'meşru menfaat / açık rıza / sözleşme / alenileştirme — boşsa meşru menfaat [Doğrulanmalı: avukat]' }),
+    ],
+  },
 };
+
+export type ImportOrgType = 'supplier' | 'customer';
+export function importOrgType(v: ImportCell): ImportOrgType | null {
+  const k = slugTr(cellText(v));
+  if (!k) return null;
+  if (/^(TEDARIKCI|TESIS|OTEL|MEKAN|SUPPLIER|VENUE)$/.test(k)) return 'supplier';
+  if (/^(MUSTERI|MUSTERIFIRMA|FIRMA|CUSTOMER|CLIENT)$/.test(k)) return 'customer';
+  return null;
+}
+
+export type ContactLegalBasis = 'legitimate_interest' | 'explicit_consent' | 'contract' | 'made_public';
+export function importLegalBasis(v: ImportCell): ContactLegalBasis | null {
+  const k = slugTr(cellText(v));
+  if (!k) return null;
+  if (/^(MESRUMENFAAT|MESRU|LEGITIMATEINTEREST)$/.test(k)) return 'legitimate_interest';
+  if (/^(ACIKRIZA|RIZA|CONSENT|EXPLICITCONSENT)$/.test(k)) return 'explicit_consent';
+  if (/^(SOZLESME|CONTRACT|SOZLESMEGEREGI)$/.test(k)) return 'contract';
+  if (/^(ALENILESTIRME|ALENI|KAMUYAACIK|MADEPUBLIC)$/.test(k)) return 'made_public';
+  return null;
+}
 
 export type ImportMovementType = 'customer_invoice' | 'supplier_invoice' | 'collection' | 'payment';
 export function importMovementType(v: ImportCell): ImportMovementType | null {
@@ -427,6 +477,11 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
     if (v.invalid) err('INVALID_VKN', 'VKN 10 haneli (TCKN 11 haneli) olmalı', k);
     return v.value;
   };
+  // v0.6: check digit is advisory (info) — old systems hold many hand-typed numbers; the human decides
+  const taxChecksum = (k: string) => {
+    const t = normalizeTaxNo(input[k] ?? null);
+    if (t.value && !t.checksumOk) info('TAX_NO_CHECKSUM', `${t.kind === 'tckn' ? 'TCKN' : 'VKN'} sağlama hanesi tutmuyor — kontrol edin`, k);
+  };
 
   switch (entity) {
     case 'suppliers': {
@@ -458,6 +513,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       data.contactPhone = text('contact_phone');
       data.contactEmail = text('contact_email');
       data.signatoryName = text('signatory_name');
+      taxChecksum('vkn');
       data.iban = null;
       if (text('iban')) {
         const ib = validateIban(String(text('iban')));
@@ -478,6 +534,44 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       data.contactName = text('contact_name');
       data.contactEmail = text('contact_email');
       data.contactPhone = text('contact_phone');
+      // v0.6: company card fields (normalized; invalid → warning, left empty)
+      data.city = text('city');
+      const cp = normalizePhone(input.company_phone ?? null);
+      if (cp.invalid) warn('INVALID_PHONE', 'Firma telefonu okunamadı — boş aktarılır', 'company_phone');
+      data.companyPhone = cp.value;
+      const ce = normalizeEmail(input.company_email ?? null);
+      if (ce.invalid) warn('INVALID_EMAIL', 'Firma e-postası biçimi hatalı — boş aktarılır', 'company_email');
+      data.companyEmail = ce.value;
+      data.website = text('website')?.replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase() ?? null;
+      taxChecksum('vkn');
+      break;
+    }
+    case 'contacts': {
+      data.fullName = text('full_name');
+      if (data.fullName && !personKey(String(data.fullName))) err('INVALID_NAME', 'Ad soyad okunamadı', 'full_name');
+      data.jobTitle = text('job_title');
+      data.organization = text('organization');
+      data.organizationVkn = vkn('organization_vkn');
+      taxChecksum('organization_vkn');
+      const ot = text('organization_type') ? importOrgType(input.organization_type ?? null) : null;
+      if (text('organization_type') && !ot) err('UNKNOWN_ORG_TYPE', 'Firma türü tedarikçi / müşteri olmalı', 'organization_type');
+      data.organizationType = ot;
+      const em = normalizeEmail(input.email ?? null);
+      if (em.invalid) warn('INVALID_EMAIL', 'E-posta biçimi hatalı — boş aktarılır', 'email');
+      data.email = em.value;
+      for (const [k, label] of [['phone', 'Telefon'], ['mobile', 'Cep telefonu']] as const) {
+        const p = normalizePhone(input[k] ?? null);
+        if (p.invalid) warn('INVALID_PHONE', `${label} okunamadı — boş aktarılır`, k);
+        data[k] = p.value;
+      }
+      if (!data.email && !data.phone && !data.mobile) warn('NO_CONTACT_INFO', 'E-posta veya telefon yok', 'email');
+      data.city = text('city');
+      data.notes = text('notes');
+      data.source = text('source');
+      const lb = text('legal_basis') ? importLegalBasis(input.legal_basis ?? null) : 'legitimate_interest';
+      if (!lb) err('UNKNOWN_LEGAL_BASIS', 'Hukuki dayanak meşru menfaat / açık rıza / sözleşme / alenileştirme olmalı', 'legal_basis');
+      else if (!text('legal_basis')) info('LEGAL_BASIS_DEFAULT', 'Hukuki dayanak boş — iş ilişkisi için meşru menfaat varsayıldı [Doğrulanmalı: avukat]', 'legal_basis');
+      data.legalBasis = lb;
       break;
     }
     case 'projects': {
@@ -627,6 +721,7 @@ export function importNaturalKey(entity: ImportEntity, d: Record<string, unknown
     case 'price_points': return [normalizeName(n(d.supplier)), d.supplierVkn, d.date, d.kind, d.unit, d.price, d.currency, d.roomType, d.board].map(n).join('|');
     case 'channel_prices': return [normalizeName(n(d.supplier)), d.supplierVkn, d.stayDate, d.roomType, d.board, d.cancellation, d.price, d.currency].map(n).join('|');
     case 'finance_movements': return [slugTr(n(d.projectCode)), d.type, d.date, d.amount, d.currency, n(d.docNo).toUpperCase()].map(n).join('|');
+    case 'contacts': return d.email ? `email:${d.email}` : `name:${personKey(n(d.fullName))}:${normalizeName(n(d.organization))}:${n(d.mobile ?? d.phone)}`;
   }
 }
 

@@ -9,6 +9,7 @@ import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, Checkbox, ConfidenceTag, EmptyState, FilePicker, InlineError, Pill, Segmented, Select, TextArea, TextInput, type Tone } from '../../components/ui';
 import { useProject } from './ProjectContext';
 import { supplierName, useSuppliers } from './useSuppliers';
+import { v6 } from '../../i18n/v06ui';
 
 const STATUS_TONE: Record<string, Tone> = { draft: 'neutral', diff_pending: 'warning', clean: 'success', pending_approval: 'warning', approved: 'accent', signed: 'success', amended: 'purple' };
 const SEV_TONE: Record<ContractDiffItem['severity'], Tone> = { error: 'danger', warning: 'warning', info: 'neutral' };
@@ -45,7 +46,7 @@ function CreateContract({ onDone }: { onDone: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const candidate = byId.get(supplierId)?.status === 'candidate';
-  if (!supplierIds.length) return <Callout tone="warning" icon="info">Önce kalemler için teklif seçin.</Callout>;
+  if (!supplierIds.length) return <Callout tone="warning" icon="info">{v6.contractsX.pickOffers}</Callout>;
   return (
     <Card title={t.contracts.create}>
       <div className="form-grid">
@@ -181,7 +182,7 @@ function ContractCard({ c }: { c: Contract }) {
                   <th scope="row">{d.label}</th>
                   <td>{formatValue(d.field, d.contractValue)}</td>
                   <td>{formatValue(d.field, d.quoteValue)}</td>
-                  <td>{d.kind === 'value_add' ? <Pill tone="purple">Katma değer</Pill> : <Pill tone={SEV_TONE[d.severity]}>{t.contracts.severityLabel[d.severity]}</Pill>}</td>
+                  <td>{d.kind === 'value_add' ? <Pill tone="purple">{v6.projectPage.valueAdd}</Pill> : <Pill tone={SEV_TONE[d.severity]}>{t.contracts.severityLabel[d.severity]}</Pill>}</td>
                   <td className="small">{d.message}</td>
                 </tr>
               ))}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ImportBatchDetail, ImportRow } from '@mice/shared';
-import { approvedByEntity, commitReadiness, filterRows, groupByStatus, rowLabel } from '../dataImport';
+import { approvedByEntity, approvedFromSummary, candidateLabel, commitReadiness, filterRows, groupByStatus, rowLabel, summaryReadiness } from '../dataImport';
 
 const row = (o: Partial<ImportRow>): ImportRow => ({
   id: Math.random().toString(36), fileId: 'f', entity: 'suppliers', rowNo: 2, input: { name: 'Moda Sahil Otel', vkn: null, city: 'İstanbul' }, data: {},
@@ -28,5 +28,15 @@ describe('data import helpers', () => {
   it('row label and approved counts', () => {
     expect(rowLabel(row({}))).toBe('Moda Sahil Otel · İstanbul');
     expect(approvedByEntity([row({ review: 'approved' }), row({ review: 'approved', status: 'error' })])).toEqual({ suppliers: 1 });
+  });
+  it('v0.6: readiness from the summary — duplicate decisions first, then pending rows', () => {
+    const b = (summary: any, status: 'open' | 'committed' = 'open') => ({ ...detail([], status).batch, summary: { ...detail([]).batch.summary, ...summary } });
+    expect(summaryReadiness(b({ approved: 3, preview: { new: 3, merge: 0, duplicatePending: 2, error: 0, rejected: 0, byEntity: {} } })).reason).toBe('2 satırda mükerrer kararı bekliyor');
+    expect(summaryReadiness(b({ approved: 3, byEntity: { contacts: { rows: 5, ok: 5, warning: 0, error: 0, approved: 3, pending: 2 } } })).reason).toBe('2 satır doğrulanmayı bekliyor');
+    expect(summaryReadiness(b({ approved: 3, error: 1, byEntity: { contacts: { rows: 4, ok: 3, warning: 0, error: 1, approved: 3, pending: 0 } } }))).toMatchObject({ canCommit: true, approved: 3, excluded: 1 });
+    expect(summaryReadiness(b({ approved: 3 }, 'committed')).canCommit).toBe(false);
+    expect(approvedFromSummary(b({ byEntity: { contacts: { rows: 4, ok: 3, warning: 0, error: 1, approved: 3, pending: 0 } } }))).toEqual({ contacts: 3 });
+    expect(candidateLabel({ rowNo: 2, label: 'Yalı Konak Otel' })).toBe('satır 2 — Yalı Konak Otel');
+    expect(candidateLabel({ label: 'Moda Sahil Otel' })).toBe('sistemde — Moda Sahil Otel');
   });
 });

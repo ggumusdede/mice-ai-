@@ -6,8 +6,8 @@ import { useAuth } from '../../auth/AuthContext';
 import { useT } from '../../i18n';
 import { useToast } from '../../components/Toast';
 import { Button, Card, ErrorBox, Loading, Pill } from '../../components/ui';
+import { v6 } from '../../i18n/v06ui';
 
-const SOURCE: Record<ChecklistQuestion['source'], string> = { seed: 'Başlangıç', ai: 'Yapay zekâ', closing: 'Kapanış dersi', user: 'Ekip' };
 
 export function ChecklistPage() {
   const t = useT();
@@ -31,13 +31,13 @@ export function ChecklistPage() {
   const table = (rows: ChecklistQuestion[], actions: boolean) => (
     <div className="table-wrap">
       <table className="table">
-        <thead><tr><th scope="col">{t.admin.question}</th><th scope="col">{t.admin.eventType}</th><th scope="col">Kaynak</th>{actions ? <th scope="col"><span className="sr-only">İşlem</span></th> : null}</tr></thead>
+        <thead><tr><th scope="col">{t.admin.question}</th><th scope="col">{t.admin.eventType}</th><th scope="col">{v6.checkX.source}</th>{actions ? <th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th> : null}</tr></thead>
         <tbody>
           {rows.map((q) => (
             <tr key={q.id}>
               <td>{q.question}{q.field ? <div className="muted small mono">{q.field}</div> : null}</td>
               <td>{q.eventType ?? <span className="muted">{t.admin.allEvents}</span>}</td>
-              <td><Pill tone={q.source === 'ai' || q.source === 'closing' ? 'purple' : 'neutral'}>{SOURCE[q.source]}</Pill></td>
+              <td><Pill tone={q.source === 'ai' || q.source === 'closing' ? 'purple' : 'neutral'}>{v6.checkX.sources[q.source]}</Pill></td>
               {actions ? (
                 <td className="num nowrap">
                   {isAdmin ? (

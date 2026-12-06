@@ -38,6 +38,8 @@ export interface User {
   canApproveNegotiation?: boolean;
   /** (additive, pilot) invited but not accepted yet — inactive until the invite link is used */
   invitePending?: boolean;
+  /** (additive, v0.6 L-1) UI language of this user — 'tr' (default) | 'en'; PUT /api/auth/language */
+  uiLanguage?: 'tr' | 'en';
 }
 
 export interface Delegation {
@@ -198,6 +200,8 @@ export interface Project {
   /** (additive, v0.5 §20.11) event country (ISO-2) and the event's local IANA time zone (project value or country default) */
   eventCountry?: string;
   eventTimezone?: string;
+  /** (additive, v0.6 L-1) language of the customer-facing documents (quote PDF); null = follow the customer's preferred language */
+  documentLanguage?: 'tr' | 'en' | null;
 }
 
 export interface InboundMessage {

@@ -3,6 +3,7 @@ import { SERVICE_KINDS } from '@mice/shared';
 import { useT } from '../i18n';
 import { moneyDetail } from '../lib/format';
 import { Button } from './ui';
+import { v6 } from '../i18n/v06ui';
 
 export function emptyLine(kind: ServiceKind, defaults: Partial<OfferLine> = {}): OfferLine {
   const acc = kind === 'accommodation';
@@ -24,10 +25,7 @@ export function linesTotal(lines: OfferLine[]): number {
 }
 
 const UNITS = ['room_night', 'pax_day', 'pax', 'vehicle', 'lump_sum', 'hour', 'piece'];
-export const UNIT_LABEL: Record<string, string> = {
-  room_night: 'oda/gece', pax_day: 'kişi/gün', pax: 'kişi', vehicle: 'araç', lump_sum: 'götürü', hour: 'saat', piece: 'adet', day: 'gün',
-};
-export const unitLabel = (u: string) => UNIT_LABEL[u] ?? u;
+export const unitLabel = (u: string) => v6.units[u] ?? u;
 const BOARDS = ['RO', 'BB', 'HB', 'FB', 'AI'];
 
 /** Structured offer lines per item kind (supplier form, manual entry, low-confidence verification). */
@@ -43,11 +41,11 @@ export function OfferLinesEditor({
         const lineTotal = (l.quantity || 0) * (l.unitPrice || 0) * (acc && l.nights && l.unit === 'room_night' ? l.nights : 1);
         return (
           <fieldset key={i} className="lines__row" disabled={readOnly}>
-            <legend className="sr-only">Satır {i + 1}</legend>
+            <legend className="sr-only">{v6.lines.row(i + 1)}</legend>
             <div className="lines__grid">
               <label className="lines__cell lines__cell--wide">
                 <span>{t.common.description}</span>
-                <input className="input" value={l.description} required onChange={(e) => set(i, { description: e.target.value })} placeholder={acc ? 'Örn: DBL oda, BB' : 'Örn: Tam gün toplantı paketi'} />
+                <input className="input" value={l.description} required onChange={(e) => set(i, { description: e.target.value })} placeholder={acc ? v6.lines.descAcc : v6.lines.descOther} />
               </label>
               {!lockKind ? (
                 <label className="lines__cell">
@@ -84,7 +82,7 @@ export function OfferLinesEditor({
               <label className="lines__cell">
                 <span>{t.common.unit}</span>
                 <select className="input" value={l.unit} onChange={(e) => set(i, { unit: e.target.value })}>
-                  {UNITS.map((u) => <option key={u} value={u}>{UNIT_LABEL[u]}</option>)}
+                  {UNITS.map((u) => <option key={u} value={u}>{unitLabel(u)}</option>)}
                 </select>
               </label>
               <label className="lines__cell lines__cell--num">

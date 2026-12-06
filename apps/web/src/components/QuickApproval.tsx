@@ -9,6 +9,7 @@ import { teamApi } from '../api/teamClient';
 import { deviceLabel } from '../lib/webauthn';
 import { Button, InlineError } from './ui';
 import { useToast } from './Toast';
+import { v6 } from '../i18n/v06ui';
 
 /** Cards that may be approved with one tap (outbound messages without a biometric gate). */
 export function isQuickCard(d: Decision): boolean {
@@ -17,7 +18,7 @@ export function isQuickCard(d: Decision): boolean {
 
 export function channelLabel(d: Pick<Decision, 'detail' | 'kind'>): string {
   const ch = (d.detail?.channel as string | undefined) ?? (d.kind === 'rfq_send' ? 'email' : undefined);
-  return ch === 'whatsapp' ? 'WhatsApp' : ch === 'sms' ? 'SMS' : 'E-posta';
+  return ch === 'whatsapp' ? 'WhatsApp' : ch === 'sms' ? 'SMS' : v6.qa.email;
 }
 
 /** Batch card: shown when 2+ message cards wait. "Tek tek bak" filters the list below to the messages. */
@@ -32,7 +33,7 @@ export function QuickBatchCard({ cards, onlyMessages, onToggle, onDone }: { card
     try {
       const r = await teamApi.batchApprove(cards.map((c) => c.id), deviceLabel());
       const failed = r.results.filter((x) => !x.ok);
-      toast(failed.length ? `${r.approved} mesaj gönderildi; ${failed.length} mesajı açıp bakın` : `${r.approved} mesaj onaylandı ve gönderildi`);
+      toast(v6.qa.approvedSent(r.approved, failed.length));
       if (failed.length) setError(failed.map((f) => f.error).filter(Boolean).join(' · '));
       onDone(r.results.filter((x) => x.ok).map((x) => x.id));
     } catch (e) {
@@ -43,12 +44,12 @@ export function QuickBatchCard({ cards, onlyMessages, onToggle, onDone }: { card
   };
   const channels = [...new Set(cards.map(channelLabel))].join(', ');
   return (
-    <section className="qa-batch" aria-label="Toplu mesaj onayı">
-      <h2 className="qa-batch__title">{cards.length} mesaj onay bekliyor</h2>
-      <p className="muted small">{channels} · her mesaj sizin onayınızla, ayrı kayıtla gider.</p>
+    <section className="qa-batch" aria-label={v6.qa.batchAria}>
+      <h2 className="qa-batch__title">{v6.qa.batchTitle(cards.length)}</h2>
+      <p className="muted small">{v6.qa.batchHint(channels)}</p>
       <div className="qa-batch__actions">
-        <Button icon="check" busy={busy} onClick={() => void approveAll()}>Hepsini onayla</Button>
-        <Button variant="secondary" disabled={busy} onClick={onToggle} aria-pressed={onlyMessages}>{onlyMessages ? 'Tüm kartlar' : 'Tek tek bak'}</Button>
+        <Button icon="check" busy={busy} onClick={() => void approveAll()}>{v6.qa.approveAll}</Button>
+        <Button variant="secondary" disabled={busy} onClick={onToggle} aria-pressed={onlyMessages}>{onlyMessages ? v6.qa.allCards : v6.qa.oneByOne}</Button>
       </div>
       <InlineError message={error} />
     </section>
@@ -64,21 +65,21 @@ export function OneTapStrip({ d, onDone }: { d: Decision; onDone: (id: string) =
   return (
     <div className="qa-strip">
       <span className="qa-strip__to muted small">
-        {channelLabel(d)}{to ? ` · ${to}` : ''}{d.assignedToName ? ` · ${d.escalationLevel ? 'size yükseldi' : 'nöbet'}` : ''}
+        {channelLabel(d)}{to ? ` · ${to}` : ''}{d.assignedToName ? ` · ${d.escalationLevel ? v6.qa.escalated : v6.qa.duty}` : ''}
       </span>
-      <Button size="sm" variant="secondary" icon="send" busy={busy} aria-label={`Tek dokunuşla gönder: ${d.summary}`} onClick={async () => {
+      <Button size="sm" variant="secondary" icon="send" busy={busy} aria-label={v6.qa.oneTapAria(d.summary)} onClick={async () => {
         setBusy(true);
         setError(null);
         try {
           await api.decisions.decide(d.id, { action: 'approve', device: deviceLabel() });
-          toast('Onaylandı ve gönderildi');
+          toast(v6.qa.sent);
           onDone(d.id);
         } catch (e) {
           setError(errorMessage(e));
         } finally {
           setBusy(false);
         }
-      }}>Tek dokunuşla gönder</Button>
+      }}>{v6.qa.oneTap}</Button>
       <InlineError message={error} />
     </div>
   );

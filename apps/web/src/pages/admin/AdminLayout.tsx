@@ -3,6 +3,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useT } from '../../i18n';
 import { PageHeader } from '../../components/AppShell';
 import { Callout, useActiveTabInView } from '../../components/ui';
+import { v6 } from '../../i18n/v06ui';
 
 export function AdminLayout() {
   const t = useT();
@@ -16,10 +17,10 @@ export function AdminLayout() {
     ['kontrol-listesi', t.admin.checklist],
     ['tedarikciler', t.admin.suppliers],
     ['musteriler', t.admin.customers],
-    ['veri-aktarimi', 'Veri aktarımı'],
+    ['veri-aktarimi', v6.adminNav.import],
     ['ekip-performansi', t.teamPerf.nav],
-    ['ekip', 'Ekip ve nöbet'],
-    ['devir', 'Devir-teslim'],
+    ['ekip', v6.adminNav.team],
+    ['devir', v6.adminNav.handover],
   ] as const;
   return (
     <div className="page">

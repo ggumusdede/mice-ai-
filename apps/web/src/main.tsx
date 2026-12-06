@@ -12,7 +12,7 @@ import './styles.css';
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <I18nProvider lang="tr">
+    <I18nProvider>
       <BrowserRouter>
         <ToastProvider>
           <AuthProvider>

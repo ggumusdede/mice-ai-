@@ -10,6 +10,7 @@ import { useToast } from '../../components/Toast';
 import { Button, Card, CopyLink, ErrorBox, InlineError, Loading, Pill } from '../../components/ui';
 import { useProject } from './ProjectContext';
 import { PostEventCard, ProgramCard, ScopeCard } from '../../components/EventScopeCards';
+import { v6 } from '../../i18n/v06ui';
 
 export function OperationsTab() {
   return (
@@ -219,7 +220,7 @@ function GuestsCard() {
               <tbody>
                 {res.data.map((g) => (
                   <tr key={g.id}>
-                    <td>{g.anonymizedAt ? <span className="muted">Anonimleştirildi</span> : g.fullName}<div className="muted small">{[g.email, g.phone].filter(Boolean).join(' · ')}</div></td>
+                    <td>{g.anonymizedAt ? <span className="muted">{v6.ops2.anonymised}</span> : g.fullName}<div className="muted small">{[g.email, g.phone].filter(Boolean).join(' · ')}</div></td>
                     <td>{g.roomType ?? '—'}</td>
                     <td>{date(g.arrival)}</td>
                     <td>{date(g.departure)}</td>

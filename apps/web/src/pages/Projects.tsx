@@ -9,6 +9,7 @@ import { PageHeader } from '../components/AppShell';
 import { Icon } from '../components/Icon';
 import { StepProgress } from '../components/StepProgress';
 import { EmptyState, ErrorBox, Loading, Pill, type Tone } from '../components/ui';
+import { v6 } from '../i18n/v06ui';
 
 const OUTCOME_TONE: Record<string, Tone> = { open: 'accent', won: 'success', lost: 'danger', cancelled: 'neutral', closed: 'neutral' };
 
@@ -64,7 +65,7 @@ export function ProjectsPage() {
           <select className="input select" value={step} onChange={(e) => setParam('step', e.target.value)}>
             <option value="">{t.projects.stepFilter}: {t.common.all}</option>
             {WORKFLOW_STEPS.map((s) => (
-              <option key={s.step} value={s.step}>{s.step} · {s.label}</option>
+              <option key={s.step} value={s.step}>{s.step} · {v6.workflow[s.step]}</option>
             ))}
           </select>
         </label>

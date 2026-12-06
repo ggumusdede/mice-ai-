@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { DEFAULT_RULES, type FieldExtra, type FieldExtraInput, type FieldIssueInput, type Project } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
-import { useT } from '../i18n';
+import { getLocale, useT } from '../i18n';
 import { date, dateRange, dateTime, todayISO, tl } from '../lib/format';
 import { extraLimitStatus } from '../lib/fieldLimits';
 import { dualTime, eventLocalToday, isToday, isUpcoming, wallTimeIn } from '../lib/fieldDates';
@@ -11,6 +11,7 @@ import { FieldPackCard } from '../components/FieldPackCard';
 import { Icon } from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { Button, Callout, CopyLink, EmptyState, ErrorBox, InlineError, Loading, Pill, Segmented } from '../components/ui';
+import { v6 } from '../i18n/v06ui';
 
 export function FieldPanelPage() {
   const t = useT();
@@ -43,7 +44,7 @@ export function FieldPanelPage() {
     <div className="mobile-page field-panel">
       <header className="page-head page-head--large">
         <div>
-          <p className="page-head__eyebrow">{new Intl.DateTimeFormat('tr-TR', { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p>
+          <p className="page-head__eyebrow">{new Intl.DateTimeFormat(getLocale(), { weekday: 'long', day: 'numeric', month: 'long' }).format(new Date())}</p>
           <h1 className="page-head__title">{t.field.title}</h1>
         </div>
       </header>
@@ -103,7 +104,7 @@ function QueueIndicator() {
         </ul>
       ) : null}
       {q.dropped.length ? (
-        <Callout tone="danger" icon="alert" title="Gönderilemeyen kayıtlar">
+        <Callout tone="danger" icon="alert" title={v6.fieldX.dropped}>
           <ul className="bullets">{q.dropped.map((d) => <li key={d.id}>{d.label}: {d.lastError}</li>)}</ul>
           <Button size="sm" variant="ghost" onClick={q.dismissDropped}>{t.common.close}</Button>
         </Callout>
@@ -241,7 +242,7 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
       <p className="muted small">{t.field.limitInfo(tl(limits.perItem), tl(limits.perProject))}</p>
       <div className="field">
         <label className="field__label" htmlFor="x-desc">{t.field.extraDesc}</label>
-        <input id="x-desc" className="input" value={desc} onChange={(e) => setDesc(e.target.value)} required placeholder="Örn: ek coffee break (30 kişi)" />
+        <input id="x-desc" className="input" value={desc} onChange={(e) => setDesc(e.target.value)} required placeholder={v6.fieldX.extraPlaceholder} />
       </div>
       <div className="field">
         <label className="field__label" htmlFor="x-amt">{t.field.extraAmount}</label>
@@ -267,9 +268,9 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
       </div>
       <InlineError message={error} />
       {compliance.length ? (
-        <Callout tone="warning" icon="alert" title="Müşteri kuralı uyarısı">
+        <Callout tone="warning" icon="alert" title={v6.fieldX.complianceTitle}>
           <ul className="bullets">{compliance.map((m, i) => <li key={i}>{m}</li>)}</ul>
-          <span className="small">Ekstra kaydedildi; yönetici bilgilendirildi.</span>
+          <span className="small">{v6.fieldX.extraSaved}</span>
         </Callout>
       ) : null}
       <Button type="submit" size="lg" className="btn--block" icon="send" busy={busy} disabled={!desc.trim() || !(amt > 0)}>{t.field.extraSubmit}</Button>
@@ -284,7 +285,7 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
         <ul className="list small">
           {extras.data.map((x) => (
             <li key={x.id} className="list__row">
-              <span>{x.description}<span className="muted"> · {tl(x.amountTry)}</span>{x.complianceWarnings?.length ? <> <Pill tone="warning" icon="alert">Müşteri kuralı</Pill></> : null}</span>
+              <span>{x.description}<span className="muted"> · {tl(x.amountTry)}</span>{x.complianceWarnings?.length ? <> <Pill tone="warning" icon="alert">{v6.fieldX.complianceTag}</Pill></> : null}</span>
               {x.customerApprovedAt ? <Pill tone="success" icon="check">{x.customerApproverName ?? t.ops.customerApproval}</Pill> : <Pill tone="warning">{t.ops.waitingApproval}</Pill>}
             </li>
           ))}

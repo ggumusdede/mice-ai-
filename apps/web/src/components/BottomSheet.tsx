@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from './Icon';
+import { v6 } from '../i18n/v06ui';
 
 /**
  * iOS-style bottom sheet on phones; centered dialog on wide screens.
@@ -88,7 +89,7 @@ export function BottomSheet({
           <h2 id={titleId} className="sheet__title">
             {title}
           </h2>
-          <button type="button" className="icon-btn" onClick={onClose} aria-label="Kapat">
+          <button type="button" className="icon-btn" onClick={onClose} aria-label={v6.ui.close}>
             <Icon name="x" />
           </button>
         </header>

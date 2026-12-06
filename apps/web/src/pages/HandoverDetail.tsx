@@ -8,6 +8,7 @@ import { PageHeader } from '../components/AppShell';
 import { useToast } from '../components/Toast';
 import { Button, Card, ErrorBox, Loading, Pill } from '../components/ui';
 import { date } from '../lib/format';
+import { v6 } from '../i18n/v06ui';
 
 export function HandoverDetailPage() {
   const { id = '' } = useParams();
@@ -21,33 +22,33 @@ export function HandoverDetailPage() {
   const read = new Set(d.readProjectIds);
   return (
     <div className="page mobile-page">
-      <PageHeader title="Devir paketi" subtitle={`${d.fromName} → ${d.toName} · okundu %${d.readPct}`} />
-      <div className="progress" aria-label={`Okundu %${d.readPct}`}><span style={{ width: `${d.readPct}%` }} /></div>
+      <PageHeader title={v6.handover.title} subtitle={`${d.fromName} → ${d.toName} · ${v6.handover.readPct(d.readPct)}`} />
+      <div className="progress" aria-label={v6.handover.readPct(d.readPct)}><span style={{ width: `${d.readPct}%` }} /></div>
       <div className="stack stack--lg">
-        <Card title={`Projeler (${d.package.projects.length})`}>
-          {mine ? <p className="muted small">Her projeyi açıp inceleyin, sonra "Okudum" deyin.</p> : null}
+        <Card title={v6.handover.projects(d.package.projects.length)}>
+          {mine ? <p className="muted small">{v6.handover.hint}</p> : null}
           <ul className="simple-list">
             {d.package.projects.map((p) => (
               <li key={p.id} className="simple-item">
                 <span className="simple-item__main"><Link to={`/projeler/${p.id}`} className="simple-item__title">{p.code}</Link><br /><span className="muted small">{p.title}{p.startDate ? ` · ${date(p.startDate)}` : ''}</span></span>
-                {read.has(p.id) ? <Pill tone="success" icon="check">Okundu</Pill> : mine ? (
+                {read.has(p.id) ? <Pill tone="success" icon="check">{v6.handover.read}</Pill> : mine ? (
                   <Button size="sm" icon="check" onClick={async () => {
-                    try { h.setData(await teamApi.markRead(d.id, p.id)); toast('Okundu olarak işaretlendi'); } catch (e) { toast(errorMessage(e)); }
-                  }}>Okudum</Button>
-                ) : <Pill>Bekliyor</Pill>}
+                    try { h.setData(await teamApi.markRead(d.id, p.id)); toast(v6.handover.markedRead); } catch (e) { toast(errorMessage(e)); }
+                  }}>{v6.handover.iRead}</Button>
+                ) : <Pill>{v6.handover.waiting}</Pill>}
               </li>
             ))}
           </ul>
         </Card>
-        <Card title={`Yaklaşan son tarihler (${d.package.deadlines.length})`}>
+        <Card title={v6.handover.deadlines(d.package.deadlines.length)}>
           {d.package.deadlines.length ? (
             <ul className="simple-list">{d.package.deadlines.map((x, i) => <li key={i} className="simple-item"><span className="simple-item__main">{x.title}<br /><span className="muted small">{x.projectCode ?? ''} · {date(String(x.dueAt).slice(0, 10))}</span></span></li>)}</ul>
-          ) : <p className="muted small">Yok.</p>}
+          ) : <p className="muted small">{v6.handover.none}</p>}
         </Card>
         <details className="more">
-          <summary>Müşteriler ({d.package.customers.length}) ve bekleyen kararlar ({d.package.pendingDecisions.length})</summary>
+          <summary>{v6.handover.more(d.package.customers.length, d.package.pendingDecisions.length)}</summary>
           <ul className="simple-list">
-            {d.package.customers.map((c) => <li key={c.id} className="simple-item">{c.name} · {c.role === 'owner' ? 'ilişki sahibi' : 'yedek'}{c.backupName ? ` · yedek: ${c.backupName}` : ''}</li>)}
+            {d.package.customers.map((c) => <li key={c.id} className="simple-item">{c.name} · {c.role === 'owner' ? v6.handover.owner : v6.handover.backup}{c.backupName ? ` · ${v6.handover.backupName(c.backupName)}` : ''}</li>)}
             {d.package.pendingDecisions.map((x) => <li key={x.id} className="simple-item">{x.summary}</li>)}
           </ul>
         </details>

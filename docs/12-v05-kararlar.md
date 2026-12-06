@@ -36,7 +36,7 @@ Kaynak: [11-uzman-paneli.md](11-uzman-paneli.md) soruları S-01…S-26 + gelişt
 
 | M-1 | Mobil | **Mağaza uygulaması**: mevcut web uygulaması Capacitor ile iOS/Android'e sarılır, App Store / Google Play'e konur (yerel Face ID, APNs/FCM bildirim, güçlü çevrimdışı). v0.5-A'dan sonra. Apple/Google geliştirici hesabı gerekir | 23.11.2026; docs/08 güncellenecek; ana çatı 1'e `apps/mobile` eklendi |
 
-| L-1 | Diller | **TR + EN (v0.6), sonra RU**: ekranlar, teklif PDF'i, müşteri/tedarikçi link sayfaları; yazışma taslakları ve belge okuma zaten TR/EN/RU | 23.11.2026; i18n altyapısı hazır (`apps/web/src/i18n`) |
+| L-1 | Diller | **TR + EN (v0.6), sonra RU**: ekranlar, teklif PDF'i, müşteri/tedarikçi link sayfaları; yazışma taslakları ve belge okuma zaten TR/EN/RU | 23.11.2026; i18n altyapısı hazır (`apps/web/src/i18n`). **Durum (06.12.2026): TR + EN arayüz uygulandı** — dil anahtarı (üst çubuk, giriş, herkese açık sayfalar), kullanıcı başına tercih (`users.ui_language`, migration 031), herkese açık linklerde `?lang=` → tarayıcı dili → tr, teklif PDF'i EN varyantı (`projects.document_language`, yoksa müşterinin `preferredLanguage`'i). Sunucu kaynaklı metinler (API hata mesajları, AI uyarıları, karar özetleri) ve RU henüz yok; içe aktarma sayfası ayrı sözlükle (`v06import`) kendi ekibinde. |
 
 | B-1 | Marka ve alan adı | **World MICE Club**, alan adı **worldmiceclub.com** (tanıtım/satış sitesi), uygulama **app.worldmiceclub.com**; uygulama kimliği `com.worldmiceclub.app`, URL şeması `worldmiceclub://` | 29.11.2026; uygulama kimliği ilk mağaza yüklemesinden sonra değiştirilemez |
 | F-1 | Varsayılan kur payı | **%0** (`quoteFxBufferDefault`); teklif bazında eklenebilir, müşteriye gizli | 29.11.2026 |

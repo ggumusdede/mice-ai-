@@ -1,6 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { MeResponse, User } from '@mice/shared';
 import { api, getToken, onUnauthorized, setToken } from '../api/client';
+import { readStored, setLang } from '../i18n/lang';
+
+/** v0.6 L-1: no choice on this device yet → take the language saved on the user's profile. */
+function adoptServerLanguage(user: User | undefined): void {
+  if (user?.uiLanguage === 'en' && readStored() === null) setLang('en');
+}
 
 interface AuthState {
   status: 'loading' | 'anonymous' | 'authenticated';
@@ -33,6 +39,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
     try {
       const m = await api.auth.me();
+      adoptServerLanguage(m.user);
       setMe(m);
       setStatus('authenticated');
     } catch (e) {
@@ -55,6 +62,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string) => {
       const r = await api.auth.login({ email, password });
       setToken(r.token);
+      adoptServerLanguage(r.user);
       try {
         setMe(await api.auth.me());
       } catch {

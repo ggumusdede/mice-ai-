@@ -26,7 +26,8 @@ import { createDecision, expireDecisionsFor } from './decisions.js';
 import { generateDocument, latestDocumentFor, registerDocumentGenerator } from './documents.js';
 import { aiDraft, sendDraft } from './drafts.js';
 import { logAiAction } from './ai-log.js';
-import { money, pct, renderPdf, type PdfSpec } from './pdf.js';
+import { money, money as moneyFmt, pct, pct as pctFmt, renderPdf, type PdfSpec } from './pdf.js';
+import { docLang, docLocale, QUOTE_DOC } from './doc-lang.js';
 import type { RealizedPnl } from './documents-b.js';
 
 export interface BuildQuoteInput extends BuildQuoteRequest {
@@ -512,8 +513,9 @@ export async function applyMarginOverride(ctx: Ctx, quoteId: string, adminId: st
 }
 
 // ------------------------------------------------------------------ send (Adım 3 → 4)
-export function quoteLink(ctx: Ctx, token: string): string {
-  return `${ctx.deps.config.publicBaseUrl}/q/${token}`;
+export function quoteLink(ctx: Ctx, token: string, lang: string | null = null): string {
+  // v0.6 L-1: the public page picks its language from ?lang= (English customers get ?lang=en; Turkish links stay unchanged)
+  return `${ctx.deps.config.publicBaseUrl}/q/${token}${lang === 'en' ? '?lang=en' : ''}`;
 }
 
 export async function sendQuote(ctx: Ctx, id: string): Promise<Quote> {
@@ -533,7 +535,7 @@ export async function sendQuote(ctx: Ctx, id: string): Promise<Quote> {
   await ctx.db.query(`UPDATE quotes SET status = 'sent', sent_at = $2, sent_by = $3, public_token_hash = $4 WHERE id = $1`, [id, now, user.id, hash]);
   // §17.10: quote_sent_at stops the 2-business-day clock (first send)
   await ctx.db.query(`UPDATE projects SET quote_sent_at = COALESCE(quote_sent_at, $2), step = GREATEST(step, 4) WHERE id = $1`, [p.id, now]);
-  const link = quoteLink(ctx, token);
+  const link = quoteLink(ctx, token, docLang((p as { document_language?: string | null }).document_language, customer?.rules.preferredLanguage));
   const to = customer?.contacts.find((c) => c.email)?.email
     ?? (await ctx.db.query(`SELECT from_address FROM inbound_messages WHERE project_id = $1 AND from_address LIKE '%@%' ORDER BY received_at LIMIT 1`, [p.id])).rows[0]?.from_address
     ?? null;
@@ -704,9 +706,15 @@ function registerQuoteDocuments(): void {
     const fx = quote.fxRate;
     const cur = quote.currency;
     const rules = await ctx.rules();
+    // v0.6 L-1: project.document_language, else the customer's preferred language, else Turkish
+    const lang = docLang((p as { document_language?: string | null }).document_language, customer?.rules.preferredLanguage);
+    const L = QUOTE_DOC[lang];
+    const loc = docLocale(lang);
+    const money = (n: number, c: string) => moneyFmt(n, c, loc);
+    const pct = (n: number) => pctFmt(n, loc);
     const clauses: string[] = [];
     if (!customer?.rules.omitPaymentCancellationClauses) {
-      clauses.push('Ödeme: konfirmasyonla birlikte sözleşmede belirtilen takvime göre.', 'İptal: tedarikçi iptal koşulları geçerlidir; detaylar sözleşmede.');
+      clauses.push(L.paymentClause, L.cancellationClause);
     }
     for (const c of customer?.rules.specialClauses ?? []) clauses.push(c);
     // v0.5 S-07: FX buffer is internal — the customer sees the rate only when the agency rule says so; optional FX clause
@@ -714,14 +722,15 @@ function registerQuoteDocuments(): void {
     const pol = quote.fxPolicy ?? null;
     const buffer = Number(pol?.bufferPct ?? 0);
     if (rules.showFxClauseOnQuote && cur !== base) {
-      clauses.push(`${rules.quoteFxClauseText} Kur esası: ${quote.fxSource} ${quote.fxDate}; geçerlilik: ${pol?.validUntil ?? quote.optionUntil ?? '-'}.`);
+      const fxText = lang === 'en' && rules.quoteFxClauseText === QUOTE_DOC.tr.fxClauseDefault ? L.fxClauseDefault : rules.quoteFxClauseText;
+      clauses.push(L.fxClause(fxText, quote.fxSource, quote.fxDate, pol?.validUntil ?? quote.optionUntil ?? '-'));
     }
     const fxLine = cur === base ? cur
-      : buffer > 0 && !rules.showFxBufferToCustomer ? `${cur} (fiyatlar ${pol?.validUntil ?? quote.optionUntil ?? '-'} tarihine kadar sabit)`
-        : `${cur} (1 ${base} = ${fx} ${cur}, ${quote.fxSource} ${quote.fxDate}${buffer > 0 ? `, kur payı ${pct(buffer)} dahil` : ''})`;
+      : buffer > 0 && !rules.showFxBufferToCustomer ? L.fxFixedUntil(cur, pol?.validUntil ?? quote.optionUntil ?? '-')
+        : L.fxRate(cur, base, fx, quote.fxSource, quote.fxDate, buffer > 0 ? pct(buffer) : null);
     const content = {
       agencyName: tenantName, projectCode: p.code, reference: p.code, revision: quote.version, customerName: p.customer_name, currency: cur, fxRate: fx, fxSource: quote.fxSource, fxDate: quote.fxDate,
-      optionUntil: quote.optionUntil, appliedCustomerRules: quote.appliedCustomerRules, clauses, fxDisclosure: fxLine,
+      language: lang, optionUntil: quote.optionUntil, appliedCustomerRules: quote.appliedCustomerRules, clauses, fxDisclosure: fxLine,
       options: quote.options.map((o) => ({
         optionNo: o.optionNo, title: o.title,
         lines: o.lines.map((l) => ({ description: l.description, quantity: l.quantity, unit: l.unit, nights: l.nights, unitPrice: round2(l.unitPriceEur * lineRate(quote, l)), total: round2(l.unitPriceEur * mult(l) * lineRate(quote, l)), vatRate: l.vatRate, valueAdd: l.valueAdd, currency: lineCurrency(quote, l) })),
@@ -736,39 +745,39 @@ function registerQuoteDocuments(): void {
     };
     const pdf = await renderPdf({
       header: {
-        agencyName: tenantName, title: `Teklif — ${p.code}`, subtitle: p.title,
-        meta: [['Müşteri', p.customer_name ?? '-'], ['Tarih', isoDate(ctx.now())], ['Etkinlik', `${p.start_date ?? '?'} – ${p.end_date ?? '?'}, ${p.pax ?? '?'} kişi`],
+        agencyName: tenantName, title: L.title(p.code), subtitle: p.title,
+        meta: [[L.customer, p.customer_name ?? '-'], [L.date, isoDate(ctx.now())], [L.event, `${p.start_date ?? '?'} – ${p.end_date ?? '?'}, ${L.guests(p.pax ?? '?')}`],
           // Q8: our project code is the reference the customer cites on THEIR purchase order (PO no ≠ project code)
-          ['Referans', p.code],
-          ['Opsiyon', quote.optionUntil ?? '-'], ['Para birimi', quote.parts?.length ? `${quote.parts.map((x) => x.currency).join(' + ')} (her seçenek kendi para biriminde; bölünmüş seçenekte her kalem kendi para biriminde)` : fxLine], ['Teklif sürümü', `Rev.${quote.version}`]],
+          [L.reference, p.code],
+          [L.optionUntil, quote.optionUntil ?? '-'], [L.currency, quote.parts?.length ? L.splitCurrency(quote.parts.map((x) => x.currency).join(' + ')) : fxLine], [L.version, `Rev.${quote.version}`]],
       },
       sections: [
         ...content.options.map((o) => ({
           kind: 'table' as const,
           table: {
-            title: `Seçenek ${o.optionNo}: ${o.title}${content.parts ? ` — ${o.parts?.length ? o.parts.map((pt) => pt.currency).join(' + ') : cur}` : ''}`,
-            columns: [{ label: 'Hizmet', width: 230 }, { label: 'Miktar', width: 70, align: 'right' as const }, { label: 'Birim fiyat', width: 105, align: 'right' as const }, { label: 'Tutar', width: 110, align: 'right' as const }],
-            rows: o.lines.map((l) => [l.description + (l.valueAdd ? ' *' : ''), `${l.quantity}${l.nights ? ` × ${l.nights} gece` : ''}`, money(l.unitPrice, l.currency), money(l.total, l.currency)]),
+            title: `${L.option(o.optionNo, o.title)}${content.parts ? ` — ${o.parts?.length ? o.parts.map((pt) => pt.currency).join(' + ') : cur}` : ''}`,
+            columns: [{ label: L.service, width: 230 }, { label: L.quantity, width: 70, align: 'right' as const }, { label: L.unitPrice, width: 105, align: 'right' as const }, { label: L.amount, width: 110, align: 'right' as const }],
+            rows: o.lines.map((l) => [l.description + (l.valueAdd ? ' *' : ''), `${l.quantity}${l.nights ? ` × ${L.nights(l.nights)}` : ''}`, money(l.unitPrice, l.currency), money(l.total, l.currency)]),
             footer: o.parts?.length
               ? o.parts.flatMap((pt) => [
-                { label: `${pt.currency} ara toplam (KDV hariç)`, value: money(pt.subtotal, pt.currency) },
-                { label: `${pt.currency} KDV`, value: money(pt.vat, pt.currency) },
-                ...(pt.accommodationTax ? [{ label: `${pt.currency} konaklama vergisi ${pct(rules.accommodationTaxRate)}`, value: money(pt.accommodationTax, pt.currency) }] : []),
-                { label: `${pt.currency} genel toplam`, value: money(pt.grandTotal, pt.currency), bold: true },
+                { label: L.partSubtotal(pt.currency), value: money(pt.subtotal, pt.currency) },
+                { label: L.partVat(pt.currency), value: money(pt.vat, pt.currency) },
+                ...(pt.accommodationTax ? [{ label: L.partAccTax(pt.currency, pct(rules.accommodationTaxRate)), value: money(pt.accommodationTax, pt.currency) }] : []),
+                { label: L.partTotal(pt.currency), value: money(pt.grandTotal, pt.currency), bold: true },
               ])
               : [
-                { label: 'Ara toplam (KDV hariç)', value: money(o.subtotal, cur) },
-                ...o.vatLines.map((v) => ({ label: `KDV ${pct(v.rate)}`, value: money(v.amount, cur) })),
-                { label: `Konaklama vergisi ${pct(rules.accommodationTaxRate)}`, value: money(o.accommodationTax, cur) },
-                { label: 'Genel toplam', value: money(o.grandTotal, cur), bold: true },
+                { label: L.subtotal, value: money(o.subtotal, cur) },
+                ...o.vatLines.map((v) => ({ label: L.vat(pct(v.rate)), value: money(v.amount, cur) })),
+                { label: L.accTax(pct(rules.accommodationTaxRate)), value: money(o.accommodationTax, cur) },
+                { label: L.grandTotal, value: money(o.grandTotal, cur), bold: true },
               ],
           },
         })),
-        ...(clauses.length ? [{ kind: 'text' as const, title: 'Koşullar', lines: clauses }] : []),
+        ...(clauses.length ? [{ kind: 'text' as const, title: L.terms, lines: clauses }] : []),
       ],
-      footerNote: `Proje referansı ${p.code} — satın alma siparişinizde (PO) lütfen bu referansı belirtin. Fiyatlar ${quote.optionUntil ?? '-'} tarihine kadar opsiyonludur. * Acenta hizmeti.`,
+      footerNote: L.footer(p.code, quote.optionUntil ?? '-'),
     });
-    return { content, pdf, fileName: `${p.code}-teklif-v${quote.version}.pdf`, deps };
+    return { content, pdf, fileName: L.fileName(p.code, quote.version), deps };
   }, async (_ctx, doc) => {
     if (doc.stale_reason && PRICING_STALE.test(doc.stale_reason)) {
       // Q9: the UI offers "Revize et" (POST /api/quotes/:id/revise) instead of an error — details carry the quote id

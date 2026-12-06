@@ -5,9 +5,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
 import { teamApi } from '../api/teamClient';
+import { getLocale } from '../i18n';
 import { PageHeader } from '../components/AppShell';
 import { useToast } from '../components/Toast';
 import { Button, Card, InlineError } from '../components/ui';
+import { v6 } from '../i18n/v06ui';
 
 export function ForwardToProjectPage() {
   const [sp] = useSearchParams();
@@ -19,23 +21,23 @@ export function ForwardToProjectPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const projects = useApi(() => api.projects.list({}), []);
-  const list = useMemo(() => (projects.data ?? []).filter((p) => !q || `${p.code} ${p.title} ${p.customerName ?? ''}`.toLocaleLowerCase('tr').includes(q.toLocaleLowerCase('tr'))).slice(0, 30), [projects.data, q]);
+  const list = useMemo(() => (projects.data ?? []).filter((p) => !q || `${p.code} ${p.title} ${p.customerName ?? ''}`.toLocaleLowerCase(getLocale()).includes(q.toLocaleLowerCase(getLocale()))).slice(0, 30), [projects.data, q]);
   return (
     <div className="page mobile-page">
-      <PageHeader title="Projeye ilet" />
+      <PageHeader title={v6.fwd.title} />
       <Card>
-        <p className="muted small">Sistem kişisel hesaplarınızı okumaz. Buraya paylaştığınız mesaj seçtiğiniz projeye "kişisel kanal, çalışan iletti" etiketiyle eklenir.</p>
-        <textarea className="input textarea" rows={6} aria-label="Mesaj" value={text} onChange={(e) => setText(e.target.value)} />
-        <input className="input" placeholder="Proje ara (kod, müşteri)" aria-label="Proje ara" value={q} onChange={(e) => setQ(e.target.value)} />
-        <select className="input select" aria-label="Proje" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-          <option value="">Proje seçin</option>
+        <p className="muted small">{v6.fwd.hint}</p>
+        <textarea className="input textarea" rows={6} aria-label={v6.fwd.message} value={text} onChange={(e) => setText(e.target.value)} />
+        <input className="input" placeholder={v6.fwd.search} aria-label={v6.fwd.searchLabel} value={q} onChange={(e) => setQ(e.target.value)} />
+        <select className="input select" aria-label={v6.fwd.project} value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+          <option value="">{v6.fwd.pick}</option>
           {list.map((p) => <option key={p.id} value={p.id}>{p.code} — {p.customerName ?? p.title}</option>)}
         </select>
         <Button size="lg" className="btn--block" icon="check" busy={busy} disabled={!projectId || !text.trim()} onClick={async () => {
           setBusy(true);
           setError(null);
-          try { await teamApi.forward(projectId, { text, source: 'whatsapp' }); toast('Projeye eklendi'); nav(`/projeler/${projectId}`); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
-        }}>Projeye ekle</Button>
+          try { await teamApi.forward(projectId, { text, source: 'whatsapp' }); toast(v6.fwd.added); nav(`/projeler/${projectId}`); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+        }}>{v6.fwd.add}</Button>
         <InlineError message={error} />
       </Card>
     </div>

@@ -12,6 +12,7 @@ import { supplierName, useSuppliers } from './useSuppliers';
 import { ProcurementPanel } from './ProcurementPanel';
 import { v5 } from '../../i18n/v05a';
 import { PenaltyScheduleCard, PenaltyStatusPill } from '../../components/PenaltyScheduleCard';
+import { v6 } from '../../i18n/v06ui';
 
 const THRESHOLD = 0.8;
 
@@ -75,7 +76,7 @@ function ItemOffers({ item }: { item: ServiceItemDetail }) {
                 <th scope="col" className="num">{t.common.total}</th>
                 <th scope="col">{t.offers.optionUntil}</th>
                 <th scope="col">{t.common.confidence}</th>
-                <th scope="col"><span className="sr-only">İşlem</span></th>
+                <th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th>
               </tr>
             </thead>
             <tbody>
