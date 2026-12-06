@@ -24,8 +24,8 @@ await scenario('27-outbound-deposit', async () => {
   await step('Foreign (US) supplier without SWIFT details: payment request refused with the missing list', async () => {
     await must(admin, 'PUT', `/suppliers/${p.moda}/banking`, { country: 'US', iban: null });
     const r = await apiAs(finance, 'POST', '/finance/payment-requests', { entryId: prepay.id, depositFirstReason: 'e2e' });
-    expect(r.status === 409 && r.body?.error?.code === 'SUPPLIER_BANK_DETAILS_REQUIRED', `409 SUPPLIER_BANK_DETAILS_REQUIRED (${r.status} ${r.body?.error?.code})`);
-    expect(/SWIFT/.test(r.body?.error?.message ?? ''), 'message names SWIFT/BIC');
+    expect(r.status === 409 && r.json?.error?.code === 'SUPPLIER_BANK_DETAILS_REQUIRED', `409 SUPPLIER_BANK_DETAILS_REQUIRED (${r.status} ${r.json?.error?.code})`);
+    expect(/SWIFT/.test(r.json?.error?.message ?? ''), 'message names SWIFT/BIC');
   });
 
   await step('Admin enters SWIFT / account / bank / beneficiary on the supplier card → "Ödemeye hazır"', async () => {
@@ -49,7 +49,7 @@ await scenario('27-outbound-deposit', async () => {
 
   await step('"Kapora önce": finance requests the payment with a reason; admin approves with Face ID', async () => {
     const noReason = await apiAs(finance, 'POST', '/finance/payment-requests', { entryId: prepay.id });
-    expect(noReason.status === 409 && noReason.body?.error?.code === 'DEPOSIT_FIRST_REASON_REQUIRED', `reason required (${noReason.body?.error?.code})`);
+    expect(noReason.status === 409 && noReason.json?.error?.code === 'DEPOSIT_FIRST_REASON_REQUIRED', `reason required (${noReason.json?.error?.code})`);
     await must(finance, 'POST', '/finance/payment-requests', { entryId: prepay.id, depositFirstReason: `Otel blokeyi Cuma bırakacak ${RUN}` });
     const card = (await must(admin, 'GET', `/decisions?projectId=${p.projectId}`)).items.find((d) => d.kind === 'payment_approval' && d.entityId === prepay.id);
     expect(card && /KAPORA ÖNCE/.test(card.summary), 'payment card marked KAPORA ÖNCE');
