@@ -110,7 +110,7 @@ kesimi (S-16) **Faz 3**'e ertelendi; IATA'sız / IATA'lı acentada bilet şimdil
 | S-19 acenta para birimi | +4–6 | +4–6 (yapıldı) | |
 | §20 kurallar A (bölünmüş teklif, TCMB + fark, ceza takvimi, marj rengi, onay, akreditasyon, kontrat, kurumsal müşteri) | — | +8–10 | ayrı mühendis |
 | §20 kurallar B (prim, etkinlik sonrası, program, tatil, SSO, mali müşavir) | — | +6–7 (yapıldı) | docs/14 §4, 8–11, 14 |
-| Yurt dışı Faz 1 kalanı (§23-7) | — | +6–8 | mali müşavir cevaplarına bağlı |
+| Yurt dışı Faz 1 kalanı (§23-7) | — | +6–8 (kod yapıldı) | vergi kurallarının doğrulanması mali müşavir cevaplarına bağlı |
 | Panelde zaten sayılan ve §20 ile küçülen işler (otomatik RFQ hatırlatması yok, marj bloğu yok) | — | −3 | |
 | **Toplam v0.5** | **≈ 129–161** | **≈ 85–100** | yapılan v0.5-A + kurallar A/B düşülünce kalan ≈ 35–45 |
 
@@ -118,8 +118,8 @@ kesimi (S-16) **Faz 3**'e ertelendi; IATA'sız / IATA'lı acentada bilet şimdil
 1. Kurallar A/B'nin pilot verisiyle doğrulanması (TCMB otomatik kur, bölünmüş teklif PDF, prim paneli ilk ay kapanışı) — 2 hafta.
 2. Mali müşavir görüşmesi (docs/14 §7 soru listesi) → yurt dışı vergi kurallarının `verified=true` yapılması + Mikro aktarımı — 3 hafta.
 3. Mobil mağaza uygulaması (M-1/M-2) + SSO'nun sistem tarayıcısı / derin bağlantıyla mağaza derlemesinde denenmesi — 4–6 hafta.
-4. Yurt dışı Faz 1 kalanı (IBAN/SWIFT, yabancı belge okuma örnekleri, etkinlik yerel saati) — 4–5 hafta.
-5. Mikro doğrulaması (S-18) ve haftalık "kapora önce istisnaları" ekranı — 2 hafta.
+4. ✅ Yurt dışı Faz 1 kalanı (IBAN/SWIFT, yabancı belge okuma örnekleri, etkinlik yerel saati) — **yapıldı (v0.5-C, migration 028)**; vergi kuralları mali müşavir cevabına kadar taslak.
+5. Mikro doğrulaması (S-18) — 1 hafta; haftalık "kapora önce istisnaları" ekranı ✅ **yapıldı (v0.5-C)**.
 6. v0.6 hazırlığı: 20.000 kayıt yükü için kişi şablonu + mükerrer birleştirme (docs/14 §15), TR + EN arayüz (L-1) — v0.6.
 7. Veri havuzu: yalnız tasarım (docs/14 §16); avukat görüşünden sonra SaaS açılışında.
 
@@ -136,3 +136,24 @@ giriş" + `/giris/sso`, Kurallar → "Kapsam, takvim ve giriş (v0.5)". Senaryol
 | §20.10 | Teşekkür + anket kartı bitiş +1 gün (hızlı onay), özet rapor (foto + check-in + program, AI taslak, yönetici onayı, kilit), harcama özeti (beyaz liste, sızıntı testi), tekrar eden etkinlik hatırlatması (görev + taslak) | ✅ |
 | §20.11 | Yabancı tedarikçi (ülke + yabancı vergi no), etkinlik ülkesi, yurt dışı vergi notu kuralları [Doğrulanmalı — mali müşavir], saat saat program + konuşmacı (kaleme bağlı) → program belgesi, IATA sorusu, TR resmi tatilleri + arife yarım günü otomatik | ✅ (yurt dışı kalanı docs/14 §7) |
 | §20.13 | SSO Google / Microsoft (OIDC + PKCE, tek kullanımlık kod, mobil derin bağlantı), şifre girişi kuralla, mali müşavir rolü (izin listesi + READ ONLY işlem + her erişim denetimde), ayrılan kişi: tek tıkla kapanış SSO'yu da keser; KVKK 730 gün korunur | ✅ [Doğrulanmalı: mobil eklenti, JWKS] |
+
+## Uygulama — v0.5-C (kalan kod işleri)
+
+Migration `028_v05_outbound_rest.sql`; sözleşme `packages/shared/src/v05c.ts` (kurallar `V05C_DEFAULT_RULES`: `fieldExtraComplianceDefault`
+= `warn`, `showAgencyTimeForForeignEvents` = açık); saf kurallar `packages/domain/src/outbound.ts`; API `routes/v05c.ts`, `services/outbound.ts`.
+Senaryolar V5C-01…V5C-06 (docs/10), e2e 27.
+
+| # | Uygulama | Durum |
+|---|---|---|
+| §20.11 banka | IBAN ülkesi → IBAN (ülke uzunluğu + kontrol hanesi; yabancıda SWIFT / alıcı önerilir); diğer ülkeler → SWIFT/BIC + hesap no + banka adı/adresi + alıcı (ya da geçerli bir IBAN). Ödeme talebi eksikte 409 (`SUPPLIER_IBAN_REQUIRED` / `SUPPLIER_BANK_DETAILS_REQUIRED`). Tedarikçiler → "Ülke ve banka bilgisi" | ✅ |
+| §20.11 saat | `projects.event_timezone` (boş = ülke varsayılanı, yoksa Europe/Istanbul). Program oturumları yerel saat + ofis saati, program belgesinde "etkinlik yerel saati", operasyon görevleri yerel 10:00, saha paneli "bugün" etkinliğin yerel tarihi; iş süresi (SLA) ofis saatinde | ✅ |
+| §20.11 belge | Yabancı teklif / fatura okuma: MwSt / USt / IVA / TVA / BTW / ضريبة, 1.234,56 · 1,234.56 · 1 234,56 · 1'234.50 · Arap-Hint rakamları, DE / ES / FR ay adları, "15 de marzo de 2027"; Claude istemleri; eval setine 6 yabancı örnek | ✅ |
+| §20.11 vergi | Yurt dışı vergi kuralları taslak kalır; kapsam, teklif ve finans ekranlarında "Kural doğrulanmadı" notu, hiçbir işlemi engellemez | ✅ [Doğrulanmalı — mali müşavir] |
+| plan 5 | Haftalık "kapora önce istisnaları" (`/kapora-istisnalari`, `GET /api/finance/deposit-exceptions`): gerekçe, isteyen, onaylayan, tutar, eksik kapora, proje; haftalık raporda özet satırı | ✅ |
+| §20.8 | Müşteri uyum kuralları saha ekstrasında: yasak kalem + kişi başı limit (kabul edilen teklif + ekstralar ÷ kişi) → uyarı (sahada, operasyon listesinde, yönetici kartında / bildiriminde). Kural `enforcement: 'block'` ya da acenta kuralı `block` ise ekstra reddedilir | ✅ |
+| para biçimi | Tek yardımcı `lib/format.ts`: özetlerde tam sayı (€16.230), kalem / finans tablolarında 2 hane (€3.600,00) | ✅ |
+
+**[Ürün kararı] (temkinli varsayılanla uygulandı):** (1) saha ekstrasında uyum kuralı varsayılan olarak yalnız uyarır; (2) kişi başı limit =
+(kabul edilen teklif genel toplamı + saha ekstraları) ÷ kişi; (3) yabancı IBAN ülkesinde SWIFT/BIC zorunlu değil, önerilir; SWIFT ülkesinde
+banka adresi zorunlu; (4) operasyon takvimi görevleri etkinlik yerel saatinde 10:00; (5) bilinmeyen ülkenin saat dilimi Europe/Istanbul
+(projede elle seçilir); (6) özet tutarlar ondalıksız (1'in altındaki tutarlar hariç).

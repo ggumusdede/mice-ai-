@@ -16,7 +16,11 @@ await scenario('27-outbound-deposit', async () => {
   const before = await must(admin, 'GET', `/suppliers/${p.moda}/banking`);
   restore = async () => { await must(admin, 'PUT', `/suppliers/${p.moda}/banking`, { country: before.country, iban: before.iban, swiftBic: null, accountNumber: null, bankName: null, bankAddress: null, beneficiaryName: null }); };
   // the customer agreed a 30 % deposit that has not arrived yet
-  await must(admin, 'PATCH', `/customers/${proj.customerId}`, { rules: { depositRate: 0.3 } });
+  if (proj.customerId) await must(admin, 'PATCH', `/customers/${proj.customerId}`, { rules: { depositRate: 0.3 } });
+  else {
+    const c = await must(admin, 'POST', '/customers', { name: `Yurtdışı ${RUN} A.Ş.`, shortCode: `YD${RUN}`.slice(0, 12), rules: { depositRate: 0.3 } });
+    await must(admin, 'PATCH', `/projects/${p.projectId}`, { customerId: c.id });
+  }
   const prepay = (await must(finance, 'GET', `/finance/entries?projectId=${p.projectId}`)).items.find((e) => e.kind === 'payable' && e.meta?.part === 'prepayment')
     ?? (await must(finance, 'GET', `/finance/entries?projectId=${p.projectId}`)).items.find((e) => e.kind === 'payable');
   expect(prepay, 'supplier payable exists');

@@ -187,6 +187,12 @@ Bu doküman PRD'nin iş kurallarını **API düzeyinde uçtan uca** sınayan sen
 | V5B-12 | v0.5 §20.13 | Google SSO → tek kullanımlık kod + PKCE → oturum; yanlış doğrulayıcı / ikinci kullanım 401; mobil derin bağlantı; şifre girişi açık | `v05-rules-b.test.ts` |
 | V5B-13 | v0.5 §20.13 | SSO reddi: doğrulanmamış e-posta, hesap yok, nonce / aud, MS kişisel hesap, kapalı sağlayıcı; şifre girişi kapalıyken yönetici hariç 403 | `v05-rules-b.test.ts` |
 | V5B-14 | v0.5 §20.13 | ayrılan kişi: acil devir → oturum 401, bekleyen SSO kodu ve yeni SSO girişi reddedilir, proje devralana geçer | `v05-rules-b.test.ts` |
+| V5C-01 | v0.5 §20.11 | yabancı tedarikçi banka bilgisi: ABD (IBAN yok) → ödeme talebi SWIFT/BIC + hesap + banka adı/adresi + alıcı olmadan 409 `SUPPLIER_BANK_DETAILS_REQUIRED`; BIC / hesap no doğrulaması; DE IBAN ülke uzunluğu + kontrol hanesi | `v05-outbound-rest.test.ts` + domain `v05-outbound.test.ts` |
+| V5C-02 | v0.5 §20.11 | etkinlik yerel saati: ülkeden varsayılan dilim (AE → Asia/Dubai, +1 sa), elle seçim / geçersiz dilim 400; program oturumu yerel + ofis saati; operasyon görevleri yerel 10:00; SLA ofis saatinde | `v05-outbound-rest.test.ts` |
+| V5C-03 | docs/12 plan 5 | haftalık "kapora önce istisnaları": gerekçe, isteyen, onaylayan, tutar, proje, hafta filtresi; haftalık raporda özet satırı; yalnız yönetici + mali müşavir | `v05-outbound-rest.test.ts`, e2e 27 |
+| V5C-04 | v0.5 §20.8 | müşteri uyum kuralı saha ekstrasında: yasak kalem + kişi başı limit (kabul edilen teklif + ekstralar ÷ kişi) uyarır, kayıt olur, yönetici bilgilendirilir / kartta görünür; kural "engelle" derse 409 `COMPLIANCE_BLOCKED` | `v05-outbound-rest.test.ts` |
+| V5C-05 | v0.5 §20.11 | yurt dışı vergi kuralları taslak: kapsam / teklif / finans ekranında "Kural doğrulanmadı" notu, hiçbir işlem engellenmez | `v05-outbound-rest.test.ts`, web `OutboundBits.test.tsx` |
+| V5C-06 | v0.5-C | yabancı teklif / fatura okuma (DE / ES / FR / AR: MwSt / IVA / TVA, 1.234,56 · 1 234,56 · ١٢٣٤, yabancı tarih) — mock + eval seti (canlı API yok) | `packages/ai/test/foreign-documents.test.ts`, `eval/fixtures` |
 
 Toplam **124 senaryo** (v0.5-A EK: 14, M: 8 dahil): Adım 0: 10 · Adım 1: 12 · Adım 2: 9 · Adım 3: 13 · Adım 4: 8 · Adım 5: 10 · Adım 6: 7 · Adım 7: 9 · Adım 8: 5 ·
 yönetişim: 8 · çok kiracılı: 3 · roller: 4 · gelen kanallar: 4.
@@ -264,6 +270,7 @@ Aynı tablo `e2e/SCENARIOS.md`'de de durur.
 | 20 | `scenarios/20-handover.mjs` | v0.5 K-05 | yönetici planlı devri (şimdi) başlatır → ayrılanın oturumu 401, proje devralana geçer → devralan "Benim panom" → paketi açar, "Okudum" → %100 tamamlandı |
 | 21 | `scenarios/21-offline-pack.mjs` | v0.5 S-15 | saha "Çevrimdışı için indir" → depoda yalnız şifreli metin → çevrimdışı liste açılır ve aranır → yönetici iptal eder → çevrimiçi olunca paket silinir |
 | 25 | `scenarios/25-bonus-accountant.mjs` | v0.5 §20.9, §20.13 | yönetici `/prim`'de pay girer → tahsilat → Face ID onay (`vite preview`'da başsız WebAuthn başarısız olunca dev biyometri yöntemi `{ method: 'dev' }`, uygulamada yeni atlatma yok) → "Kesinleşti"; satışçı menü yok + API 403; mali müşavir 390 px Finans'a düşer, panel salt okuma, yazma 403 + denetim |
+| 27 | `scenarios/27-outbound-deposit.mjs` | v0.5 §20.11, docs/12 plan 5 | ABD'li tedarikçi: SWIFT bilgisi yokken ödeme talebi 409 → yönetici Tedarikçiler → "Ülke ve banka bilgisi"ne SWIFT/hesap/banka/alıcı girer → "Ödemeye hazır"; kapora gelmeden gerekçeli ödeme talebi → Face ID onay → `/kapora-istisnalari`'nda gerekçe + onaylayan, haftalık raporda özet satırı; 390 px yatay kaydırma yok; finans rolü 403 |
 
 **Tarayıcı senaryolarıyla bulunan ve düzeltilen hatalar**
 
