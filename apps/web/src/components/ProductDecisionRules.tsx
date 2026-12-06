@@ -174,6 +174,12 @@ export function ProductDecisionRules({ rules, setRules, changed, isAdmin }: Prop
           {rules.autoTurkishHolidays ? <HolidayList /> : null}
           {number('postEventSurveyDelayDays', 'Teşekkür + anket kartı: etkinlik bitişinden kaç gün sonra', 'Kart onayınızla gider; 0 = kapalı.')}
           {number('recurringEventReminderMonths', 'Tekrar eden etkinlik: sonraki dönemden kaç ay önce hatırlatılsın')}
+          <label className={`field ${cls('kvkkNoticeUrl')}`}>
+            <span className="field__label">KVKK aydınlatma metni linki</span>
+            <input className="input" type="url" inputMode="url" placeholder="https://acentaniz.com/kvkk-aydinlatma" disabled={!isAdmin}
+              value={rules.kvkkNoticeUrl ?? ''} onChange={(e) => set('kvkkNoticeUrl', e.target.value.trim())} />
+            <span className="muted small">Rooming formu, müşteri teklif sayfası, tedarikçi portalı ve anket sayfasının altında gösterilir. Boşsa "Aydınlatma metni talep üzerine iletilir" yazar. Metni avukatınız onaylamalı.</span>
+          </label>
           {toggle('passwordLoginEnabled', 'E-posta + şifre ile giriş açık', 'Kapalıyken çalışanlar Google / Microsoft hesabıyla girer; yönetici şifreyle girebilir.')}
           <label className={`row ${cls('ssoProviders')}`}>
             <input type="checkbox" disabled={!isAdmin} checked={rules.ssoProviders.includes('google')} onChange={(e) => set('ssoProviders', e.target.checked ? [...new Set([...rules.ssoProviders, 'google'])] : rules.ssoProviders.filter((x) => x !== 'google'))} />

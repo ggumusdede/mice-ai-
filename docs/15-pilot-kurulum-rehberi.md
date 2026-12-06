@@ -6,8 +6,9 @@ Adresler: uygulama `https://app.worldmiceclub.com`; `worldmiceclub.com` tanıtı
 
 Etiketler: **[Ürün kararı]** sahibin kararı, **[Doğrulanmalı]** uzman / sağlayıcı ile teyit edilmeli, **[EKSİK]** depoda yok (bölüm 9).
 
-> Önemli: Bu rehber depoda **bugün olanı** anlatır. Gerçek (demo olmayan) acenta kaydı ve ilk yönetici için hazır bir komut
-> yoktur. Bu, pilot öncesi kapatılması gereken bir eksiktir (bölüm 5.3 ve 9).
+> Önemli: Bu rehber depoda **bugün olanı** anlatır. Pilot öncesi engeller (bölüm 9, K maddeleri) kapatıldı: gerçek acenta +
+> ilk yönetici açılış komutu (`bootstrap`, bölüm 5.3), kullanıcı daveti (bölüm 5.4), tüm `.env` değişkenlerinin konteynere
+> geçmesi + `TZ`, Docker içinden yedek (`scripts/backup-docker.sh`, bölüm 6.2), KVKK aydınlatma metni linki ve worker sağlık kontrolü.
 
 ---
 
@@ -23,7 +24,7 @@ Etiketler: **[Ürün kararı]** sahibin kararı, **[Doğrulanmalı]** uzman / sa
 | 6 | Google Workspace / Entra uygulaması (SSO, isteğe bağlı) | Sahip | Google ile giriş istenirse. Pilotta şifre + Face ID yeterli. |
 | 7 | Apple Developer + Google Play hesapları | Sahip | **Sonra.** Mağaza uygulaması pilotun ön koşulu değil; pilot web (PWA) ile yapılır. Ayrıntı: `docs/13`. |
 | 8 | Yedek için ikinci konum | Sahip + sysadmin | Farklı sağlayıcıda nesne deposu (S3 uyumlu) veya ikinci sunucu. |
-| 9 | KVKK aydınlatma metni | Sahip + avukat | Metin hazır olmalı; bölüm 8'de link yeri var. |
+| 9 | KVKK aydınlatma metni | Sahip + avukat | Metin hazır olmalı; linki yönetici **Kurallar → Kapsam, takvim ve giriş → KVKK aydınlatma metni linki** alanına girer (bölüm 5.4). |
 
 **Sunucu boyutu (tek acenta, pilot):** [Doğrulanmalı — yük altında ölçülmedi]
 
@@ -151,18 +152,19 @@ openssl rand -base64 48        # her sır için bir kez çalıştırın
 | `WEBAUTHN_RP_NAME` | `World MICE Club` |
 | `TRUST_PROXY` | `1` (Caddy / nginx arkasında; gerçek istemci IP'si için) |
 | `ANTHROPIC_API_KEY` | Anthropic konsolundan |
-| `AI_PROVIDER` | `claude` (kodda: anahtar varsa ve değer `mock` değilse gerçek Claude kullanılır; **`.env.example`'daki `mock` değerini mutlaka değiştirin**) |
-| `TZ` | `Europe/Istanbul` (**[EKSİK]**: `.env.example`'da yok; compose'a geçirilmiyor, bkz. bölüm 9. Sunucu saati yine de `Europe/Istanbul` olsun) |
+| `AI_PROVIDER` | `claude` (`.env.example` varsayılanı artık `claude`; `mock` yalnız geliştirme / test. Üretimde `mock` veya boş anahtar → API açılışta `WARNING` logu yazar: `docker compose logs api \| grep WARNING`) |
+| `TZ` | `Europe/Istanbul` (`.env.example`'da var; compose api / worker / bootstrap'a geçirir. Zamanlanmış işler zaten acenta kuralındaki saat dilimiyle — `businessHours.timezone` — hesaplanır, bkz. bölüm 6.1) |
 
 **Sistem ayarları (varsayılan iyi, gözden geçirin):**
 
 | Değişken | Öneri |
 |---|---|
 | `LOG_LEVEL` | `info` |
-| `JWT_TTL` | `8h` (compose'ta eski ad `JWT_EXPIRES_IN`, varsayılan `12h`) |
+| `JWT_TTL` | `8h` (compose varsayılanı da `8h`; eski ad `JWT_EXPIRES_IN` hâlâ okunur) |
 | `WORKER_INTERVAL_MS` | `300000` |
 | `LOGIN_RATE_LIMIT`, `PUBLIC_RATE_LIMIT` | `20`, `60` |
-| `WEB_PORT` | `8080` (aşağıda yalnız yerel arayüze bağlanır) |
+| `WEB_PORT` | `8080` (compose bunu varsayılan olarak yalnız `127.0.0.1`'e bağlar; `WEB_BIND`, bölüm 3.4) |
+| `WORKER_STALE_SECONDS` | `900` (bu süre tur yoksa worker "sağlıksız"; bölüm 6.1 / 6.4) |
 | `ALLOW_DEV_BIOMETRIC` | **boş bırakın** (bölüm 8) |
 | `MIGRATE_ON_START` | `0` (compose zaten ayrı `migrate` servisi çalıştırır) |
 
@@ -185,12 +187,12 @@ Mesajlar **her zaman sorumlu kişinin kendi adresinden** gider; SMTP hesabının
 |---|---|
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Web bildirimi. Üret: `docker compose run --rm api npm run vapid:generate` (**[Doğrulanmalı]**: konteynerde `npm` yoksa sysadmin geçici olarak depodan `npm ci && npm run vapid:generate -w apps/api` çalıştırır). Bir kez üretin; değişirse abonelikler düşer. `VAPID_SUBJECT=mailto:ops@acenta.com` |
 | `WEB_PUSH_MINIMAL_PAYLOAD` | `1` → bildirimde proje bilgisi yok |
-| `OAUTH_GOOGLE_*`, `OAUTH_MICROSOFT_*`, `MAIL_TOKEN_KEY`, `MAIL_OAUTH_REDIRECT_BASE` | Kişi başı Gmail / Outlook bağlama ve SSO. `MAIL_TOKEN_KEY`: `openssl rand -base64 48`. **Compose bunları konteynere geçirmiyor** [EKSİK] |
-| `MESSAGING_PROVIDER=whatsapp_cloud`, `WHATSAPP_*`, `SMS_*`, `CRITICAL_FALLBACK` | WhatsApp / SMS. Aynı geçirme eksiği geçerli. Canlı denenmedi |
+| `OAUTH_GOOGLE_*`, `OAUTH_MICROSOFT_*`, `SSO_*`, `MAIL_TOKEN_KEY`, `MAIL_OAUTH_REDIRECT_BASE` | Kişi başı Gmail / Outlook bağlama ve SSO. `MAIL_TOKEN_KEY`: `openssl rand -base64 48`. Compose `.env`'in **tamamını** (`env_file`) api ve worker'a geçirir |
+| `MESSAGING_PROVIDER=whatsapp_cloud`, `WHATSAPP_*`, `SMS_*`, `CRITICAL_FALLBACK`, `IMAP_*`, `INBOUND_*` | WhatsApp / SMS / IMAP / gelen e-posta. Konteynere geçer (`env_file`). Canlı denenmedi |
 | `INBOUND_EMAIL_SECRET`, `INBOUND_EMAIL_TENANT` | Gelen e-posta webhook'u. Acenta başına sır **yönetici arayüzünden / API'den** (`POST /api/inbound-channels`) üretilir; `.env` değeri yalnız yedek ve `INBOUND_EMAIL_TENANT` varsayılanı `demo`. Pilotta gelen yanıtları elle yapıştırmak yeterli. Üretmek gerekirse: `openssl rand -base64 48` |
 | `RATE_LIMIT_REDIS_URL` | Yalnız birden çok API kopyasında. Pilotta boş |
 | `APNS_*`, `FCM_*`, `NATIVE_PUSH_*` | Mağaza uygulaması (sonra, `docs/13`) |
-| `BACKUP_*` | Bölüm 6.2 |
+| `BACKUP_*` | Bölüm 6.2 (`BACKUP_DIR`, `BACKUP_DAILY_DAYS`, `BACKUP_MONTHLY_MONTHS`, `BACKUP_GPG_RECIPIENT`, `BACKUP_OFFSITE_CMD`, `BACKUP_ON_FAILURE_CMD`) |
 
 ### 3.3 Tek dosyada kontrol
 
@@ -202,21 +204,11 @@ grep -E '^(JWT_SECRET|GUEST_DATA_KEY|APP_DB_PASSWORD|POSTGRES_PASSWORD)=' .env |
 
 Her satırda `***` görmelisiniz; `change-me` içeren değer kalmamalı.
 
-### 3.4 Web portunu yalnız yerel arayüze bağla
+### 3.4 Web portu yalnız yerel arayüzde
 
-`docker-compose.yml` web portunu tüm arayüzlere açar. Dosyayı **değiştirmeden**, bir override dosyası ekleyin
-(Docker Compose 2.24 veya üstü):
-
-```bash
-cat > docker-compose.override.yml <<'YML'
-services:
-  web:
-    ports: !override
-      - "127.0.0.1:8080:8080"
-YML
-```
-
-(Bu dosya depoya girmez; sunucuda kalır. Başka porta ihtiyaç varsa `8080`'i değiştirin.)
+`docker-compose.yml` web portunu varsayılan olarak **yalnız `127.0.0.1`**'e bağlar (`${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}`);
+dışarıya Caddy / nginx (443) açılır. Override dosyası gerekmez. Kontrol: `ss -tlnp | grep 8080` → `127.0.0.1:8080`.
+(TLS vekili olmadan yerelde denemek için `.env`'e `WEB_BIND=0.0.0.0`; üretimde **yapmayın**.)
 
 ---
 
@@ -339,36 +331,54 @@ curl -s https://app.worldmiceclub.com/api/health
 > `seed` herkesin bildiği şifreyle (`demo1234`) beş demo kullanıcı ve demo projeler kurar. `--reset` ise **tüm şemayı siler**.
 > Gerçek veri varken `--reset` felakettir.
 
-### 5.3 Gerçek acenta ve ilk yönetici [EKSİK]
+### 5.3 Gerçek acenta ve ilk yönetici (`bootstrap`)
 
-Depoda, gerçek bir acenta (kiracı) ve ilk yönetici kullanıcıyı güvenle oluşturan **hazır bir komut veya ekran yoktur**:
+Tek komut, **tek gerçek acenta** (kiracı) ve ilk yöneticiyi açar; demo verisi eklemez:
 
-- Kiracı yalnız `apps/api/src/db/seed-data.ts` içindeki `seedBaseTenant` ile açılıyor; bu işlev demo kullanıcılar, demo tedarikçiler,
-  demo müşteriler ve fiyat geçmişi ekliyor.
-- Kullanıcı oluşturma / davet için API uç noktası yok (yalnız `GET /api/users` ve `PATCH /api/users/:id`).
+```bash
+cd /opt/mice
+docker compose run --rm bootstrap --agency "World MICE Club" --admin-email ayse@worldmiceclub.com \
+  --admin-name "Ayşe Yılmaz" --base-currency EUR --iata no
+# geliştirici makinesinde: npm run bootstrap -w apps/api -- --agency "…" --admin-email … --admin-name "…"
+```
 
-Bu nedenle pilottan **önce** küçük bir "üretim açılış" komutu yazılmalıdır (geliştirici işi, bölüm 9, madde 1):
-kiracıyı (`tenants`), varsayılan kuralları (`DEFAULT_RULES`), ilk yöneticiyi (rastgele şifre, ilk girişte değişim) ve boş
-liste tablolarını açacak; demo kaydı eklemeyecek.
+- `--base-currency` `EUR` / `TRY` (veya `TL`) / `USD` (varsayılan `EUR`; sonra Ayarlar'dan değiştirilebilir, yeni projelere uygulanır).
+  `--iata yes|no` "IATA'nız var mı?" sorusunun yanıtı (verilmezse Kurallar'da "Henüz seçilmedi"). `--slug` kısa ad (varsayılan: addan).
+- Kurallar yalnız **varsayılan değerlerle** (`DEFAULT_RULES`) açılır. PRD v0.5 §20.12: kontrol listesi, tedarikçi, müşteri, fiyat
+  geçmişi ve kur tabloları **boş** başlar; başka acentadan hiçbir şey kopyalanmaz.
+- Yöneticinin **şifresi yoktur**; komut ekrana **tek kullanımlık kurulum bağlantısı** yazar (`https://app…/davet/<anahtar>`, 72 saat).
+  Bağlantıyı yöneticiye güvenli kanaldan iletin (telefonda okuyun / Signal). Yönetici bağlantıda şifresini belirler (en az 10
+  karakter, harf + rakam), giriş yapar ve hemen **Face ID / cihaz anahtarı** ekler. Bağlantının yalnız SHA-256 özeti saklanır.
+- Komut **tekrar çalıştırılırsa** aynı kısa adlı acenta olduğu için reddeder (çıkış kodu 2, hiçbir şey değişmez). Yarıda kesilen
+  bir kurulum (acenta var, kullanıcı yok) aynı komutla tamamlanır. Bağlantının süresi dolduysa:
+  `docker compose run --rm bootstrap --agency "World MICE Club" --admin-email ayse@… --admin-name "Ayşe Yılmaz" --reissue-link`
+  (yönetici hesabı açılmışsa reddeder; şifre sıfırlama değildir).
+- Veritabanı sahibi (owner) bağlantısı **yalnız acenta satırını** eklemek için kullanılır; kurallar, yönetici ve bağlantı uygulama
+  rolüyle (`mice_app`, RLS) yazılır.
 
-**Geçici ve riskli yol (yalnız geliştirici gözetiminde; önerilmez):** `docker compose run --rm api seed` bir `demo` kiracısı açar.
-Demo kullanıcıları ve verisini silmek mümkün değildir (silinmez kayıt ilkesi), yalnız pasife çekilir. Gerçek pilot için bu yolu
-**kullanmayın**; açılış komutunu bekleyin. Pilotun yapıldığı sunucu boşken (`tenants` tablosu boş) açılış komutu çalıştırılacaktır.
+`docker compose run --rm api seed` (demo) **kullanmayın** (bölüm 5.2).
 
 ### 5.4 Açılıştan sonra yapılacaklar (yönetici ekranlarından)
 
-Komut hazır olunca, yönetici ile giriş yapın ve sırayla:
+Yönetici kurulum bağlantısını kullandıktan sonra sırayla:
 
-1. **Parolayı değiştir** (Profil → şifre; en az 10 karakter).
-2. **Face ID / cihaz anahtarı:** Profil → "Face ID / cihaz anahtarı ekle" (şifreyle yeniden doğrulama ister). Her yönetici ve her imzalamaya yetkili kişi
+1. **Şifre:** kurulum bağlantısında belirlendi (varsayılan şifre yoktur). Değiştirmek için Profil → şifre.
+2. **Face ID / cihaz anahtarı:** kurulum bağlantısından sonra uygulama sorar; atlandıysa Profil → "Face ID / cihaz anahtarı ekle" (şifreyle yeniden doğrulama ister). Her yönetici ve her imzalamaya yetkili kişi
    kendi telefonunda ve bilgisayarında bunu yapar. Para, sözleşme ve müşteri teklifi onayları bunsuz çalışmaz.
    Telefonda: sayfayı **Safari / Chrome ile `https://app.worldmiceclub.com` adresinden** açın, ana ekrana ekleyin. WebAuthn için alan adı ile
    `WEBAUTHN_RP_ID` birebir aynı olmalı.
 3. **Ana para birimi** (TL / EUR / USD): Ayarlar → ana para birimi (`POST /api/settings/base-currency`). Yeni projelere uygulanır; var olan projeler eski para biriminde kalır.
 4. **Kurallar** (Yönetim → Kurallar): markup hedefi (%15 varsayılan), onay eşikleri, iş saatleri, opsiyon süreleri. **IATA sorusu** ("IATA'nız var mı?": bilinmiyor / yok / var) yanıtlanır.
+   **KVKK aydınlatma metni linki** (Kapsam, takvim ve giriş bölümü): avukat onaylı metnin `https://` adresi. Rooming formu, müşteri
+   teklif sayfası, tedarikçi portalı ve anket sayfasının altında görünür; boşsa "Aydınlatma metni talep üzerine iletilir" yazar.
 5. **Resmi tatiller:** Kurallarda "Türkiye resmi tatillerini otomatik ekle" açık olsun; `GET /api/calendar/holidays?year=2027` ile (veya takvim ekranından) yılı kontrol edin. Acentaya özel kapalı günleri iş saatleri ayarına ekleyin. Dini bayram tarihleri her yıl [Doğrulanmalı].
 6. **Kur:** TCMB günlük kuru worker ile gelir (bölüm 6.1). İlk gün elle kontrol edin: `docker compose run --rm api npm run fx:tcmb` [Doğrulanmalı: konteynerde npm betiği]; olmazsa Kurlar ekranından elle girin.
-7. **Kullanıcıları ekle:** her ekip üyesi için rol (satış, operasyon, saha, finans, yönetici) ve yetki düzeyi. Şu an kullanıcı ekleme ekranı/uç noktası yok [EKSİK], madde 2.
+7. **Kullanıcıları davet et:** Yönetim → Kullanıcılar → **Kullanıcı davet et** (ad, e-posta, rol, yetki düzeyi) → "Davet et".
+   Kişi **pasif** oluşturulur ("Davet bekliyor"); davet e-postası **sizin adresinizden** gider (tıklamanız insan onayıdır; otonom
+   gönderim değildir). Bağlantı tek kullanımlık, 72 saat geçerli; ekranda bir kez gösterilir (e-posta ulaşmazsa güvenli kanaldan
+   iletin). Kişi şifresini belirler **veya** aynı e-postayla Google / Microsoft girişi yaparak daveti kabul eder; sonra Face ID ekler.
+   Süresi dolarsa aynı e-postayla yeniden davet edin (eski bağlantı geçersiz olur). Yalnız yönetici davet eder (`POST /api/users`);
+   mali müşavir salt okur. Davet ve kabul denetim kaydına yazılır.
 8. **Şifre ile giriş politikası ve SSO:** bölüm 8.
 9. **E-posta denemesi:** kendinize bir test e-postası gönderen bir işlem yapın; `docker compose logs api | grep -i smtp`. Gelen kutusuna ve gönderen adresine bakın.
 10. **Yönetici bildirimleri:** Profil → "Bildirimleri aç" (iPhone: önce ana ekrana ekleyin).
@@ -390,54 +400,62 @@ docker compose logs -f --tail=50 worker
 > Worker profili her `docker compose` komutunda belirtilmezse `docker compose up -d` onu **durdurmaz** ama yeniden oluşturmaz.
 > Güncelleme komutlarında hep `--profile worker` ekleyin (bölüm 6.5).
 
+**Saatler:** 08:30 / 18:00 özetleri, 15:45 TCMB kuru (`fxAutoImportAfter`) ve 18:00 günlük özet taslağı **acenta kuralındaki saat
+dilimine** (`businessHours.timezone`, varsayılan `Europe/Istanbul`) göre `Intl` ile hesaplanır; süreç / sunucu saat dilimine bağlı
+değildir (kodda doğrulandı; günlük özetin "bugün" sınırı da acenta saatine göre). `TZ=Europe/Istanbul` yine de loglar için ayarlıdır.
+
+**Sağlık:** worker her turun başında ve sonunda `/tmp/worker-heartbeat` dosyasını yeniler; compose sağlık kontrolü
+(`api-entrypoint worker-health`) `WORKER_STALE_SECONDS` (900 sn) içinde tur yoksa konteyneri `unhealthy` gösterir:
+`docker compose ps worker`. Ayrıca her acenta turu veritabanına kalp atışı yazar; API `GET /api/health/worker` (eskiyse 503)
+ve `/api/ready` içindeki `worker` alanıyla bildirir (bölüm 6.4).
+
 ### 6.2 Yedekleme
 
-Hedef (`docs/07` §14): günlük yedek, 35 gün; aylık yedek 12 ay; **farklı sağlayıcıya** kopya; şifreli. Betik tek geçerli yedek hattıdır.
+Hedef (`docs/07` §14): günlük yedek, 35 gün; aylık yedek 12 ay; **farklı sağlayıcıya** kopya; şifreli.
+Docker kurulumunda **tek komut**: `scripts/backup-docker.sh`. `pg_dump` **`db` konteynerinin içinde** çalışır (`docker compose exec -T db`),
+veritabanı portu açılmaz, host'a `postgresql-client` gerekmez. Adımlar: döküm → `gzip` → (isteğe bağlı) GPG → SHA-256 → içerik
+kontrolü (`projects` tablosu arşivde mi) → saklama (günlük `BACKUP_DAILY_DAYS`=35 gün + her ayın **ilk** yedeği
+`BACKUP_MONTHLY_MONTHS`=12 ay) → (isteğe bağlı) sunucu dışı kopya. Hata olursa çıkış kodu ≠ 0 ve `BACKUP_ON_FAILURE_CMD` çalışır.
 
 ```bash
-sudo apt -y install postgresql-client-16 gnupg
+sudo apt -y install gnupg
 sudo mkdir -p /var/backups/mice && sudo chown deploy:deploy /var/backups/mice
+gpg --import yedek-acik-anahtar.asc            # sunucuda yalnız AÇIK anahtar; gizli anahtar sunucu dışında
 ```
 
-Yedek için ayrı bir parola ve GPG anahtarı kullanın. GPG açık anahtarını sunucuya, **gizli anahtarı ise sunucu dışında** saklayın:
+`.env`'e (değerlerde `$` kullanmayın):
 
 ```bash
-gpg --import yedek-acik-anahtar.asc            # sunucuda yalnız açık anahtar
+BACKUP_DIR=/var/backups/mice
+BACKUP_DAILY_DAYS=35
+BACKUP_MONTHLY_MONTHS=12
+BACKUP_GPG_RECIPIENT=yedek@worldmiceclub.com
+# isteğe bağlı sunucu dışı kopya (bucket'ta sürümleme + silme koruması açık olsun):
+BACKUP_OFFSITE_CMD=rclone copy /var/backups/mice remote:mice-yedek --include mice-*
+# isteğe bağlı hata alarmı:
+BACKUP_ON_FAILURE_CMD=curl -fsS -m 10 https://hc-ping.example/<id>/fail
 ```
 
-Veritabanı konteynerde olduğundan yedek betiğine host üzerinden bağlanabilmesi için `db`'nin IP'sini kullanın. En basit yol: yedeği
-konteynerde alıp host'a yazmak yerine, betiği şu şekilde çalıştırın (**[Doğrulanmalı]**; `db` portu dışarı açık değil, bu yüzden
-Docker ağ IP'si gerekir):
+Deneme ve cron:
 
 ```bash
-DBIP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' mice-db-1)
-set -a; . /opt/mice/.env; set +a
-BACKUP_DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD}@${DBIP}:5432/mice" \
-BACKUP_DIR=/var/backups/mice BACKUP_RETENTION_DAYS=35 BACKUP_GPG_RECIPIENT=yedek@worldmiceclub.com \
-  /opt/mice/scripts/backup.sh
-```
-
-Bu komutları `/opt/mice/scripts/backup-cron.sh` gibi tek bir dosyaya koymak ve cron'dan çağırmak önerilir (şu an depoda yok, bölüm 9):
-
-```bash
+cd /opt/mice && scripts/backup-docker.sh --dry-run      # ne yapacağını yazar
+cd /opt/mice && scripts/backup-docker.sh                # ilk gerçek yedek
+ls -l /var/backups/mice                                 # mice-<UTC zaman>.dump.gz.gpg + .sha256
 crontab -e
-15 2 * * * /opt/mice/scripts/backup-cron.sh >> /var/log/mice-backup.log 2>&1
+15 2 * * * cd /opt/mice && scripts/backup-docker.sh >> /var/log/mice-backup.log 2>&1
 ```
 
-**Sunucu dışı kopya** (her yedekten sonra):
+Saklamanın neyi sileceğini önceden görmek: `scripts/backup-docker.sh --list-expired`. Docker'sız kurulumda (yönetilen PostgreSQL)
+eski `scripts/backup.sh` kullanılabilir.
+
+**Aylık geri yükleme testi** (docs/07 üç ayda bir istiyor; pilotta **aylık** yapın, süreyi not edin). GPG gizli anahtarı testin
+yapıldığı makinede olmalı:
 
 ```bash
-# örnek: S3 uyumlu depo (rclone). Bucket'ta sürümleme ve silme koruması (object lock) açık olsun.
-rclone copy /var/backups/mice remote:mice-yedek --include 'mice-*.dump.gpg*'
-```
-
-**Aylık geri yükleme testi** (docs/07 üç ayda bir istiyor; pilotta **aylık** yapın, süreyi not edin):
-
-```bash
-docker compose exec db psql -U postgres -c "CREATE DATABASE mice_restore"
-RESTORE_DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD}@${DBIP}:5432/mice_restore" \
-  /opt/mice/scripts/restore.sh /var/backups/mice/mice-<TARİH>.dump.gpg
-# beklenen: tablolar yüklenir; sonra mice_app şifresi + yeni migration'lar:
+cd /opt/mice
+scripts/restore-docker.sh /var/backups/mice/mice-<TARİH>.dump.gz.gpg mice_restore   # canlı 'mice' hedefini reddeder
+set -a; . ./.env; set +a
 docker compose run --rm -e MIGRATION_DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD}@db:5432/mice_restore" migrate
 docker compose exec db psql -U postgres -d mice_restore -c "SELECT count(*) FROM projects"
 docker compose exec db psql -U postgres -c "DROP DATABASE mice_restore"
@@ -463,17 +481,19 @@ Loglar JSON'dur; parola, token, e-posta, telefon alanları `[redacted]` yazılı
 | Uç nokta | Anlamı |
 |---|---|
 | `GET /api/health` | Canlılık: her zaman 200; `db: up/down` alanına bakın |
-| `GET /api/ready` | Hazırlık: DB yanıtlıyor + migration'lar tam; değilse 503 |
+| `GET /api/ready` | Hazırlık: DB yanıtlıyor + migration'lar tam; değilse 503. `worker` alanı bilgi verir (hazırlığı etkilemez) |
+| `GET /api/health/worker` | Worker son turu `WORKER_STALE_SECONDS` içinde mi; değilse **503** (dış izleme için) |
 
 **Çalışma süresi izleme önerisi:** UptimeRobot, Better Stack veya benzeri bir ücretsiz hizmet; `https://app.worldmiceclub.com/api/ready`
-adresini 1 dakikada bir sorgulasın; hata olunca sysadmin'e e-posta / SMS. Ayrıca disk doluluğu için:
-`df -h /` ve haftalık `docker system df`. (Depoda izleme / alarm altyapısı yok, bölüm 9.)
+ve `https://app.worldmiceclub.com/api/health/worker` adreslerini 1–5 dakikada bir sorgulasın; hata olunca sysadmin'e e-posta / SMS.
+Yedek hatası için `BACKUP_ON_FAILURE_CMD` (bölüm 6.2). Ayrıca disk doluluğu için: `df -h /` ve haftalık `docker system df`.
+(Depoda tam izleme / alarm altyapısı yok, bölüm 9 madde 7.)
 
 ### 6.5 Güncelleme
 
 ```bash
 cd /opt/mice
-./scripts/backup-cron.sh                     # önce yedek (bölüm 6.2); yoksa elle backup.sh
+scripts/backup-docker.sh                     # önce yedek (bölüm 6.2)
 git fetch --tags && git pull --ff-only
 docker compose --profile worker build
 docker compose --profile worker up -d        # migrate servisi otomatik çalışır, sonra api ve worker yenilenir
@@ -544,15 +564,17 @@ Kritik hata (para, sözleşme, KVKK) aynı gün sysadmin'e telefonla bildirilir.
 - [ ] `ufw status`: yalnız 22, 80, 443. `ss -tlnp`: 5432 ve 3001 dışarıya dinlemiyor; 8080 yalnız `127.0.0.1`
 - [ ] SSH: şifreyle giriş kapalı, root girişi kapalı, `fail2ban` açık
 - [ ] HTTPS çalışıyor, HSTS açık; `http://` adresi `https://`'e yönleniyor
-- [ ] Şifre politikası: en az 10 karakter (kodda), ilk yönetici şifresi değiştirildi. **Şifreyle girişi kapatma ayarı** (`passwordLoginEnabled`, yalnız SSO) kurallardan yönetilir; yönetici her zaman şifreyle girebilir. Pilotta açık bırakmak makul
-- [ ] SSO kullanılacaksa: Google "Internal" / Entra uygulaması, yönlendirme adresi `https://app.worldmiceclub.com/api/mail/oauth/<google|microsoft>/callback` ve SSO adresleri kayıtlı; `OAUTH_*` değişkenleri ve (bölüm 9, madde 4) compose'a geçirme çözüldü
+- [ ] Şifre politikası: en az 10 karakter, harf + rakam (kodda, davet / kurulum bağlantısında); varsayılan şifre yok (`bootstrap`). **Şifreyle girişi kapatma ayarı** (`passwordLoginEnabled`, yalnız SSO) kurallardan yönetilir; yönetici her zaman şifreyle girebilir. Pilotta açık bırakmak makul
+- [ ] SSO kullanılacaksa: Google "Internal" / Entra uygulaması, yönlendirme adresi `https://app.worldmiceclub.com/api/mail/oauth/<google|microsoft>/callback` ve SSO adresleri kayıtlı; `OAUTH_*` / `SSO_*` değişkenleri `.env`'de (compose hepsini geçirir)
 - [ ] Her yönetici ve imzalamaya yetkili kişide Face ID / cihaz anahtarı kayıtlı; kayıp telefon için "oturumları kapat" (`revoke-sessions`) yönetici işlemi biliniyor
 - [ ] Yedekler **GPG ile şifreli**, sunucu dışına kopyalanıyor; geri yükleme testi yapıldı; GPG özel anahtarı ve `GUEST_DATA_KEY` / `OUTBOX_DATA_KEY` yedeği güvenli yerde
 - [ ] AI: `ANTHROPIC_API_KEY` yalnız `.env`'de; `AI_ALLOW_BINARY_DOCS=false` kararı verildi (PDF / görseller modele gitsin mi? KVKK [Ürün kararı]). Misafir verisi modele gönderilmez (kodda)
 - [ ] E-posta: SPF, DKIM, DMARC kayıtları yayında; test iletisi spam'e düşmüyor
-- [ ] KVKK: aydınlatma metni ve açık rıza metni avukatça onaylı; link: `https://worldmiceclub.com/<AYDINLATMA-METNI-LINKI>` (yer tutucu, yayından önce doldurulacak); yurt dışı aktarım (AI sağlayıcı, AB barındırma, e-posta) için dayanak [Doğrulanmalı]. **Uygulamada bu linkin gösterileceği bir ayar yoksa** bölüm 9, madde 6
+- [ ] KVKK: aydınlatma metni ve açık rıza metni avukatça onaylı; link: `https://worldmiceclub.com/<AYDINLATMA-METNI-LINKI>` (yer tutucu, yayından önce doldurulacak); yurt dışı aktarım (AI sağlayıcı, AB barındırma, e-posta) için dayanak [Doğrulanmalı]. link Kurallar → "KVKK aydınlatma metni linki" alanına girildi (rooming formu, teklif sayfası, tedarikçi portalı, anket altında görünür)
 - [ ] Otomatik güvenlik güncellemeleri açık; `docker compose` imajları ayda bir yeniden derleniyor
-- [ ] İzleme: `/api/ready` için dış çalışma süresi izleme kurulu
+- [ ] İzleme: `/api/ready` ve `/api/health/worker` için dış çalışma süresi izleme kurulu; `docker compose ps` worker `healthy`
+- [ ] Yedek: `scripts/backup-docker.sh` cron'da, GPG şifreli, sunucu dışı kopya hook'u çalışıyor, ilk geri yükleme testi yapıldı
+- [ ] Açılışta `docker compose logs api | grep WARNING` boş (AI_PROVIDER=mock / anahtarsız uyarısı yok)
 
 ---
 
@@ -562,15 +584,15 @@ Rehberi hazırlarken depoda bulunamayan veya teyit gerektiren noktalar. Öncelik
 
 | # | Öncelik | Eksik / doğrulanacak | Etki ve öneri |
 |---|---|---|---|
-| 1 | **K** | **Üretim kiracı + ilk yönetici açılış komutu yok.** Kiracı yalnız demo `seed` ile açılıyor (demo kullanıcılar, şifre `demo1234`, demo tedarikçiler / müşteriler); `seed --reset` şemayı siler | Gerçek acenta açılamıyor. `npm run bootstrap-tenant -- --name --slug --email` gibi bir komut: kiracı, `DEFAULT_RULES`, ilk yönetici (rastgele tek kullanımlık şifre), demo verisi yok. `docker/api-entrypoint.sh`'a `bootstrap` alt komutu |
-| 2 | **K** | **Kullanıcı ekleme / davet yok** (`POST /api/users` yok; yalnız `GET`, `PATCH`, `revoke-sessions`) | Yönetici ekibi arayüzden ekleyemez. Davet bağlantılı kullanıcı ekleme gerekli |
-| 3 | **K** | Compose, `.env.example`'daki birçok değişkeni konteynere **geçirmiyor**: `MAIL_TOKEN_KEY`, `OAUTH_*`, `SSO_*`, `MAIL_OAUTH_REDIRECT_BASE`, `INBOUND_*`, `WHATSAPP_*`, `SMS_*`, `CRITICAL_FALLBACK`, `IMAP_*`, `WEB_PUSH_*`, `NATIVE_PUSH_*`, `AI_TIMEOUT_MS` ve benzerleri, `LOGIN_RATE_LIMIT`, `JWT_TTL`, `TZ` | Bu özellikler `.env`'e yazılsa bile Docker'da etkisiz kalır. Bir `docker-compose.override.yml` ile eklenebilir ama kalıcı çözüm `x-app-env` listesini genişletmek (veya `env_file: .env`) |
-| 4 | **K** | **Saat dilimi (`TZ`)** compose'a verilmiyor, `.env.example`'da da yok. 08:30 / 18:00 özetleri ve 15:45 TCMB çekimi hangi saat dilimine göre çalışıyor, kodda teyit edilmeli | Yanlış saatte bildirim riski. `TZ=Europe/Istanbul` eklenmeli [Doğrulanmalı] |
-| 5 | **K** | Yedek betiği Docker içindeki veritabanına doğrudan bağlanamıyor (`db` portu yayınlanmıyor); hazır cron sarmalayıcı yok. Rehberdeki Docker IP yöntemi elle ve kırılgan | `scripts/backup-cron.sh` veya `db` konteynerinde `pg_dump` çalıştıran bir mod (`docker compose exec -T db pg_dump …`) eklenmeli |
-| 6 | O | Sunucu dışı yedek kopyası, **aylık yedek 12 ay saklama**, **WAL / PITR (RPO 15 dk)** için araç yok (`docs/07` §14 hedefi). Betik yalnız tek bir saklama süresi biliyor | Pilotta RPO ≈ 24 saat. Pilot sonrası WAL arşivi veya yönetilen PostgreSQL |
-| 7 | O | **İzleme ve alarm altyapısı yok** (yalnız `/api/health`, `/api/ready`); disk, yedek hatası, worker durması alarmı yok. Worker için sağlık kontrolü kapalı (`healthcheck: disable`) | Dış çalışma süresi izleme + yedek betiği hata çıkışında e-posta |
-| 8 | O | `.env.example` varsayılanı `AI_PROVIDER=mock`; kopyalanıp unutulursa sistem anahtara rağmen sessizce sahte yapay zekâya düşer | `.env` içinde `AI_PROVIDER=claude` yazın; ilk talepte sonucun gerçek model çıktısı olduğunu doğrulayın. İstenirse açılışta uyarı logu eklenmeli |
-| 9 | O | KVKK aydınlatma metni linkinin uygulamada (rooming formu, müşteri sayfaları) gösterileceği **ayar / ortam değişkeni bulunamadı** | Metin ve link avukatla belirlenir; gerekirse bir kural / ayar eklenmeli |
+| 1 | ~~K~~ **Kapandı** | ~~Üretim kiracı + ilk yönetici açılış komutu yok~~ | `npm run bootstrap -w apps/api -- …` / `docker compose run --rm bootstrap …` (bölüm 5.3): tek acenta, `DEFAULT_RULES`, boş listeler, ilk yönetici şifresiz + tek kullanımlık kurulum bağlantısı (72 saat, yalnız SHA-256 saklanır), tekrar çalıştırmada reddeder, `--reissue-link`. Owner bağlantısı yalnız acenta satırı için |
+| 2 | ~~K~~ **Kapandı** | ~~Kullanıcı ekleme / davet yok~~ | `POST /api/users` (yalnız yönetici) + Kullanıcılar ekranında "Kullanıcı davet et"; kullanıcı kabul edene kadar pasif; davet e-postası yöneticinin adresinden (insan başlatmalı gönderim); `/davet/:token` sayfasında şifre (güç kontrolü) veya aynı e-postayla SSO; tek kullanımlık, süreli, denetim kaydı |
+| 3 | ~~K~~ **Kapandı** | ~~Compose birçok değişkeni konteynere geçirmiyor~~ | api ve worker `env_file: .env` ile **tüm** değişkenleri alır; `x-app-env` yalnız Docker'a özgü değerleri (DB adresi, `NODE_ENV`, `TZ`, `JWT_TTL`, `LOGIN_RATE_LIMIT` …) ezer; owner şifresi api / worker'da boşaltılır |
+| 4 | ~~K~~ **Kapandı** | ~~Saat dilimi (`TZ`)~~ | `TZ=Europe/Istanbul` `.env.example` ve compose'ta. Kodda doğrulandı: 08:30 / 18:00 özet yuvaları (`nextDigestSlot`), 15:45 TCMB (`fxAutoImportAfter`), sessiz saatler, 18:00 günlük özet acenta saat dilimiyle (`Intl`, `businessHours.timezone`) hesaplanır; günlük özetin "bugün" sınırı DB oturum saatinden acenta saatine düzeltildi |
+| 5 | ~~K~~ **Kapandı** | ~~Yedek betiği Docker içindeki veritabanına bağlanamıyor~~ | `scripts/backup-docker.sh` (`docker compose exec -T db pg_dump` → gzip → GPG → SHA-256 → saklama → sunucu dışı hook) + `scripts/restore-docker.sh`; cron satırı bölüm 6.2 |
+| 6 | O (kısmen) | ~~Aylık yedek 12 ay saklama, sunucu dışı kopya~~ kapandı (`BACKUP_MONTHLY_MONTHS`, `BACKUP_OFFSITE_CMD`). **WAL / PITR (RPO 15 dk)** için araç hâlâ yok (`docs/07` §14) | Pilotta RPO ≈ 24 saat. Pilot sonrası WAL arşivi veya yönetilen PostgreSQL |
+| 7 | O (kısmen) | Worker sağlık kontrolü **açıldı** (kalp atışı dosyası + compose healthcheck, `GET /api/health/worker`, `/api/ready → worker`); yedek hatası için `BACKUP_ON_FAILURE_CMD`. Disk doluluğu alarmı ve merkezi izleme hâlâ yok | Dış çalışma süresi izleme (`/api/ready`, `/api/health/worker`) kurun |
+| 8 | ~~O~~ **Kapandı** | ~~`.env.example` varsayılanı `AI_PROVIDER=mock`~~ | Varsayılan `claude` ("mock yalnız geliştirme/test" notuyla); üretimde `mock` veya boş anahtar → API açılışta `WARNING` logu |
+| 9 | ~~O~~ **Kapandı** | ~~KVKK aydınlatma metni linki ayarı yok~~ | Kural `kvkkNoticeUrl` (Kurallar ekranı, yalnız yönetici, `https://` doğrulaması); rooming formu, müşteri teklif sayfası, tedarikçi portalı ve anket sayfası altında; boşsa "Aydınlatma metni talep üzerine iletilir". Metnin kendisi avukatla [Doğrulanmalı] |
 | 10 | O | `npm run vapid:generate` ve `fx:tcmb` betikleri API imajında `npm` ile çalışıyor mu (imajda yalnız API çalışma dosyaları var) | Çalışmazsa betikleri `docker compose run --rm api <komut>` biçiminde sarmak gerekir |
 | 11 | O | OAuth e-posta (Gmail / Graph), WhatsApp Cloud API ve SMS **canlı hesapla denenmedi** (`.env.example` notları) | Pilotta SMTP kullanın; diğerleri ayrı bir kabul testi ister [Doğrulanmalı] |
 | 12 | D | Sunucu boyutu (CPU / RAM / disk) ölçüme dayanmıyor; sağlayıcı, bölge ve fiyat seçilmedi; AB / TR barındırma ve yurt dışı aktarım hukuki dayanağı | [Doğrulanmalı] — avukat (S-05, D-04) |

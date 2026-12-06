@@ -18,6 +18,7 @@ import { v05bRoutes } from './v05b.js';
 import { registerAccountantGuard } from '../services/accountant.js';
 import { v05RulesARoutes } from './v05-rules-a.js';
 import { v05cRoutes } from './v05c.js';
+import { pilotPublicRoutes } from './pilot.js';
 
 export async function registerRoutes(app: FastifyInstance): Promise<void> {
   // v0.5 §20.13: read-only accountant — allowlist + audit of every request (root hook, before any route)
@@ -52,4 +53,6 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(v05bRoutes);
   // PRD v0.5 kalan kod işleri: yabancı banka bilgisi, etkinlik yerel saati, haftalık kapora önce istisnaları
   await app.register(v05cRoutes);
+  // pilot: staff invite / first-admin setup link acceptance, KVKK aydınlatma metni link for public pages (own rate limit)
+  await app.register(pilotPublicRoutes);
 }

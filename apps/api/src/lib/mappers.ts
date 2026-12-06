@@ -6,6 +6,7 @@ import type {
 } from '@mice/shared';
 import { eventTimezone, supplierAccreditationGaps } from '@mice/domain';
 import { iso } from './dates.js';
+import { PENDING_PASSWORD_HASH } from './crypto.js';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Row = Record<string, any>;
@@ -17,6 +18,8 @@ export function mapUser(r: Row): User {
     id: r.id, tenantId: r.tenant_id, email: r.email, fullName: r.full_name, role: r.role,
     authorityLevel: r.authority_level, authorityScope: r.authority_scope ?? {}, canSign: r.can_sign,
     languages: r.languages ?? ['tr'], active: r.active, canApproveNegotiation: !!r.can_approve_negotiation,
+    // (additive, pilot) invited, link not used yet
+    invitePending: r.active === false && r.password_hash === PENDING_PASSWORD_HASH,
   };
 }
 

@@ -8,6 +8,8 @@ import { pct } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Card, ErrorBox, Loading, Pill } from '../../components/ui';
 import { v5 } from '../../i18n/v05a';
+import { pilotApi } from '../../api/pilotClient';
+import { TextInput } from '../../components/ui';
 
 export function UsersPage() {
   const t = useT();
@@ -15,6 +17,8 @@ export function UsersPage() {
   if (res.error && !res.data) return <ErrorBox error={res.error} onRetry={() => void res.reload()} />;
   if (!res.data) return <Loading />;
   return (
+    <>
+    <InviteUserCard onInvited={(u) => res.setData((p) => [...(p ?? []).filter((x) => x.id !== u.id), u])} />
     <Card title={t.admin.users} padded={false}>
       <div className="table-wrap">
         <table className="table">
@@ -35,6 +39,65 @@ export function UsersPage() {
         </table>
       </div>
     </Card>
+    </>
+  );
+}
+
+/** (pilot) "Kullanıcı davet et": inactive until the single-use link is accepted; the e-mail leaves from the admin's address. */
+function InviteUserCard({ onInvited }: { onInvited: (u: User) => void }) {
+  const t = useT();
+  const toast = useToast();
+  const { isAdmin } = useAuth();
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<Role>('clerk_sales');
+  const [level, setLevel] = useState<AuthorityLevel>('all_need_approval');
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState<string | null>(null);
+  if (!isAdmin) return null;
+  return (
+    <Card title="Kullanıcı davet et">
+      <form className="stack" onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        try {
+          const r = await pilotApi.invite({ fullName: fullName.trim(), email: email.trim(), role, authorityLevel: level });
+          onInvited(r.user);
+          setLink(r.inviteLink);
+          setFullName('');
+          setEmail('');
+          toast(`Davet ${r.user.email} adresine sizin adresinizden gönderildi`);
+        } catch (err) {
+          toast(errorMessage(err), 'danger');
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <div className="row-wrap">
+          <TextInput label={t.common.name} value={fullName} onChange={(e) => setFullName(e.target.value)} required maxLength={200} />
+          <TextInput label="E-posta" type="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <label className="field">
+            <span className="field__label">Rol</span>
+            <select className="input select" aria-label="Davet rolü" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+              {ROLES.map((r) => <option key={r} value={r}>{t.role[r]}</option>)}
+            </select>
+          </label>
+          <label className="field">
+            <span className="field__label">{t.admin.authorityLevel}</span>
+            <select className="input select" aria-label="Davet yetki düzeyi" value={level} onChange={(e) => setLevel(e.target.value as AuthorityLevel)}>
+              {AUTHORITY_LEVELS.map((l) => <option key={l} value={l}>{t.authority[l]}</option>)}
+            </select>
+          </label>
+        </div>
+        <p className="muted small">Kişi, tek kullanımlık ve 72 saat geçerli bağlantıyla şifresini belirler (veya aynı e-postayla Google / Microsoft girişi yapar), sonra Face ID ekler. Davet e-postası sizin adresinizden gider.</p>
+        <div className="row">
+          <Button type="submit" busy={busy} disabled={!fullName.trim() || !email.trim()}>Davet et</Button>
+        </div>
+        {link ? (
+          <p className="small" data-testid="invite-link">E-posta ulaşmazsa bağlantıyı kişiye güvenli kanaldan iletin: <span className="mono">{link}</span></p>
+        ) : null}
+      </form>
+    </Card>
   );
 }
 
@@ -52,7 +115,7 @@ function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
   const dirty = canNeg !== !!u.canApproveNegotiation || role !== u.role || level !== u.authorityLevel || canSign !== u.canSign || scope !== (u.authorityScope.eventTypes ?? []).join(', ');
   return (
     <tr>
-      <td><strong>{u.fullName}</strong><div className="muted small">{u.email}</div>{!u.active ? <Pill>Pasif</Pill> : null}</td>
+      <td><strong>{u.fullName}</strong><div className="muted small">{u.email}</div>{u.invitePending ? <Pill>Davet bekliyor</Pill> : !u.active ? <Pill>Pasif</Pill> : null}</td>
       <td>
         <label className="sr-only" htmlFor={`role-${u.id}`}>Rol</label>
         <select id={`role-${u.id}`} className="input select input--sm" disabled={!isAdmin} value={role} onChange={(e) => setRole(e.target.value as Role)}>

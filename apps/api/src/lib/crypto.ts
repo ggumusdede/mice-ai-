@@ -11,6 +11,9 @@ function scrypt(pw: string, salt: Buffer, keylen: number, opts: { N: number; r: 
   });
 }
 
+/** Not a scrypt hash → verifyPassword() always fails; marks "invited, password not set yet" (services/invites.ts). */
+export const PENDING_PASSWORD_HASH = '!invite-pending';
+
 /** Format: scrypt$N$r$p$saltB64$hashB64 */
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16);

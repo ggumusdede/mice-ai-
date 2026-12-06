@@ -3,7 +3,13 @@
 #   docker compose up -d --build                     # db → migrate (one-shot, owner role) → api (mice_app) → web :8080
 #   docker compose --profile worker up -d            # + follow-up / digest / e-mail retry worker
 #   docker compose run --rm migrate                  # re-run migrations manually
+#   docker compose run --rm bootstrap --agency "…" --admin-email … --admin-name "…"   # production: one agency + first admin
 #   docker compose run --rm api seed --reset         # demo data (NOT in production)
+#
+# Runtime variables: api + worker read EVERY variable of .env (env_file) — OAuth / SSO / WhatsApp / SMS / IMAP / Web Push /
+# native push / rate limits / JWT_TTL / TZ … reach the containers without listing them here. The block below only overrides
+# values that must differ inside Docker (DATABASE_URL to the db service, NODE_ENV) or need a safe default. The owner
+# password (POSTGRES_PASSWORD) is blanked for api / worker: only migrate / bootstrap get the owner connection.
 #
 # Two database connections (§3.8 RLS):
 #   MIGRATION_DATABASE_URL  postgres://postgres:${POSTGRES_PASSWORD}@db:5432/mice   owner — migrate service ONLY
@@ -13,9 +19,13 @@ name: mice
 
 x-app-env: &app-env
   NODE_ENV: production
+  TZ: ${TZ:-Europe/Istanbul}
   DATABASE_URL: postgres://mice_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/mice
+  # never inside the app containers (owner role: migrate / bootstrap only)
+  MIGRATION_DATABASE_URL: ""
+  POSTGRES_PASSWORD: ""
   JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
-  JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-12h}
+  JWT_TTL: ${JWT_TTL:-${JWT_EXPIRES_IN:-8h}}
   GUEST_DATA_KEY: ${GUEST_DATA_KEY:?set GUEST_DATA_KEY}
   OUTBOX_DATA_KEY: ${OUTBOX_DATA_KEY:-}
   PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
@@ -25,6 +35,7 @@ x-app-env: &app-env
   WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:8080}
   ALLOW_DEV_BIOMETRIC: ${ALLOW_DEV_BIOMETRIC:-}
   PUBLIC_RATE_LIMIT: ${PUBLIC_RATE_LIMIT:-60}
+  LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-20}
   TRUST_PROXY: ${TRUST_PROXY:-1}
   LOG_LEVEL: ${LOG_LEVEL:-info}
   ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
@@ -57,6 +68,7 @@ x-app-env: &app-env
   FCM_SERVICE_ACCOUNT_PATH: ${FCM_SERVICE_ACCOUNT_PATH:-}
   FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
   WORKER_INTERVAL_MS: ${WORKER_INTERVAL_MS:-300000}
+  WORKER_STALE_SECONDS: ${WORKER_STALE_SECONDS:-900}
 
 services:
   db:
@@ -88,10 +100,34 @@ services:
     depends_on:
       db: { condition: service_healthy }
 
+  # production bootstrap (one-shot, docs/15 §5.3): docker compose run --rm bootstrap --agency "…" --admin-email … --admin-name "…"
+  # The owner connection is used ONLY to insert the tenants row; rules / admin / setup link go through mice_app (RLS).
+  bootstrap:
+    image: mice-api:${IMAGE_TAG:-local}
+    profiles: [tools]
+    entrypoint: ["/usr/bin/tini", "--", "/usr/local/bin/api-entrypoint", "bootstrap"]
+    command: []
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      TZ: ${TZ:-Europe/Istanbul}
+      MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/mice
+      DATABASE_URL: postgres://mice_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/mice
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
   api:
     image: mice-api:${IMAGE_TAG:-local}
     restart: unless-stopped
     command: ["serve"]
+    env_file:
+      - path: .env
+        required: false
     environment: *app-env
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -106,10 +142,20 @@ services:
     profiles: [worker]
     restart: unless-stopped
     command: ["worker"]
+    env_file:
+      - path: .env
+        required: false
     environment: *app-env
     depends_on:
       migrate: { condition: service_completed_successfully }
-    healthcheck: { disable: true }
+    # the worker touches /tmp/worker-heartbeat at the start and end of every tick; stale → unhealthy
+    # (the API also reports it: GET /api/health/worker → 503, /api/ready → worker.stale)
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/api-entrypoint", "worker-health"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
     stop_grace_period: 40s
     read_only: true
     tmpfs: [/tmp]
@@ -122,8 +168,10 @@ services:
     restart: unless-stopped
     environment:
       API_UPSTREAM: api:3001
+    # loopback only: the public entry is Caddy / nginx on 443 on the same host (docs/15 §4). Set WEB_BIND=0.0.0.0 only when
+    # nothing else terminates TLS (local trials).
     ports:
-      - "${WEB_PORT:-8080}:8080"
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
     depends_on:
       api: { condition: service_healthy }
     security_opt: ["no-new-privileges:true"]

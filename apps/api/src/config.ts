@@ -61,3 +61,13 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     rateLimitRedisUrl: env.RATE_LIMIT_REDIS_URL?.trim() || null,
   };
 }
+
+/** Startup warning (pilot, docs/15 §9 #8): a production API on the deterministic mock AI is almost always a forgotten
+ *  `.env` value. null = nothing to warn about. */
+export function aiProviderWarning(env: Record<string, string | undefined> = process.env): string | null {
+  if ((env.NODE_ENV ?? 'development') !== 'production') return null;
+  const provider = (env.AI_PROVIDER ?? '').trim().toLowerCase();
+  if (provider === 'mock') return 'AI_PROVIDER=mock in production: the deterministic MOCK AI is used — set AI_PROVIDER=claude and ANTHROPIC_API_KEY';
+  if (!env.ANTHROPIC_API_KEY?.trim()) return 'ANTHROPIC_API_KEY is empty in production: the deterministic MOCK AI is used — set ANTHROPIC_API_KEY (AI_PROVIDER=claude)';
+  return null;
+}

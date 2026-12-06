@@ -3,6 +3,8 @@
 // Runs per tenant in its own withTenant() transaction. `runFollowupsOnce(now)` is callable from tests.
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { hostname } from 'node:os';
+import { writeFileSync } from 'node:fs';
 import { dueFollowups, type FollowupAction, type FollowupState } from '@mice/domain';
 import { createAiService } from '@mice/ai';
 import { loadConfig } from './config.js';
@@ -141,6 +143,11 @@ export async function runFollowupsForTenant(deps: AppDeps, tenantId: string, now
     const actions = dueFollowups(await buildState(ctx, now), rules, rules.businessHours);
     for (const a of actions) done.push(await execute(ctx, a, now));
     done.push(...(await runPostJobs(ctx, now, actions)));
+    // pilot: heartbeat in the same transaction → a failed pass keeps the old timestamp (/api/ready → worker.stale)
+    await ctx.db.query(
+      `INSERT INTO worker_heartbeats (tenant_id, last_run_at, instance, actions, updated_at) VALUES (app_tenant_id(), $1, $2, $3, $1)
+       ON CONFLICT (tenant_id) DO UPDATE SET last_run_at = EXCLUDED.last_run_at, instance = EXCLUDED.instance, actions = EXCLUDED.actions, updated_at = EXCLUDED.updated_at`,
+      [now, hostname().slice(0, 200), done.length]);
     return done;
   });
 }
@@ -178,10 +185,14 @@ if (isMain) {
   const once = process.argv.includes('--once');
   let running: Promise<void> | null = null;
   const lock = createLeaderLock(getPool());
-  const tick = () => (running = runIfLeader(lock, deps)
+  // compose healthcheck (`api-entrypoint worker-health`): the file's mtime is refreshed at the start and end of every tick,
+  // also on a standby instance (alive, just not the leader)
+  const heartbeatFile = process.env.WORKER_HEARTBEAT_FILE ?? '/tmp/worker-heartbeat';
+  const beat = () => { try { writeFileSync(heartbeatFile, new Date().toISOString()); } catch { /* read-only fs: DB heartbeat still works */ } };
+  const tick = () => (beat(), running = runIfLeader(lock, deps)
     .then((r) => console.log(JSON.stringify({ level: 'info', time: new Date().toISOString(), msg: r ? 'worker tick' : 'worker standby (another instance holds the leader lock)', result: r ?? undefined })))
     .catch((e) => console.error(e))
-    .finally(() => { running = null; }));
+    .finally(() => { running = null; beat(); }));
   if (once) tick().finally(() => lock.release().then(() => closePool()));
   else {
     tick();

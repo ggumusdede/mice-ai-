@@ -31,6 +31,7 @@ export function CustomerQuotePage() {
 
   return (
     <PublicLayout
+      kvkk={{ kind: 'quote', token }}
       agencyName={v.agencyName}
       title={t.publicPages.quoteTitle}
       subtitle={<><span className="mono">{v.projectCode}</span>{v.customerName ? ` · ${v.customerName}` : ''}{v.optionUntil ? ` · ${t.publicPages.optionUntil}: ${date(v.optionUntil)}` : ''}</>}

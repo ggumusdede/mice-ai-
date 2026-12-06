@@ -36,6 +36,8 @@ export interface User {
   active: boolean;
   /** (additive, PRD v0.5 §20.5 / P-2) admin granted: approves own negotiation drafts (unless project markup < target) */
   canApproveNegotiation?: boolean;
+  /** (additive, pilot) invited but not accepted yet — inactive until the invite link is used */
+  invitePending?: boolean;
 }
 
 export interface Delegation {

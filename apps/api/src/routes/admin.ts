@@ -2,7 +2,9 @@
 // rule, threshold and authority changes stay with the Admin (never a delegate, never AI).
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
-import { AUTHORITY_LEVELS, DEFAULT_RULES, FINANCE_EDITABLE_RULE_KEYS, ROLES, type TenantRules } from '@mice/shared';
+import { AUTHORITY_LEVELS, DEFAULT_RULES, FINANCE_EDITABLE_RULE_KEYS, isValidKvkkNoticeUrl, ROLES, type TenantRules } from '@mice/shared';
+import { inviteUser } from '../services/invites.js';
+import { PENDING_PASSWORD_HASH } from '../lib/crypto.js';
 import { asUser, idParam, list, parse, requireAuth } from './_helpers.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { mapChecklist, mapDelegation, mapUser } from '../lib/mappers.js';
@@ -91,6 +93,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
             throw badRequest('Renk eşikleri: 0 ≤ sarı ≤ açık sarı ≤ hedef olmalı', undefined, 'INVALID_RULE_VALUE');
           }
         }
+        if (k === 'kvkkNoticeUrl' && !isValidKvkkNoticeUrl(String(v))) throw badRequest('KVKK aydınlatma metni linki https:// ile başlayan geçerli bir adres olmalı', undefined, 'INVALID_RULE_VALUE');
         if (k === 'fxAutoImportAfter' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(v))) throw badRequest(`Geçersiz değer: ${k}`, undefined, 'INVALID_RULE_VALUE');
         // string-list rules (neverAutomateKinds): only short identifiers
         const def = DEFAULT_RULES[k as keyof TenantRules];
@@ -111,6 +114,18 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
   }));
 
   // ---------------- users (§4 kişi bazlı yetki: only Admin changes the level)
+  // (pilot) invite a team member: inactive until the single-use link is accepted; the admin's click is the human approval and
+  // the e-mail leaves from the admin's own address (services/invites.ts)
+  app.post('/api/users', auth, async (req) => {
+    const body = parse(z.object({
+      fullName: z.string().trim().min(1).max(200), email: z.string().trim().email().max(254), role: z.enum(ROLES),
+      authorityLevel: z.enum(AUTHORITY_LEVELS).optional(), canSign: z.boolean().optional(), languages: z.array(z.enum(['tr', 'en', 'ru'])).min(1).optional(),
+    }), req.body);
+    return asUser(req, async (ctx) => {
+      assertAdminHuman(ctx);
+      return inviteUser(ctx, body);
+    });
+  });
   app.patch('/api/users/:id', auth, async (req) => {
     const { id } = parse(idParam, req.params);
     const body = parse(z.object({
@@ -128,6 +143,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         await (await import('../services/v05-rules-a.js')).setNegotiationAuthority(ctx, id, body.canApproveNegotiation, ctx.user!.id);
       }
       if (!cur) throw notFound('Kullanıcı');
+      if (body.active === true && cur.password_hash === PENDING_PASSWORD_HASH) throw conflict('Kullanıcı daveti henüz kabul etmedi; davet bağlantısını yeniden gönderin', 'INVITE_PENDING');
       if (id === ctx.user!.id && ((body.role && body.role !== 'admin') || body.active === false)) throw conflict('Yönetici kendi rolünü düşüremez / kendini pasife alamaz', 'SELF_DEMOTION');
       // G-17: a role / authority / signing / active change ends the user's existing sessions (token_version + 1)
       const privilegeChange = (body.role !== undefined && body.role !== cur.role)

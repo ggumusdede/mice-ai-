@@ -23,7 +23,7 @@ export function SurveyPage() {
   const complete = v.questions.filter((q) => q.type === 'rating').every((q) => typeof answers[q.id] === 'number');
 
   return (
-    <PublicLayout agencyName={v.agencyName} title={t.publicPages.surveyTitle} subtitle={<span className="mono">{v.projectCode}</span>}>
+    <PublicLayout kvkk={{ kind: 'survey', token }} agencyName={v.agencyName} title={t.publicPages.surveyTitle} subtitle={<span className="mono">{v.projectCode}</span>}>
       {done || v.submitted ? (
         <Callout tone="success" icon="check">{t.publicPages.surveyThanks}</Callout>
       ) : (

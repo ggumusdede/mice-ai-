@@ -6,7 +6,7 @@ import multipart from '@fastify/multipart';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { createAiService } from '@mice/ai';
-import { loadConfig, type AppConfig } from './config.js';
+import { aiProviderWarning, loadConfig, type AppConfig } from './config.js';
 import { closePool, initPool, setDbClock } from './db/pool.js';
 import type { AppDeps } from './context.js';
 import { registerErrorHandler } from './errors.js';
@@ -72,6 +72,8 @@ if (isMain) {
     setNotificationService(createNotificationService(loadDeliveryConfig()));
     const app = await buildApp();
     const { port, host } = app.deps.config;
+    const aiWarning = aiProviderWarning(process.env);
+    if (aiWarning) app.log.warn({ aiProvider: process.env.AI_PROVIDER ?? null }, `WARNING: ${aiWarning}`);
     // graceful shutdown: /api/ready → 503, stop accepting, finish in-flight requests, close the pool; hard exit after 15 s
     let closing = false;
     const shutdown = async (signal: string) => {

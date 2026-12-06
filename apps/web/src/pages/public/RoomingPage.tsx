@@ -52,6 +52,7 @@ export function RoomingPage() {
 
   return (
     <PublicLayout
+      kvkk={{ kind: 'rooming', token }}
       agencyName={v.agencyName}
       title={t.publicPages.roomingTitle}
       subtitle={<><span className="mono">{v.projectCode}</span>{v.eventTitle ? ` · ${v.eventTitle}` : ''} · {dateRange(v.startDate, v.endDate)}</>}

@@ -8,3 +8,4 @@ export * from './mobile.js';
 export * from './v05a.js';
 export * from './v05b.js';
 export * from './v05c.js';
+export * from './pilot.js';

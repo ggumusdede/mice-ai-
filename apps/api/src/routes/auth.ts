@@ -18,7 +18,7 @@ const loginBody = z.object({ email: z.string().email(), password: z.string().min
 let dummyHash: Promise<string> | null = null;
 
 /** Session JWT; `tv` = users.token_version (checked on every request in withUserCtx). */
-function signSession(app: FastifyInstance, userId: string, tenantId: string, role: Role, tv: number): string {
+export function signSession(app: FastifyInstance, userId: string, tenantId: string, role: Role, tv: number): string {
   return app.jwt.sign({ userId, tenantId, role, tv }, { expiresIn: app.deps.config.jwtExpiresIn });
 }
 

@@ -29,6 +29,7 @@ import { CustomerQuotePage } from './pages/public/CustomerQuotePage';
 import { RoomingPage } from './pages/public/RoomingPage';
 import { ExtraApprovalPage } from './pages/public/ExtraApprovalPage';
 import { SurveyPage } from './pages/public/SurveyPage';
+import { InvitePage } from './pages/public/InvitePage';
 import { EmptyState } from './components/ui';
 import { TeamPage } from './pages/admin/TeamPage';
 import { HandoverPage } from './pages/admin/HandoverPage';
@@ -62,6 +63,8 @@ export function App() {
       <Route path="/r/:token" element={<RoomingPage />} />
       <Route path="/e/:token" element={<ExtraApprovalPage />} />
       <Route path="/survey/:token" element={<SurveyPage />} />
+      {/* pilot: staff invite / first-admin setup link (single use) */}
+      <Route path="/davet/:token" element={<InvitePage />} />
 
       <Route path="/giris" element={<LoginPage />} />
       <Route path="/giris/sso" element={<SsoReturnPage />} />

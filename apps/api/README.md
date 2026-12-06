@@ -12,6 +12,8 @@ npm run seed -w apps/api            # demo tenant "Demo MICE Acenta" (idempotent
 npm run dev -w apps/api             # http://localhost:3001  (GET /api/health)
 npm run worker -w apps/api          # follow-ups + phase B jobs (anonymization, digests, event end, daily summaries, e-mail retry); `-- --once`
 npm run migrate:deploy -w apps/api  # deployment: migrate (owner) + `ALTER ROLE mice_app PASSWORD` from APP_DB_PASSWORD
+npm run bootstrap -w apps/api -- --agency "Acme" --admin-email a@acme.com --admin-name "Ad Soyad" [--base-currency EUR|TRY|USD] [--iata yes|no] [--slug s] [--reissue-link]
+                                    # production: ONE real tenant + first admin, prints a one-time setup link (no demo data, no password)
 npm run vapid:generate -w apps/api  # VAPID key pair for Web Push
 npm run inbound:imap -w apps/api    # optional IMAP poller (INBOUND_EMAIL_MODE=imap); `-- --once`
 npm run export-eval-set -w apps/api -- --tenant=<uuid>   # real corrections → packages/ai/eval fixtures (PII masked)
@@ -175,7 +177,7 @@ approval/paid columns and two more DB guards: **a finance entry can only become 
 - `src/logger.ts` — pino options (redaction paths, token-free URLs), `TRUST_PROXY`. Graceful shutdown in `server.ts` / `worker.ts`.
 - `src/db/bootstrap.ts` — `migrate:deploy`; migration `006_delivery_channels.sql` (outbox delivery columns, `outbox_payloads`,
   `push_subscriptions`, `GRANT SELECT ON schema_migrations TO mice_app`; tenant FKs added by 008).
-- Container: `apps/api/Dockerfile` (+ `docker/api-entrypoint.sh`: `serve | migrate | worker | seed`), see root README → Dağıtım.
+- Container: `apps/api/Dockerfile` (+ `docker/api-entrypoint.sh`: `serve | migrate | worker | worker-health | bootstrap | seed`), see root README → Dağıtım.
 - Tests: `test/delivery.test.ts` (mocked nodemailer transport and web-push sender), `test/integrations-mail.test.ts`,
   `test/integrations-messaging.test.ts` (all HTTP mocked via `setIntegrationFetch`).
 
@@ -470,3 +472,36 @@ web `Yönetim → Veri aktarımı` (`apps/web/src/pages/admin/DataImportPage.tsx
   (price points × channel prices).
 - Tests: `test/initial-import.test.ts`, `packages/domain/test/initial-import.test.ts`, `apps/web/src/lib/__tests__/dataImport.test.ts`,
   browser `e2e/import.mjs`.
+
+## Pilot onboarding (docs/15 §9, migration `029_pilot_onboarding.sql`)
+
+- **Bootstrap** `src/db/bootstrap-tenant.ts` (`npm run bootstrap`, container `bootstrap`): the `tenants` row is the only insert on the
+  OWNER connection (`MIGRATION_DATABASE_URL`); `DEFAULT_RULES` (+ `iataStatus` from `--iata`), the first admin (`role=admin`,
+  `authority_level=full`, `can_sign`, **inactive**, unusable password hash `!invite-pending`) and a `purpose='bootstrap'` invite are
+  written as `mice_app` inside `withTenant()`. No checklist / suppliers / customers / FX rows (PRD v0.5 §20.12). An existing slug with
+  users → `BootstrapError` (exit 2, nothing changed); a slug without users (interrupted run) is completed; `--reissue-link` while the
+  admin is still pending. The link `${PUBLIC_BASE_URL}/davet/<token>` is printed to stdout only.
+- **Invites** `src/services/invites.ts`: `user_invites` (tenant_id + FORCE RLS + audit; `token_hash` = SHA-256 like public tokens,
+  `expires_at` = 72 h, `accepted_at` / `accepted_via` password|google|microsoft, `revoked_at`; trigger `user_invite_single_use`
+  refuses re-opening a used / revoked invite). `resolve_user_invite(hash)` is SECURITY DEFINER (tenant before RLS).
+  - `POST /api/users` (admin, human; accountant / other roles 403) `{fullName, email, role, authorityLevel?, canSign?, languages?}` →
+    `{user (invitePending), inviteLink (once), expiresAt, emailSent}`. E-mail is global-unique (409 `EMAIL_TAKEN`); re-inviting a
+    pending user revokes the old link. The invite e-mail is sent through the normal EmailProvider **from the admin's own address**,
+    `autonomous=false` (the admin's click is the human approval — not a system notice); the token is redacted in the outbox copy.
+  - `GET /api/public/invite/:token` → `InviteView`; `POST /api/public/invite/:token/accept {password}` → `passwordProblem()` strength
+    check (400 `WEAK_PASSWORD`), user active + `token_version+1`, session JWT. Used / revoked / expired → 410 `INVITE_USED` /
+    `INVITE_REVOKED` / `INVITE_EXPIRED`; unknown → 404. Password login disabled by rule → 403 for non-admins (accept via SSO).
+  - SSO: `ssoCallback` — an inactive user with an open invite and the same verified e-mail is activated (`accepted_via=google|microsoft`)
+    before the login code is issued; a deactivated (not invited) account still gets `no_account`.
+  - `PATCH /api/users/:id {active:true}` on a pending user → 409 `INVITE_PENDING`. `User.invitePending` (additive).
+- **KVKK notice link**: rule `kvkkNoticeUrl` (`''` default; admin only; empty or `https://` — `isValidKvkkNoticeUrl`),
+  `GET /api/public/kvkk-notice/:kind/:token` (`rfq|quote|rooming|survey`) → `{url, agencyName}` for the public page footers.
+- **Worker heartbeat**: `worker_heartbeats` (one row per tenant, written at the end of the tenant's pass in the same transaction);
+  `worker_last_run()` SECURITY DEFINER → `GET /api/ready` `worker` (informational) and `GET /api/health/worker` (503 when older than
+  `WORKER_STALE_SECONDS`, default max(900, 3 × interval)). The worker process also touches `WORKER_HEARTBEAT_FILE`
+  (`/tmp/worker-heartbeat`) for the compose healthcheck (`api-entrypoint worker-health`).
+- **AI provider warning**: `aiProviderWarning()` (`src/config.ts`) — production + `AI_PROVIDER=mock` or empty key → `WARNING` log at start.
+- **Time zones**: digests (`nextDigestSlot`), TCMB import (`fxAutoImportAfter`), quiet hours and the 18:00 daily summary use the agency
+  zone (`businessHours.timezone`) via `Intl`; the daily-summary "today" bound no longer depends on the DB session time zone.
+- Tests: `test/scenarios/pilot-onboarding.test.ts` (PILOT-01…08), `test/backup-retention.test.ts` (`scripts/backup-docker.sh`
+  retention + dry run), browser `e2e/scenarios/28-pilot-onboarding.mjs`.

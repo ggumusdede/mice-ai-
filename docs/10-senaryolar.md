@@ -271,6 +271,7 @@ Aynı tablo `e2e/SCENARIOS.md`'de de durur.
 | 21 | `scenarios/21-offline-pack.mjs` | v0.5 S-15 | saha "Çevrimdışı için indir" → depoda yalnız şifreli metin → çevrimdışı liste açılır ve aranır → yönetici iptal eder → çevrimiçi olunca paket silinir |
 | 25 | `scenarios/25-bonus-accountant.mjs` | v0.5 §20.9, §20.13 | yönetici `/prim`'de pay girer → tahsilat → Face ID onay (`vite preview`'da başsız WebAuthn başarısız olunca dev biyometri yöntemi `{ method: 'dev' }`, uygulamada yeni atlatma yok) → "Kesinleşti"; satışçı menü yok + API 403; mali müşavir 390 px Finans'a düşer, panel salt okuma, yazma 403 + denetim |
 | 27 | `scenarios/27-outbound-deposit.mjs` | v0.5 §20.11, docs/12 plan 5 | ABD'li tedarikçi: SWIFT bilgisi yokken ödeme talebi 409 → yönetici Tedarikçiler → "Ülke ve banka bilgisi"ne SWIFT/hesap/banka/alıcı girer → "Ödemeye hazır"; kapora gelmeden gerekçeli ödeme talebi → Face ID onay → `/kapora-istisnalari`'nda gerekçe + onaylayan, haftalık raporda özet satırı; 390 px yatay kaydırma yok; finans rolü 403 |
+| 28 | `scenarios/28-pilot-onboarding.mjs` | docs/15 §9 | Yönetici Kullanıcılar → "Kullanıcı davet et" → "Davet bekliyor"; davetli `/davet/:token`'da zayıf şifre reddedilir, güçlü şifreyle hesap açılır, Face ID adımı "Şimdilik geç"; bağlantı ikinci kez "zaten kullanıldı"; rooming formu altında KVKK aydınlatma metni: boşken nötr metin, kurala link girilince link |
 
 **Tarayıcı senaryolarıyla bulunan ve düzeltilen hatalar**
 

@@ -14,6 +14,7 @@
 //         worldmiceclub://auth/sso?code=… (system browser / ASWebAuthenticationSession / Custom Tabs + deep link; never a WebView).
 //  POST /api/auth/sso/exchange {code, verifier} → the normal session JWT (same token_version revocation, same 8 h TTL).
 //  Password login stays (rule passwordLoginEnabled); WebAuthn / device-key step-up for money approvals is unchanged.
+import { acceptInviteViaSso } from './invites.js';
 import { createHash, randomBytes } from 'node:crypto';
 import type { SsoProvider, User } from '@mice/shared';
 import type { AppDeps } from '../context.js';
@@ -152,9 +153,12 @@ export async function ssoCallback(deps: AppDeps, cfg: SsoConfig, p: SsoProvider,
     if (r.status !== 200 || !tok.id_token) throw new SsoError('token_exchange_failed', `status ${r.status}`);
     const email = verifiedEmail(p, c, decodeJwtPayload(tok.id_token), s.n, Math.floor(deps.now().getTime() / 1000));
     const found = await withoutTenant((db) => db.query('SELECT * FROM auth_lookup_user($1)', [email]).then((x) => x.rows[0]));
-    if (!found || !found.active) throw new SsoError('no_account');
+    // an invited user (inactive, link not used) accepts the invite by signing in with the same verified address (pilot)
+    if (!found) throw new SsoError('no_account');
     const code = `${found.tenant_id}.${randomBytes(24).toString('base64url')}`;
     await withTenant(found.tenant_id, { type: 'user', id: found.user_id }, async (db) => {
+      // first, so a deactivated account still answers no_account (a later refusal rolls the acceptance back)
+      if (!found.active && !(await acceptInviteViaSso(db, found.user_id, p, deps.now()))) throw new SsoError('no_account');
       const rules = await loadRules(db);
       if (!(rules.ssoProviders ?? []).includes(p)) throw new SsoError('provider_disabled');
       try {

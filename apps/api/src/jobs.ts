@@ -54,7 +54,7 @@ export async function runPostJobs(ctx: Ctx, now: Date, followupsDone: { type: st
   return out;
 }
 
-/** During an event, once per local day after 18:00: a 3-line summary draft for the customer (human sends) + admin notification. */
+/** During an event, once per local day after 18:00 (agency zone; "today" starts at local midnight, not the DB session zone): a 3-line summary draft for the customer (human sends) + admin notification. */
 async function dailySummaryDrafts(ctx: Ctx, now: Date): Promise<string[]> {
   const rules = await ctx.rules();
   const tz = rules.businessHours.timezone;
@@ -64,8 +64,9 @@ async function dailySummaryDrafts(ctx: Ctx, now: Date): Promise<string[]> {
   const { rows } = await ctx.db.query(
     `SELECT p.id, p.code, p.owner_id, c.contacts FROM projects p LEFT JOIN customers c ON c.id = p.customer_id
       WHERE p.outcome = 'won' AND p.start_date <= $1::date AND COALESCE(p.end_date, p.start_date) >= $1::date
-        AND NOT EXISTS (SELECT 1 FROM message_drafts m WHERE m.project_id = p.id AND m.kind = 'daily_summary' AND m.created_at >= $2::date)`,
-    [today, today]);
+        AND NOT EXISTS (SELECT 1 FROM message_drafts m WHERE m.project_id = p.id AND m.kind = 'daily_summary'
+                          AND m.created_at >= ($1::date)::timestamp AT TIME ZONE $2)`,
+    [today, tz]);
   const out: string[] = [];
   for (const p of rows) {
     const s = await dailySummary(ctx, p.id, now);

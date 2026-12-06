@@ -50,6 +50,9 @@ export interface V05BRules {
   /** §20.13: e-posta + şifre ile giriş acenta kuralıyla açık kalır (vars. açık). Kapalıyken yönetici yine şifreyle girebilir
    *  (IdP kesintisinde kilitlenmemek için) [Ürün kararı]. */
   passwordLoginEnabled: boolean;
+  /** KVKK aydınlatma metni linki (pilot, docs/15 §9 #9): rooming formu, müşteri teklif sayfası, tedarikçi portalı ve anket
+   *  sayfasında gösterilir. Boş → "Aydınlatma metni talep üzerine iletilir". Metni avukat onaylar [Doğrulanmalı]. */
+  kvkkNoticeUrl: string;
 }
 
 export const V05B_DEFAULT_RULES: V05BRules = {
@@ -79,6 +82,7 @@ export const V05B_DEFAULT_RULES: V05BRules = {
   halfDayEnd: '13:00',
   ssoProviders: ['google', 'microsoft'],
   passwordLoginEnabled: true,
+  kvkkNoticeUrl: '',
 };
 
 // ================================================================== §20.9 prim paneli

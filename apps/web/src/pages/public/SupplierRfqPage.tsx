@@ -55,6 +55,7 @@ export function SupplierRfqPage() {
 
   return (
     <PublicLayout
+      kvkk={{ kind: 'rfq', token }}
       agencyName={v.agencyName}
       title={t.publicPages.rfqTitle}
       subtitle={<><span className="mono">{v.projectCode}</span> · {v.supplierName}</>}

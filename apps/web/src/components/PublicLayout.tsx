@@ -1,8 +1,11 @@
 import type { ReactNode } from 'react';
 import { useT } from '../i18n';
+import { KvkkNotice } from './KvkkNotice';
+import type { KvkkPageKind } from '../api/pilotClient';
 
 /** Minimal layout for token pages (supplier / customer / guest) — agency branding, no app chrome. */
-export function PublicLayout({ agencyName, title, subtitle, children }: { agencyName?: string | null; title: string; subtitle?: ReactNode; children: ReactNode }) {
+/** `kvkk` → the agency's KVKK aydınlatma metni link in the footer (rooming, quote, supplier portal, survey). */
+export function PublicLayout({ agencyName, title, subtitle, children, kvkk }: { agencyName?: string | null; title: string; subtitle?: ReactNode; children: ReactNode; kvkk?: { kind: KvkkPageKind; token: string } }) {
   const t = useT();
   return (
     <div className="public">
@@ -17,7 +20,10 @@ export function PublicLayout({ agencyName, title, subtitle, children }: { agency
         {subtitle ? <div className="public__sub">{subtitle}</div> : null}
         {children}
       </main>
-      <footer className="public__foot">{t.publicPages.poweredBy}</footer>
+      <footer className="public__foot">
+        {kvkk ? <KvkkNotice kind={kvkk.kind} token={kvkk.token} /> : null}
+        {t.publicPages.poweredBy}
+      </footer>
     </div>
   );
 }

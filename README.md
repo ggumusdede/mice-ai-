@@ -229,24 +229,37 @@ node e2e/scenarios/05-stale-documents.mjs        # tek senaryo; VERBOSE=1 run-al
 ```bash
 cp .env.example .env      # en az: POSTGRES_PASSWORD, APP_DB_PASSWORD, JWT_SECRET (≥ 32 karakter), GUEST_DATA_KEY,
                           # PUBLIC_BASE_URL / CORS_ORIGIN / WEBAUTHN_ORIGIN / WEBAUTHN_RP_ID (gerçek alan adı), NODE_ENV=production
-docker compose up -d --build                  # db → migrate (tek seferlik) → api → web (:8080)
+docker compose up -d --build                  # db → migrate (tek seferlik) → api → web (127.0.0.1:8080, önünde Caddy / nginx)
 docker compose --profile worker up -d         # + worker (takipler, KVKK, özetler, e-posta yeniden deneme)
-docker compose run --rm api seed --reset      # yalnız demo ortamı
+# ÜRETİM: tek gerçek acenta + ilk yönetici (demo verisi yok, şifre yok; tek kullanımlık kurulum bağlantısı ekrana yazılır)
+docker compose run --rm bootstrap --agency "Acenta Adı" --admin-email ayse@acenta.com --admin-name "Ayşe Yılmaz" \
+  [--base-currency EUR|TRY|USD] [--iata yes|no] [--reissue-link]
+docker compose run --rm api seed --reset      # yalnız demo ortamı (ÜRETİMDE ASLA)
 ```
+
+Ekip üyeleri: Yönetim → Kullanıcılar → **Kullanıcı davet et** (`POST /api/users`, yalnız yönetici). Kullanıcı kabul edene
+kadar pasiftir; davet e-postası yöneticinin kendi adresinden gider; `/davet/:token` sayfasında şifre (güç kontrolü) ya da aynı
+e-postayla Google / Microsoft girişi; bağlantı tek kullanımlık, 72 saat, yalnız SHA-256 özeti saklanır. Ayrıntılı pilot kurulumu:
+`docs/15-pilot-kurulum-rehberi.md`.
+
+**Ortam:** `api` ve `worker` `.env`'in **tamamını** alır (`env_file`); `x-app-env` yalnız Docker'a özgü değerleri ezer
+(`DATABASE_URL` → `db`, `NODE_ENV=production`, `TZ=Europe/Istanbul`, owner şifresi boş). Zamanlanmış işler acenta saat dilimiyle
+(`businessHours.timezone`) hesaplanır. Üretimde `AI_PROVIDER=mock` veya boş `ANTHROPIC_API_KEY` → API açılışta `WARNING` logu.
 
 | Servis | İmaj | Not |
 |---|---|---|
 | `db` | `postgres:16-alpine` | `pgdata` volume; dışarı açılmaz |
 | `migrate` | `apps/api/Dockerfile` → `migrate` | **owner** bağlantısı (`MIGRATION_DATABASE_URL`), migration'lar + `ALTER ROLE mice_app PASSWORD` (`APP_DB_PASSWORD`) |
 | `api` | `apps/api/Dockerfile` → `serve` | Node 22 slim, `tsx`, root olmayan `node` kullanıcısı, salt okunur dosya sistemi, `HEALTHCHECK` → `/api/ready`, tini (sinyaller) |
-| `worker` | aynı imaj → `worker` | profil `worker`; SIGTERM'de mevcut turu bitirir |
+| `worker` | aynı imaj → `worker` | profil `worker`; SIGTERM'de mevcut turu bitirir; healthcheck `worker-health` (kalp atışı dosyası, `WORKER_STALE_SECONDS`) |
+| `bootstrap` | aynı imaj → `bootstrap` | profil `tools`, tek seferlik: acenta satırı için owner, gerisi `mice_app` |
 | `web` | `apps/web/Dockerfile` | `vite build` → nginx (unprivileged, :8080): SPA history fallback, `/api` → api, CSP + güvenlik başlıkları, `/assets/*` 1 yıl immutable, `index.html` / `sw.js` / manifest `no-cache` |
 
 **İki bağlantı dizesi (RLS, §3.8):**
 
 | | Rol | Kim kullanır |
 |---|---|---|
-| `MIGRATION_DATABASE_URL=postgres://postgres:<POSTGRES_PASSWORD>@db:5432/mice` | owner / süper kullanıcı | yalnız `migrate` servisi (ve `seed`, `scripts/backup.sh`) |
+| `MIGRATION_DATABASE_URL=postgres://postgres:<POSTGRES_PASSWORD>@db:5432/mice` | owner / süper kullanıcı | yalnız `migrate` ve `bootstrap` (yalnız `tenants` satırı) servisleri (ve `seed`) |
 | `DATABASE_URL=postgres://mice_app:<APP_DB_PASSWORD>@db:5432/mice` | `mice_app` (NOSUPERUSER, NOBYPASSRLS, DELETE yok) | `api`, `worker` — owner şifresi bu container'lara hiç verilmez |
 
 `mice_app` rolü 001 migration'ında `mice_app` şifresiyle oluşur; `migrate` adımı (`npm run migrate:deploy -w apps/api`,
@@ -265,6 +278,8 @@ gerçek istemci IP'sine göre çalışır.
 
 - `GET /api/health` — canlılık: `{ok, status, db: 'up'|'down', uptimeS}` (her zaman 200).
 - `GET /api/ready` — hazırlık: DB yanıt veriyor, imajdaki tüm migration'lar uygulanmış ve kapanış başlamamışsa 200, aksi 503.
+  `worker: {lastRunAt, ageSeconds, stale}` bilgi amaçlıdır (hazırlığı etkilemez).
+- `GET /api/health/worker` — worker'ın son acenta turu `WORKER_STALE_SECONDS` (vars. 900 sn / 3 × aralık) içinde değilse 503.
 - Log: Fastify/pino JSON (`LOG_LEVEL`); `Authorization`, `Cookie`, `X-Device`, `password` / `token` / `email` / `phone` /
   `fullName` alanları `[redacted]`, public link token'ları URL'de `[token]` (`src/logger.ts`). 5xx hatalar `error` seviyesinde
   yığınla loglanır; istek gövdeleri loglanmaz. `X-Request-Id` nginx'ten gelir.
@@ -318,6 +333,18 @@ Play dahili test, gizlilik etiketleri: [`docs/13-mobil-uygulama.md`](docs/13-mob
 
 ### Yedekleme / geri yükleme
 
+Docker kurulumu (önerilen): `pg_dump` `db` konteynerinde çalışır, port açmak gerekmez:
+
+```bash
+cd /opt/mice && scripts/backup-docker.sh [--dry-run | --list-expired]
+#  → $BACKUP_DIR/mice-<UTC>.dump.gz[.gpg] + .sha256; günlük BACKUP_DAILY_DAYS (35) gün + her ayın ilk yedeği
+#    BACKUP_MONTHLY_MONTHS (12) ay; BACKUP_GPG_RECIPIENT, BACKUP_OFFSITE_CMD (rclone / s3), BACKUP_ON_FAILURE_CMD
+# cron: 15 2 * * * cd /opt/mice && scripts/backup-docker.sh >> /var/log/mice-backup.log 2>&1
+scripts/restore-docker.sh /var/backups/mice/mice-<UTC>.dump.gz.gpg mice_restore     # canlı 'mice' hedefini reddeder
+```
+
+Docker dışı (yönetilen PostgreSQL / host'ta pg_dump):
+
 ```bash
 BACKUP_DATABASE_URL=postgres://postgres:…@host:5432/mice BACKUP_DIR=/backups BACKUP_RETENTION_DAYS=14 scripts/backup.sh
 #  → /backups/mice-<UTC>.dump (pg_dump custom, sıkıştırılmış) + .sha256, BACKUP_GPG_RECIPIENT ile şifreli; eskiler silinir
@@ -329,7 +356,7 @@ Geri yükleme **boş** bir veritabanına, owner rolüyle yapılır (script dolu 
 olduğundan yoksa oluşturulur; RLS politikaları, tetikleyiciler ve `mice_app` yetkileri dökümden gelir). Canlı DB'nin üzerine
 yazmayın: yanına geri yükleyin, `/api/ready` ve örnek kayıtlarla doğrulayın, sonra `DATABASE_URL`'i çevirin. Yönetilen
 PostgreSQL'de birincil yöntem sağlayıcının PITR'ıdır; mantıksal dökümler ikinci hat. Yedekler şifreli misafir PII içerir
-(KVKK): erişim kısıtlı, şifreli depoda, saklama süresiyle. Örnek cron: `15 2 * * * /opt/mice/scripts/backup.sh`.
+(KVKK): erişim kısıtlı, şifreli depoda, saklama süresiyle.
 
 ### CI (`.github/workflows/ci.yml`)
 
