@@ -52,6 +52,8 @@ Kaynak: [11-uzman-paneli.md](11-uzman-paneli.md) soruları S-01…S-26 + gelişt
 | V5-Q3 | Bölünmüş teklif kararı | **Her seçenek kendi maliyetine göre ayrı** değerlendirilir (biri tek para birimi, diğeri bölünmüş olabilir) | 05.12.2026 |
 | V5-Q4 | Ceza yansıtma önerisi | **Öneri yok** — sistem tedarikçi cezasını gösterir, müşteriye yansıtılacak tutarı yönetici yazar | 05.12.2026 |
 
+| V5-Q5 | Yeni teklifte varsayılan markup | **%15 hedeften başlar** (`targetMarkup`); kanal avantajı önerisi tek dokunuşla uygulanabilir | 06.12.2026 |
+
 ## Kapsam etkisi
 Panelin v0.5 tahmini (≈95–110 geliştirici-haftası) üç büyütmeyle artar: S-04 tam kongre (+≈15–25), S-16 GDS ile bilet kesimi (+≈15–20, lisans/sertifikasyon süresi hariç), S-19 acenta para birimi (+≈4–6). Önerilen sıralama `docs/11` §v0.5 tablosunda güncellenecek; GDS ve kongre kaydı için ayrı alt fazlar (v0.5-A çekirdek, v0.5-B kongre, v0.5-C bilet) önerilir.
 

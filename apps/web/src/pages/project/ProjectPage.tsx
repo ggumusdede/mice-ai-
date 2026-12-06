@@ -75,7 +75,7 @@ export function ProjectPage() {
               </span>
               {stepTimer.customerWaitMinutes ? <span className="timer__sub">{t.project.customerWait}: {businessDuration(stepTimer.customerWaitMinutes)}</span> : null}
             </div>
-            {project.outcome === 'open' && project.step >= 3 ? (
+            {project.outcome === 'open' && !!project.quoteSentAt ? (
               <div className="row">
                 <Button variant="secondary" size="sm" icon="check" onClick={() => setOutcomeOpen('won')}>{t.project.won}</Button>
                 <Button variant="secondary" size="sm" icon="x" onClick={() => setOutcomeOpen('lost')}>{t.project.lost}</Button>

@@ -49,6 +49,8 @@ export function ProgramCard() {
   const res = useApi(() => v05bApi.program(pid), [pid]);
   const canEdit = !!user && ['admin', 'clerk_sales', 'clerk_ops'].includes(user.role);
   const [f, setF] = useState({ day: detail.project.startDate ?? '', start: '09:00', end: '10:00', title: '', room: '', personId: '' });
+  const [adding, setAdding] = useState(false);
+  const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
   const [person, setPerson] = useState({ fullName: '', role: 'speaker', itemId: '' });
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -76,7 +78,14 @@ export function ProgramCard() {
             {active.filter((s) => s.day === d).map((s) => (
               <li key={s.id} className="row-wrap" style={{ justifyContent: 'space-between' }}>
                 <span>{s.start}–{s.end}{s.agencyTime ? <span className="muted small"> (ofis {s.agencyTime.start}–{s.agencyTime.end}{s.agencyTime.dayShift ? `, ${s.agencyTime.dayShift > 0 ? 'ertesi gün' : 'önceki gün'}` : ''})</span> : null} · {s.title}{s.room ? ` · ${s.room}` : ''}{s.personIds.length ? <span className="muted"> · {s.personIds.map(nameOf).join(', ')}</span> : null}</span>
-                {canEdit ? <Button variant="ghost" size="sm" onClick={() => void run(() => v05bApi.patchSession(s.id, { status: 'cancelled' }), 'Oturum iptal edildi')}>İptal</Button> : null}
+                {canEdit && confirmCancel !== s.id ? <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(s.id)}>Oturumu iptal et</Button> : null}
+                {canEdit && confirmCancel === s.id ? (
+                  <span className="row-wrap" role="group" aria-label="İptal onayı">
+                    <span className="small">“{s.title}” iptal edilsin mi?</span>
+                    <Button variant="danger" size="sm" onClick={() => { setConfirmCancel(null); void run(() => v05bApi.patchSession(s.id, { status: 'cancelled' }), 'Oturum iptal edildi'); }}>Evet, iptal et</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(null)}>Vazgeç</Button>
+                  </span>
+                ) : null}
               </li>
             ))}
           </ul>
@@ -85,7 +94,8 @@ export function ProgramCard() {
       {v.warnings.length ? <Callout tone="warning" icon="alert">{v.warnings.map((w) => <div key={w.code + (w.sessionId ?? w.personId ?? '')}>{w.message}</div>)}</Callout> : null}
       {canEdit ? (
         <>
-          <div className="stack" style={{ gap: 8 }}>
+          {!adding ? <Button variant="secondary" icon="plus" onClick={() => setAdding(true)}>Oturum ekle</Button> : null}
+          {adding ? <div className="stack" style={{ gap: 8 }}>
             <div className="row-wrap">
               <label className="field"><span className="field__label">Gün</span><input className="input" type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
               <label className="field"><span className="field__label">Başlangıç</span><input className="input" type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
@@ -105,8 +115,10 @@ export function ProgramCard() {
             <Button busy={busy} disabled={!f.day || !f.title.trim()} onClick={() => void run(async () => {
               await v05bApi.addSession(pid, { day: f.day, start: f.start, end: f.end, title: f.title.trim(), room: f.room.trim() || undefined, personIds: f.personId ? [f.personId] : [] });
               setF({ ...f, title: '' });
-            }, 'Oturum eklendi')}>Oturum ekle</Button>
-          </div>
+              setAdding(false);
+            }, 'Oturum eklendi')}>Oturumu kaydet</Button>
+            <Button variant="ghost" onClick={() => setAdding(false)}>Vazgeç</Button>
+          </div> : null}
           <details>
             <summary className="small">Konuşmacılar ({people.length})</summary>
             <ul className="plain-list">

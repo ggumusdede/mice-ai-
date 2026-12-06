@@ -47,11 +47,13 @@ await scenario('26-sso-programme', async () => {
   await step('Ops adds an hour-by-hour session in the Operations tab', async () => {
     await ops.goto(`${BASE}/projeler/${p.projectId}/operations`);
     const card = ops.locator('.card', { hasText: 'Program (saat saat)' });
+    // the add form is collapsed behind one button (UX: advanced fields folded)
+    await card.getByRole('button', { name: 'Oturum ekle', exact: true }).click();
     await card.getByLabel('Gün').fill(proj.startDate);
     await card.getByLabel('Başlangıç').fill('09:30');
     await card.getByLabel('Bitiş').fill('10:15');
     await card.getByLabel('Oturum başlığı').fill(`Açılış ${RUN}`);
-    await card.getByRole('button', { name: 'Oturum ekle' }).click();
+    await card.getByRole('button', { name: 'Oturumu kaydet' }).click();
     await card.getByText(`09:30–10:15 · Açılış ${RUN}`).waitFor();
     await shot(ops, 'program', true);
   });

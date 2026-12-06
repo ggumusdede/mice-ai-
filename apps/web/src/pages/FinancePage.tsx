@@ -2,7 +2,7 @@
 // (matched / suggested / unmatched, manual match), approved payments to mark paid, commissions reconciliation, Mikro export and —
 // for the admin — the unreflected price differences (field extras not passed on to the customer). The system never moves money.
 import { Link } from 'react-router-dom';
-import { useMemo, useState } from 'react';
+import { createContext, useContext, useMemo, useState } from 'react';
 import type { BankStatementImportResult, BankTransaction, FinanceEntry } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
@@ -24,12 +24,16 @@ export function FinancePage() {
   const entries = useApi(() => api.finance.entries(), []);
   const kindLabel = (e: FinanceEntry) => t.financeKind[e.kind] ?? e.kind;
 
-  if (user && !['admin', 'finance'].includes(user.role)) {
+  // v0.5 §20.13: the read-only accountant sees the page too — every write control is hidden (API refuses writes anyway)
+  const readOnly = user?.role === 'accountant';
+  if (user && !['admin', 'finance', 'accountant'].includes(user.role)) {
     return <div className="page"><PageHeader title={t.finance.pageTitle} /><Callout tone="warning" icon="shield">{t.admin.adminOnly}</Callout></div>;
   }
   return (
+    <ReadOnlyCtx.Provider value={readOnly}>
     <div className="page finance-page">
-      <PageHeader title={t.finance.pageTitle} subtitle={t.finance.pageSubtitle} actions={isAdmin ? <Link to="/kapora-istisnalari" className="btn btn--ghost btn--sm">Kapora önce istisnaları</Link> : undefined} />
+      {readOnly ? <Callout tone="neutral" icon="shield">Salt okuma: mali müşavir görünümü — değişiklik yapılamaz.</Callout> : null}
+      <PageHeader title={t.finance.pageTitle} subtitle={t.finance.pageSubtitle} actions={isAdmin || readOnly ? <Link to="/kapora-istisnalari" className="btn btn--ghost btn--sm">Kapora önce istisnaları</Link> : undefined} />
       <div className="stack stack--lg">
         <BankCard entries={entries.data ?? []} kindLabel={kindLabel} onChanged={() => void entries.reload()} />
         <div className="grid-2 grid-2--top">
@@ -37,17 +41,21 @@ export function FinancePage() {
           <MikroCard />
         </div>
         <Commissions entries={entries.data} onChanged={(n) => entries.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x)))} />
-        {isAdmin ? <UnreflectedCard /> : null}
+        {isAdmin || readOnly ? <UnreflectedCard /> : null}
       </div>
     </div>
+    </ReadOnlyCtx.Provider>
   );
 }
+
+const ReadOnlyCtx = createContext(false);
 
 function BankCard({ entries, kindLabel, onChanged }: { entries: FinanceEntry[]; kindLabel: (e: FinanceEntry) => string; onChanged: () => void }) {
   const t = useT();
   const toast = useToast();
   const [filter, setFilter] = useState<TxFilter>('all');
   const txs = useApi(() => api.finance.bankTransactions(), []);
+  const readOnly = useContext(ReadOnlyCtx);
   const [summary, setSummary] = useState<BankStatementImportResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -71,7 +79,7 @@ function BankCard({ entries, kindLabel, onChanged }: { entries: FinanceEntry[]; 
   };
 
   return (
-    <Card title={t.finance.bank} padded={false} actions={<FilePicker label={busy ? t.common.loading : t.finance.uploadStatement} accept=".csv,.txt,.xlsx" disabled={busy} onFile={(f) => void upload(f)} />}>
+    <Card title={t.finance.bank} padded={false} actions={readOnly ? undefined : <FilePicker label={busy ? t.common.loading : t.finance.uploadStatement} accept=".csv,.txt,.xlsx" disabled={busy} onFile={(f) => void upload(f)} />}>
       <div className="card--padded stack">
         <p className="muted small">{t.finance.statementHint}</p>
         <InlineError message={error} />
@@ -125,7 +133,7 @@ function BankCard({ entries, kindLabel, onChanged }: { entries: FinanceEntry[]; 
                     </td>
                     <td>
                       {m ? <div className="small">{entryLabel(m, kindLabel(m))}</div> : null}
-                      {x.status !== 'matched' ? (
+                      {x.status !== 'matched' && !readOnly ? (
                         <ManualMatchAction tx={x} entries={entries} kindLabel={kindLabel} onDone={(n) => {
                           txs.setData((p) => (p ?? []).map((y) => (y.id === n.id ? n : y)));
                           onChanged();
@@ -147,6 +155,7 @@ function BankCard({ entries, kindLabel, onChanged }: { entries: FinanceEntry[]; 
 function ApprovedPayments({ entries, loading, error, onChanged }: { entries: FinanceEntry[] | undefined; loading: boolean; error: unknown; onChanged: (e: FinanceEntry) => void }) {
   const t = useT();
   const toast = useToast();
+  const readOnlyAny = useContext(ReadOnlyCtx);
   const approved = (entries ?? []).filter((e) => ['payable', 'supplier_invoice'].includes(e.kind) && e.status === 'approved');
   return (
     <Card title={t.finance.approvedPayments}>
@@ -160,7 +169,7 @@ function ApprovedPayments({ entries, loading, error, onChanged }: { entries: Fin
               <div>{e.invoiceNo ?? e.reference ?? t.financeKind[e.kind]} <span className="muted small">· {t.financeKind[e.kind]}</span></div>
               <div className="muted small">{moneyDetail(e.amount, e.currency)}{e.dueDate ? ` · ${t.finance.dueDate} ${date(e.dueDate)}` : ''}</div>
             </div>
-            <MarkPaidAction entry={e} onDone={(n) => { onChanged(n); toast(t.finance.markedPaid); }} />
+            {readOnlyAny ? null : <MarkPaidAction entry={e} onDone={(n) => { onChanged(n); toast(t.finance.markedPaid); }} />}
           </li>
         ))}
       </ul>
@@ -203,6 +212,7 @@ function MikroCard() {
 function Commissions({ entries, onChanged }: { entries: FinanceEntry[] | undefined; onChanged: (e: FinanceEntry) => void }) {
   const t = useT();
   const toast = useToast();
+  const readOnlyAny = useContext(ReadOnlyCtx);
   const list = (entries ?? []).filter((e) => e.kind === 'commission');
   return (
     <Card title={t.finance.commissions} padded={false}>
@@ -219,7 +229,7 @@ function Commissions({ entries, onChanged }: { entries: FinanceEntry[] | undefin
                   <td>{e.invoiceNo ?? '—'}</td>
                   <td className="num">{moneyDetail(e.amount, e.currency)}</td>
                   <td><Pill tone={e.status === 'matched' ? 'success' : 'accent'}>{e.status === 'matched' ? t.finance.reconciled : t.financeStatus[e.status] ?? e.status}</Pill></td>
-                  <td>{e.status === 'open' ? <ReconcileAction entry={e} onDone={(n) => { onChanged(n); toast(t.finance.reconciled); }} /> : null}</td>
+                  <td>{e.status === 'open' && !readOnlyAny ? <ReconcileAction entry={e} onDone={(n) => { onChanged(n); toast(t.finance.reconciled); }} /> : null}</td>
                 </tr>
               ))}
             </tbody>

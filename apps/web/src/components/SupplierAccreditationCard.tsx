@@ -8,7 +8,8 @@ import { v5 } from '../i18n/v05a';
 import { Button, Callout, Card, TextInput } from './ui';
 import { useToast } from './Toast';
 
-const FIELDS = ['taxOffice', 'invoiceTitle', 'invoiceAddress', 'iban', 'contactPhone', 'contactEmail', 'signatoryName', 'signatoryTitle'] as const;
+// v0.5-C: IBAN / SWIFT are entered in ONE place — the "Ülke ve banka bilgisi" card (SupplierBankingCard); shown read-only here
+const FIELDS = ['taxOffice', 'invoiceTitle', 'invoiceAddress', 'contactPhone', 'contactEmail', 'signatoryName', 'signatoryTitle'] as const;
 
 export function SupplierAccreditationCard({ supplier, onSaved, onClose }: { supplier: Supplier; onSaved: (s: Supplier) => void; onClose: () => void }) {
   const toast = useToast();
@@ -30,8 +31,13 @@ export function SupplierAccreditationCard({ supplier, onSaved, onClose }: { supp
       ) : null}
       <div className="grid-2">
         <TextInput label="VKN" value={taxNumber} onChange={(e) => setTaxNumber(e.target.value)} />
+        <div className="field">
+          <span className="field__label">{v5.supplier.iban}</span>
+          <span className="small" data-testid="accreditation-iban">{supplier.iban || supplier.swiftBic ? <span className="mono">{supplier.iban ?? `SWIFT ${supplier.swiftBic}`}</span> : <span className="muted">Girilmedi</span>}
+            <span className="muted"> · aşağıdaki "Ülke ve banka bilgisi" kartından değiştirilir</span></span>
+        </div>
         {FIELDS.map((k) => (
-          <TextInput key={k} label={v5.supplier[k]} hint={k === 'iban' ? v5.supplier.ibanHint : undefined} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} />
+          <TextInput key={k} label={v5.supplier[k]} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} />
         ))}
       </div>
       <div className="row-end">

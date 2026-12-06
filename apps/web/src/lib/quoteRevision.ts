@@ -11,7 +11,9 @@ export function offersForItem(item: ServiceItemDetail) {
     .sort((a, b) => a.normalized.totalNetExVatEur - b.normalized.totalNetExVatEur);
 }
 
-export function initialLine(item: ServiceItemDetail, rank: number): BuilderLine {
+/** New lines start at the agency's markup target (owner decision 06.12.2026, rule `targetMarkup`, default 15%) so a fresh
+ *  quote opens green; the channel-advantage suggestion stays available as a one-tap hint. */
+export function initialLine(item: ServiceItemDetail, rank: number, defaultMarkup = 0.15): BuilderLine {
   const evs = offersForItem(item);
   const chosen = rank === 0 ? evs.find((e) => e.offerId === item.selectedOfferId) ?? evs[0] : evs[rank] ?? evs[0];
   return {
@@ -19,7 +21,7 @@ export function initialLine(item: ServiceItemDetail, rank: number): BuilderLine 
     include: true,
     offerId: item.valueAdd ? null : chosen?.offerId ?? null,
     costEur: item.valueAdd ? 0 : chosen?.normalized.totalNetExVatEur ?? 0,
-    markup: chosen?.suggestedMarkup ?? 0.1,
+    markup: defaultMarkup,
     valueAdd: item.valueAdd,
     quantity: item.quantity,
     unitPriceEur: item.valueAdd ? 0 : undefined,

@@ -107,7 +107,7 @@ export function SuppliersPage() {
         </Card>
       ) : null}
       {selected ? <SupplierAccreditationCard key={selected.id} supplier={selected} onClose={() => setSelected(null)} onSaved={(n) => { res.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x))); setSelected(n); }} /> : null}
-      {selected ? <SupplierBankingCard key={`bank-${selected.id}`} supplier={selected} onSaved={() => void res.reload()} /> : null}
+      {selected ? <SupplierBankingCard key={`bank-${selected.id}`} supplier={selected} onSaved={async () => { const n = await api.suppliers.patch(selected.id, {}); res.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x))); setSelected(n); }} /> : null}
       {res.data?.length ? <ContractRatesCard suppliers={res.data} canEdit={isAdmin} /> : null}
     </div>
   );

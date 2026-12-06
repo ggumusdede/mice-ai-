@@ -199,6 +199,19 @@ export function RulesPage() {
               <option value="tcmb_banknote_selling">TCMB efektif satış</option>
             </select>
           </label>
+          <label className={`field ${changed.includes('fieldExtraComplianceDefault') ? 'field--changed' : ''}`}>
+            <span className="field__label">Müşteri uyum kuralı ihlalinde saha ekstrası</span>
+            <select className="input select" disabled={!isAdmin} value={rules.fieldExtraComplianceDefault ?? 'warn'}
+              onChange={(e) => setRules({ ...rules, fieldExtraComplianceDefault: e.target.value as TenantRules['fieldExtraComplianceDefault'] })}>
+              <option value="warn">Uyar, kaydı al (varsayılan)</option>
+              <option value="block">Engelle</option>
+            </select>
+          </label>
+          <label className={`row ${changed.includes('showAgencyTimeForForeignEvents') ? 'field--changed' : ''}`}>
+            <input type="checkbox" disabled={!isAdmin} checked={rules.showAgencyTimeForForeignEvents !== false}
+              onChange={(e) => setRules({ ...rules, showAgencyTimeForForeignEvents: e.target.checked })} />
+            <span><strong>Yurt dışı etkinliklerde ofis saatini de göster</strong><br /><span className="muted small">Program ve görevlerde etkinlik yerel saatinin yanında Türkiye saati (varsayılan: açık).</span></span>
+          </label>
         </div>
       </Card>
 

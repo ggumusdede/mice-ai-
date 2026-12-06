@@ -94,7 +94,7 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
   const [options, setOptions] = useState<OptionState[]>(() => {
     if (revising) return prefillFromQuote(items, revising);
     const n = Math.max(DEFAULT_RULES.quoteOptionsMin, Math.min(DEFAULT_RULES.quoteOptionsMax, Math.max(...items.map((i) => offersForItem(i).length), 1)));
-    return Array.from({ length: Math.min(n, DEFAULT_RULES.quoteOptionsMin) }, (_, k) => ({ title: `Seçenek ${k + 1}`, lines: items.map((i) => initialLine(i, k)) }));
+    return Array.from({ length: Math.min(n, DEFAULT_RULES.quoteOptionsMin) }, (_, k) => ({ title: `Seçenek ${k + 1}`, lines: items.map((i) => initialLine(i, k, rules.targetMarkup)) }));
   });
   const [overrideReason, setOverrideReason] = useState(revising?.markupReason ?? '');
   // v0.5 S-07 kur politikası: defaults come from the server (rate source/date, validity = option date, rule buffer); only what the
@@ -180,7 +180,7 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
             </select>
           </label>
           {options.length < DEFAULT_RULES.quoteOptionsMax ? (
-            <Button size="sm" variant="secondary" icon="plus" onClick={() => setOptions((os) => [...os, { title: `Seçenek ${os.length + 1}`, lines: items.map((i) => initialLine(i, os.length)) }])}>
+            <Button size="sm" variant="secondary" icon="plus" onClick={() => setOptions((os) => [...os, { title: `Seçenek ${os.length + 1}`, lines: items.map((i) => initialLine(i, os.length, rules.targetMarkup)) }])}>
               {t.quote.addOption}
             </Button>
           ) : null}
@@ -233,7 +233,7 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
                             <span className="small muted">{t.quote.offer}</span>
                             <select className="input select input--sm" value={l.offerId ?? ''} onChange={(e) => {
                               const nev = evs.find((x) => x.offerId === e.target.value);
-                              setLine(oi, li, { offerId: e.target.value, costEur: nev?.normalized.totalNetExVatEur ?? 0, markup: nev?.suggestedMarkup ?? l.markup });
+                              setLine(oi, li, { offerId: e.target.value, costEur: nev?.normalized.totalNetExVatEur ?? 0, markup: l.markup });
                             }}>
                               {evs.map((x) => (
                                 <option key={x.offerId} value={x.offerId}>

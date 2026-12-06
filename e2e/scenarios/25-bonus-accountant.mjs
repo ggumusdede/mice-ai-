@@ -61,6 +61,11 @@ await scenario('25-bonus-accountant', async () => {
     const mm = await newPage('accountant', true);
     await login(mm, email);
     await mm.waitForURL((u) => u.pathname === '/finans');
+    // the finance page itself is readable (not the "yalnızca yönetici" wall) and shows no write controls
+    await mm.getByText('Salt okuma: mali müşavir görünümü').waitFor();
+    await mm.getByRole('heading', { name: 'Banka ekstresi' }).first().waitFor();
+    expect(await mm.getByText('Bu bölüm yalnızca yönetici içindir.').count() === 0, 'accountant is not shown the admin-only wall');
+    expect(await mm.getByText('Ekstre yükle (CSV / XLSX)').count() === 0, 'no statement upload for the accountant');
     await mm.goto(`${BASE}/prim`);
     await mm.getByText('Salt okuma — mali müşavir görünümü').waitFor();
     await mm.locator(`[data-project="${p.code}"]`).getByText('Kesinleşti').waitFor();
