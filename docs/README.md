@@ -36,6 +36,7 @@ Dokümanlar repodaki kod sözleşmesine dayanır:
 | 13 | [Mağaza uygulaması](13-mobil-uygulama.md) | §15, §18.1, v0.5 M-1 | Capacitor (iOS / Android): cihaz anahtarıyla Face ID, APNs / FCM, derin linkler, derleme, imza, TestFlight / Play, gizlilik etiketleri, inceleme riskleri |
 | 11 | [Uzman paneli](11-uzman-paneli.md) | PRD v0.5 hazırlığı, 10 hedef | 6 komitenin genel kurulu: birleştirilmiş kararlar (K-01…K-54), v0.5 kapsamı, ürün sahibine sorular (S-01…S-26), ana çatı çelişkileri; komite raporları `panel/` |
 | 12 | [v0.5 kararları](12-v05-kararlar.md) | Uzman paneli S-01…S-26 | Ürün sahibinin anket cevapları; ana çatı 7 (para birimi) değişikliği; kapsam etkisi |
+| 15 | [Pilot kurulum rehberi](15-pilot-kurulum-rehberi.md) | Dağıtım, pilot | Tek acenta pilotu için sunucu, `.env`, HTTPS (Caddy), ilk çalıştırma, yedek / izleme, 2 haftalık pilot planı, güvenlik kontrol listesi ve eksikler |
 
 Ayrıca: güvenlik incelemesi ve kalan risklerin düzeltilmesi (G-01 … G-21, ürün kararı varsayılanları) — bkz. [09-guvenlik-incelemesi.md](09-guvenlik-incelemesi.md); üretim hazırlığı (Docker/CI) — bkz. ilgili repo dosyaları.
 İş senaryoları kataloğu (102 API senaryosu, PRD § bazında, yeni PRD sürümleriyle genişler) — bkz. [10-senaryolar.md](10-senaryolar.md).
