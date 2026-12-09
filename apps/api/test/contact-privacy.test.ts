@@ -62,8 +62,9 @@ describe('K-1 masked lists vs admin', () => {
 
     const sup = await clerk.get('/api/suppliers');
     const moda = sup.body.items.find((x: any) => x.id === t.suppliers.moda);
-    expect(moda.piiMasked).toBe(true);
-    expect(moda.email).toContain('***');
+    // K-1 owner answer 09.12.2026: supplier contact data is visible to all staff (only bulk export is restricted)
+    expect(moda.piiMasked).toBe(false);
+    expect(moda.email).not.toContain('***');
     const supA = (await admin.get('/api/suppliers')).body.items.find((x: any) => x.id === t.suppliers.moda);
     expect(supA.email).not.toContain('***');
   });
@@ -109,24 +110,24 @@ describe('K-1 masked lists vs admin', () => {
 
 describe('K-1 "Göster" — denetimli, günlük sınır', () => {
   it('a reveal returns clear values and is logged (who / what / when); over the daily limit → 429', async () => {
-    expect((await admin.patch('/api/rules', { contactRevealDailyLimit: 2, reason: 'test' })).status).toBe(200);
+    expect((await admin.patch('/api/rules', { contactRevealDailyLimit: 1, reason: 'test' })).status).toBe(200);
     const me0 = (await ops.get('/api/privacy/me')).body;
-    expect(me0).toMatchObject({ isAdmin: false, canExport: false, revealDailyLimit: 2, revealsUsedToday: 0 });
+    expect(me0).toMatchObject({ isAdmin: false, canExport: false, revealDailyLimit: 1, revealsUsedToday: 0 });
 
     const r1 = await ops.post('/api/privacy/reveal', { kind: 'customer', id: t.customers.new });
     expect(r1.status).toBe(200);
     expect(r1.body.values.contacts[0].email).toBe(selin());
-    expect(r1.body.remainingToday).toBe(1);
+    expect(r1.body.remainingToday).toBe(0);
     const r2 = await ops.post('/api/privacy/reveal', { kind: 'supplier', id: t.suppliers.moda });
     expect(r2.status).toBe(200);
-    expect(r2.body.values.email).toMatch(/@/);
+    expect(r2.body.values.email).toMatch(/@/); // supplier: always visible, does not use up the daily limit
     const r3 = await ops.post('/api/privacy/reveal', { kind: 'customer', id: t.customers.trusted });
     expect(r3.status).toBe(429);
     expect(r3.body.error.code).toBe('REVEAL_LIMIT_REACHED');
 
     const log = (await admin.get('/api/privacy/access-log')).body.items.filter((l: any) => l.userId === t.users.ops.id && l.action === 'reveal');
-    expect(log.map((l: any) => [l.recordKind, l.recordId])).toEqual(expect.arrayContaining([['customer', t.customers.new], ['supplier', t.suppliers.moda]]));
-    expect(log).toHaveLength(2);
+    expect(log.map((l: any) => [l.recordKind, l.recordId])).toEqual(expect.arrayContaining([['customer', t.customers.new]]));
+    expect(log.filter((l: any) => l.recordKind === 'customer')).toHaveLength(1);
     expect(log[0].at).toBeTruthy();
     // the log holds no revealed value
     const raw = await ownerSql(`SELECT detail::text AS d FROM contact_access_log WHERE tenant_id = $1`, [t.tenantId]);
@@ -205,7 +206,7 @@ describe('K-1 kendi projeleri (D-2 ekip) — "Göster" gerekmez', () => {
     expect(cc.find((x: any) => x.id === t.customers.new).piiMasked).toBe(true);
     const sup = (await clerk.get('/api/suppliers')).body.items;
     expect(sup.find((x: any) => x.id === t.suppliers.moda).piiMasked).toBe(false);
-    expect(sup.find((x: any) => x.id === t.suppliers.bomonti).piiMasked).toBe(true);
+    expect(sup.find((x: any) => x.id === t.suppliers.bomonti).piiMasked).toBe(false); // suppliers are never masked (K-1)
     const pd = await clerk.get(`/api/projects/${q.projectId}`);
     expect(JSON.stringify(pd.body)).not.toMatch(/\*\*\*@ege-oto/);
 

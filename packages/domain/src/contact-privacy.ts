@@ -92,7 +92,8 @@ export interface ContactViewer {
 export function contactVisibleUnmasked(viewer: ContactViewer, rec: { customerId?: string | null; supplierId?: string | null }): boolean {
   if (viewer.isAdmin) return true;
   if (rec.customerId && viewer.customerIds.has(rec.customerId)) return true;
-  if (rec.supplierId && viewer.supplierIds.has(rec.supplierId)) return true;
+  // K-1 (09.12.2026, owner): supplier contact data is plain and visible to all staff; only bulk export stays admin / granted.
+  if (rec.supplierId) return true;
   return false;
 }
 
