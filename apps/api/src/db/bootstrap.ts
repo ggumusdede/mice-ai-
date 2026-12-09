@@ -8,7 +8,8 @@ import { migrate } from './migrate.js';
 export async function bootstrap(env: Record<string, string | undefined> = process.env, log: (s: string) => void = console.log): Promise<void> {
   // only the owner connection is needed here (no JWT / data keys: the migrate container never gets the app secrets)
   const url = env.MIGRATION_DATABASE_URL ?? 'postgres://postgres@localhost:5432/mice';
-  const applied = await migrate(url, { log });
+  // v0.6 K-1: with GUEST_DATA_KEY the customer contact backfill runs here; without it the worker does it at start
+  const applied = await migrate(url, { log, dataKey: env.GUEST_DATA_KEY || undefined });
   log(applied.length ? `applied ${applied.length} migration(s)` : 'database is up to date');
   if (env.APP_DB_PASSWORD) {
     const c = new pg.Client({ connectionString: url });

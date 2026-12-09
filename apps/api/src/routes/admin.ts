@@ -1,6 +1,7 @@
 // Phase B staff routes — Adım 8 closing, §16.6 weekly report, admin (rules / users / delegations / checklist). §17.1:
 // rule, threshold and authority changes stay with the Admin (never a delegate, never AI).
 import type { FastifyInstance } from 'fastify';
+import { setBulkDataAccess } from '../services/contact-privacy.js';
 import { z } from 'zod';
 import { AUTHORITY_LEVELS, DEFAULT_RULES, FINANCE_EDITABLE_RULE_KEYS, isValidKvkkNoticeUrl, ROLES, type TenantRules } from '@mice/shared';
 import { inviteUser } from '../services/invites.js';
@@ -135,6 +136,8 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
       languages: z.array(z.enum(['tr', 'en', 'ru'])).optional(),
       // PRD v0.5 §20.5 / P-2: admin grants "approves own negotiation drafts"
       canApproveNegotiation: z.boolean().optional(),
+      // v0.6 K-1: admin grants a time-limited "toplu veri erişimi" (list export); null revokes (audited, contact_access_log)
+      bulkDataAccessUntil: z.string().datetime({ offset: true }).nullable().optional(),
     }), req.body);
     return asUser(req, async (ctx) => {
       assertAdminHuman(ctx);
@@ -143,6 +146,7 @@ export async function adminRoutes(app: FastifyInstance): Promise<void> {
         await (await import('../services/v05-rules-a.js')).setNegotiationAuthority(ctx, id, body.canApproveNegotiation, ctx.user!.id);
       }
       if (!cur) throw notFound('Kullanıcı');
+      if (body.bulkDataAccessUntil !== undefined) await setBulkDataAccess(ctx, id, body.bulkDataAccessUntil);
       if (body.active === true && cur.password_hash === PENDING_PASSWORD_HASH) throw conflict('Kullanıcı daveti henüz kabul etmedi; davet bağlantısını yeniden gönderin', 'INVITE_PENDING');
       if (id === ctx.user!.id && ((body.role && body.role !== 'admin') || body.active === false)) throw conflict('Yönetici kendi rolünü düşüremez / kendini pasife alamaz', 'SELF_DEMOTION');
       // G-17: a role / authority / signing / active change ends the user's existing sessions (token_version + 1)

@@ -9,6 +9,8 @@ import { Button, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, Select, T
 import { CustomerRelations } from '../../components/CustomerRelations';
 import { v5 } from '../../i18n/v05a';
 import { ComplianceRulesEditor, CustomerDocuments } from '../../components/CustomerCorporate';
+import { ExportButtons, MaskedPill, RevealButton, usePrivacyStatus } from '../../components/ContactPrivacy';
+import { pv } from '../../i18n/v06privacy';
 
 /** §17.2 default for a new customer: signed approval or PO, no deposit. */
 const DEFAULT_CUSTOMER_RULES: CustomerRules = {
@@ -19,11 +21,17 @@ export function CustomersPage() {
   const t = useT();
   const res = useApi(() => api.customers.list(), []);
   const [editing, setEditing] = useState<Customer | 'new' | null>(null);
+  const privacy = usePrivacyStatus();
+  const masking = !!privacy.data && !privacy.data.isAdmin;
   if (res.error && !res.data) return <ErrorBox error={res.error} onRetry={() => void res.reload()} />;
   if (!res.data) return <Loading />;
   return (
     <div className="stack stack--lg">
-      <div className="row-end"><Button variant="secondary" icon="plus" onClick={() => setEditing('new')}>{t.admin.newCustomer}</Button></div>
+      <div className="row-end">
+        <ExportButtons list="customers" status={privacy.data} />
+        <Button variant="secondary" icon="plus" onClick={() => setEditing('new')}>{t.admin.newCustomer}</Button>
+      </div>
+      {masking ? <p className="muted small">{pv.maskedHint} {pv.copyNote}</p> : null}
       {editing ? (
         <CustomerEditor
           key={editing === 'new' ? 'new' : editing.id}
@@ -37,12 +45,13 @@ export function CustomersPage() {
       ) : null}
       <CustomerRelations />
       <Card title={t.admin.customers} padded={false}>
-        <div className="table-wrap">
+        <div className={`table-wrap ${masking ? 'pii-list' : ''}`}>
           <table className="table table--hover">
             <thead>
               <tr>
                 <th scope="col">{t.common.name}</th>
                 <th scope="col">{t.admin.shortCode}</th>
+                <th scope="col">{pv.contacts.col.email}</th>
                 <th scope="col">{t.admin.firmApproval}</th>
                 <th scope="col">{t.admin.depositRate}</th>
                 <th scope="col">{t.admin.perCustomerRules}</th>
@@ -53,6 +62,10 @@ export function CustomersPage() {
                 <tr key={c.id} className="is-clickable" onClick={() => setEditing(c)}>
                   <td><button type="button" className="link-btn strong" onClick={(e) => { e.stopPropagation(); setEditing(c); }}>{c.name}</button></td>
                   <td className="mono">{c.shortCode}</td>
+                  <td className="small">
+                    {[c.contacts[0]?.name, c.contacts[0]?.email ?? c.email, c.contacts[0]?.phone ?? c.phone].filter(Boolean).join(' · ') || '—'}
+                    {c.piiMasked ? <> <MaskedPill /> <RevealButton kind="customer" id={c.id} name={c.name} /></> : null}
+                  </td>
                   <td>{c.rules.firmApproval === 'online' ? <Pill tone="success">{t.admin.firmOnline}</Pill> : <Pill tone="warning">{t.admin.firmSigned}</Pill>}</td>
                   <td>{pct(c.rules.depositRate, 0)}</td>
                   <td className="small">

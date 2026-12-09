@@ -19,6 +19,7 @@ import { amendContract, compareContract, createContract, getContractRow, listCon
 import { editDraft, getDraftRow, listDrafts, sendDraft } from '../services/drafts.js';
 import { getDocumentFile, latestDocumentFor, listDocuments, regenerateDocument } from '../services/documents.js';
 import { mapContract, mapSupplier, mapTask } from '../lib/mappers.js';
+import { contactViewer, dropMaskedSupplierFields, exportList, maskSupplier, maskSuppliers } from '../services/contact-privacy.js';
 import { AppError, badRequest, forbidden, notFound } from '../errors.js';
 import { createDecision } from '../services/decisions.js';
 import { generateOperationsCalendar, itemChangeFlow } from '../services/operations.js';
@@ -162,17 +163,30 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
   });
   app.get('/api/items/:id/shortlist', auth, async (req) => {
     const { id } = parse(idParam, req.params);
-    return asUser(req, async (ctx) => list(await shortlistForItem(ctx, id)));
+    return asUser(req, async (ctx) => {
+      // v0.6 K-1: supplier e-mail / phone masked for non-admins outside their own projects
+      const viewer = await contactViewer(ctx);
+      return list((await shortlistForItem(ctx, id)).map((r) => ({ ...r, supplier: maskSupplier(r.supplier, viewer) })));
+    });
   });
 
   // ---------------- suppliers
   app.get('/api/suppliers', auth, async (req) => {
     const q = parse(z.object({ kind: z.string().optional(), city: z.string().optional(), status: z.string().optional(), q: z.string().optional() }), req.query);
-    return asUser(req, async (ctx) => list(await listSuppliers(ctx, q)));
+    return asUser(req, async (ctx) => list(await maskSuppliers(ctx, await listSuppliers(ctx, q))));
+  });
+  // v0.6 K-1: list export — admin, or a user with an admin-granted "toplu veri erişimi" (403 BULK_ACCESS_REQUIRED)
+  app.get('/api/suppliers/export', auth, async (req, reply) => {
+    const { format } = parse(z.object({ format: z.enum(['csv', 'xlsx']).default('xlsx') }), req.query);
+    const file = await asUser(req, (ctx) => exportList(ctx, 'suppliers', format));
+    reply.header('Content-Type', file.mimeType);
+    reply.header('Content-Disposition', `attachment; filename="${file.fileName}"`);
+    reply.header('X-Row-Count', String(file.rows));
+    return reply.send(file.data);
   });
   app.get('/api/suppliers/:id', auth, async (req) => {
     const { id } = parse(idParam, req.params);
-    return asUser(req, async (ctx) => mapSupplier(await getSupplierRow(ctx, id)));
+    return asUser(req, async (ctx) => (await maskSuppliers(ctx, [mapSupplier(await getSupplierRow(ctx, id))]))[0]);
   });
   const supplierBody = z.object({
     name: z.string().min(1).optional(), kinds: z.array(z.enum(SERVICE_KINDS)).optional(), city: z.string().optional(), district: z.string().nullish(),
@@ -191,7 +205,7 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
   });
   app.post('/api/suppliers', auth, async (req) => {
     const body = parse(supplierBody, req.body);
-    return asUser(req, (ctx) => createSupplier(ctx, body as never));
+    return asUser(req, async (ctx) => (await maskSuppliers(ctx, [await createSupplier(ctx, body as never)]))[0]);
   });
   // (additive, Q6) sales / ops ask the admin to accredit a candidate supplier (idempotent; the decision stays admin-only)
   app.post('/api/suppliers/:id/request-accreditation', auth, async (req) => {
@@ -201,8 +215,9 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
   });
   app.patch('/api/suppliers/:id', auth, async (req) => {
     const { id } = parse(idParam, req.params);
-    const body = parse(supplierBody, req.body);
-    return asUser(req, (ctx) => patchSupplier(ctx, id, body as never));
+    // K-1: a masked value sent back by a form ("a***@…") never overwrites the stored one; the answer is masked like the list
+    const body = dropMaskedSupplierFields(parse(supplierBody, req.body));
+    return asUser(req, async (ctx) => (await maskSuppliers(ctx, [await patchSupplier(ctx, id, body as never)]))[0]);
   });
 
   // ---------------- RFQ (Adım 1)
@@ -248,7 +263,8 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
     const { id } = parse(idParam, req.params);
     return asUser(req, async (ctx) => {
       await assertFinancialsVisible(ctx);
-      return comparison(ctx, id);
+      const r = await comparison(ctx, id);
+      return { ...r, suppliers: await maskSuppliers(ctx, r.suppliers) };
     });
   });
   app.post('/api/offers/:id/negotiate', auth, async (req) => {

@@ -12,6 +12,8 @@ import { v5 } from '../../i18n/v05a';
 import { SupplierAccreditationCard } from '../../components/SupplierAccreditationCard';
 import { SupplierBankingCard } from '../../components/SupplierBankingCard';
 import { v6 } from '../../i18n/v06ui';
+import { ExportButtons, MaskedPill, RevealButton, usePrivacyStatus } from '../../components/ContactPrivacy';
+import { pv } from '../../i18n/v06privacy';
 
 const STATUS_TONE: Record<string, Tone> = { candidate: 'warning', accredited: 'success', passive: 'neutral' };
 
@@ -25,6 +27,7 @@ export function SuppliersPage() {
   const [city, setCity] = useState('');
   const res = useApi(() => api.suppliers.list({ kind, status, city }), [kind, status, city]);
   const [adding, setAdding] = useState(false);
+  const privacy = usePrivacyStatus();
 
   return (
     <div className="stack stack--lg">
@@ -48,13 +51,15 @@ export function SuppliersPage() {
           <input className="search__input" placeholder={t.items.city} value={city} onChange={(e) => setCity(e.target.value)} />
         </label>
         <Button variant="secondary" icon="plus" onClick={() => setAdding((x) => !x)}>{t.items.newSupplier}</Button>
+        <ExportButtons list="suppliers" status={privacy.data} />
       </div>
+      {privacy.data && !privacy.data.isAdmin ? <p className="muted small">{pv.maskedHint} {pv.copyNote}</p> : null}
       {adding ? <NewSupplier onSaved={(s) => { res.setData((p) => [s, ...(p ?? [])]); setAdding(false); }} /> : null}
       {res.error ? <ErrorBox error={res.error} onRetry={() => void res.reload()} /> : null}
       {!res.data && res.loading ? <Loading /> : null}
       {res.data ? (
         <Card title={t.admin.suppliers} padded={false}>
-          <div className="table-wrap">
+          <div className={`table-wrap ${privacy.data && !privacy.data.isAdmin ? 'pii-list' : ''}`}>
             <table className="table">
               <thead>
                 <tr>
@@ -70,7 +75,7 @@ export function SuppliersPage() {
               <tbody>
                 {res.data.map((s) => (
                   <tr key={s.id}>
-                    <td><strong>{s.name}</strong><div className="muted small">{[s.contactName, s.email, s.phone].filter(Boolean).join(' · ')}</div>
+                    <td><strong>{s.name}</strong><div className="muted small">{[s.contactName, s.email, s.phone].filter(Boolean).join(' · ')}{s.piiMasked ? <> <MaskedPill /> <RevealButton kind="supplier" id={s.id} name={s.name} /></> : null}</div>
                       <button type="button" className="link-btn small" onClick={() => setSelected(s)}>{v5.supplier.accreditation}{s.accreditationWarnings?.length ? ` (${s.accreditationWarnings.length} eksik)` : ''}</button></td>
                     <td className="small">{s.kinds.map((k) => t.serviceKind[k]).join(', ')}</td>
                     <td>{s.city}{s.district ? ` / ${s.district}` : ''}</td>

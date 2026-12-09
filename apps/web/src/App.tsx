@@ -23,6 +23,7 @@ import { AutomationPage } from './pages/admin/AutomationPage';
 import { ChecklistPage } from './pages/admin/ChecklistPage';
 import { SuppliersPage } from './pages/admin/SuppliersPage';
 import { CustomersPage } from './pages/admin/CustomersPage';
+import { ContactsPage } from './pages/admin/ContactsPage';
 import { DataImportPage } from './pages/admin/DataImportPage';
 import { TeamPerformancePage } from './pages/admin/TeamPerformancePage';
 import { SupplierRfqPage } from './pages/public/SupplierRfqPage';
@@ -98,6 +99,7 @@ export function App() {
             <Route path="kontrol-listesi" element={<ChecklistPage />} />
             <Route path="tedarikciler" element={<SuppliersPage />} />
             <Route path="musteriler" element={<CustomersPage />} />
+            <Route path="kisiler" element={<ContactsPage />} />
             <Route path="veri-aktarimi" element={<DataImportPage />} />
             <Route path="ekip-performansi" element={<TeamPerformancePage />} />
             <Route path="ekip" element={<TeamPage />} />

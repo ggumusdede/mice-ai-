@@ -10,6 +10,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { AppDeps, Ctx } from '../../context.js';
 import { withSystemCtx } from '../../context.js';
+import { customersByContact } from '../contact-privacy.js';
 import { setActor, withoutTenant } from '../../db/pool.js';
 import type { InboundConfig } from '../../inbound-config.js';
 import { sha256Hex } from '../../lib/crypto.js';
@@ -184,8 +185,8 @@ async function extraApproval(ctx: Ctx, id: string, token: string, from: string, 
 }
 
 async function contactCustomers(ctx: Ctx, phone: string): Promise<string[]> {
-  const rows = (await ctx.db.query(`SELECT id, contacts FROM customers WHERE jsonb_array_length(contacts) > 0`)).rows;
-  return rows.filter((c: Row) => ((c.contacts ?? []) as { phone?: string }[]).some((x) => x.phone && normalizeMsisdn(x.phone) === phone)).map((c: Row) => c.id);
+  // v0.6 K-1: customer contact phones are encrypted — matched through the blind index (E.164, exact)
+  return customersByContact(ctx, { phone });
 }
 
 async function textMessage(ctx: Ctx, id: string, from: string, text: string): Promise<void> {

@@ -173,6 +173,35 @@ daha muhafazakâr seçenektir. Testler: `apps/api/test/security-residual.test.ts
   public-b, inbound); `ioredis` isteğe bağlı paket (yüklü değilse API açılmaz — sessizce örnek başına sınıra düşmez). Redis kesintisinde
   `skipOnError` (API ayakta kalır). `trustProxy` için `TRUST_PROXY` zaten var. Test: `G-21 …` (yapılandırma; gerçek Redis'e karşı test yok).
 
+### K-1 — İş kişisi iletişim verisinin gizliliği (ürün sahibi kararı 09.12.2026, docs/12 K-1)
+Karar: yönetici her şeyi görür; çalışan veriyi toplu şekilde izinsiz göremez, indiremez, kopyalayamaz; müşteri verisi şifreli,
+tedarikçi verisi şifresiz.
+- **Durağan şifreleme (müşteri).** `customers.email / phone / contacts[].email|phone` ve müşteri firması / bağlantısız kişilerin
+  `contacts.email / phone / mobile / notes` alanları `pgp_sym_encrypt` (AES-256, `s2k-mode=1`) ile `*_enc` sütunlarında. Anahtar
+  `GUEST_DATA_KEY`'den HMAC-SHA256 ile türetilir (`mice/k1/customer-contact/enc/v1`); kör indeks için ayrı türetilmiş anahtar
+  (`…/bidx/v1`). Veritabanı `NOT VALID` CHECK kısıtları (`customers_contact_pii_encrypted`, `contacts_customer_pii_encrypted`) düz
+  yazımı reddeder; geri doldurma sonrası `VALIDATE`. DB dökümü / yedek tek başına müşteri iletişim verisini açmaz. Tedarikçi verisi
+  şifresiz (karar).
+- **Kör indeks.** Normalleştirilmiş e-posta / E.164 telefon / şirket alan adının HMAC'inin ilk 128 biti; yalnız tam eşleşme
+  (arama, gelen e-posta → müşteri, WhatsApp → müşteri, içe aktarım mükerrer tespiti). Anahtar olmadan sözlük saldırısı yapılamaz;
+  aynı değerin iki kayıtta olduğu (eşitlik) bilgisi sızar — kabul edilen ödünleşim.
+- **Erişim.** Liste / proje / kısa liste / karşılaştırma yanıtları yönetici dışında maskelenir (sunucuda; istemci açık değeri hiç
+  almaz). Tek kayıt "Göster" `contact_access_log`'a yazılır (değer yazılmaz; append-only tetikleyici), günlük sınır kural tablosunda
+  (`contactRevealDailyLimit`) → 429. Kendi (D-2 ekip) projelerinin kayıtları maskesiz ve sayılmaz. Dışa aktarım yalnız yönetici veya
+  süreli "toplu veri erişimi" (`bulkDataAccessMaxDays`, verme / geri alma kayıtlı); CSV formül enjeksiyonu korumalı.
+- **Denetim izi.** `audit_redact` şifreli sütunları ve kör indeksi hiç yazmaz; müşteri / müşteri kişisi satırlarından ve müşteri /
+  kişi içe aktarım satırlarından iletişim alanlarını ve ham satırı çıkarır. Test: `contact-privacy.test.ts` "denetim izi".
+- **Yapay zekâ.** Müşteri e-posta / telefonu hiçbir model çağrısına girmez (kayıtlı-çağrı testi `contact-privacy-ai.test.ts`).
+- **Kopyalama — dürüst not.** Tarayıcı kopyalamayı **gerçekten engelleyemez**: ekranda gösterilen her değer elle yazılabilir,
+  ekran görüntüsü alınabilir, geliştirici araçlarıyla okunabilir. Arayüzdeki önlemler (maskeli değerde kopyala düğmesi yok, açılan
+  değer tek kayıt kutusunda, yönetici dışı listelerde toplu seçim / metin seçimi kapalı) yalnız kazara toplu kopyalamayı zorlaştırır.
+  Asıl koruma sunucu tarafındadır: istemciye açık değer yalnız tek kayıt ve kayıt altında gider; toplu açık veri yalnız izinli dışa
+  aktarımla çıkar.
+- **Kalan riskler.** (1) K-1 öncesi `audit_log` satırlarındaki düz değerler append-only kuralı (ana çatı 3) nedeniyle temizlenmedi;
+  (2) `import_rows` ham satırı (yalnız yönetici) şifresiz; (3) "Göster" sınırı içinde kalan yavaş toplama (20 / gün) yalnız erişim
+  kaydıyla fark edilir — yönetici kaydı izlemeli; (4) muhasebeci rolü salt okunur oturumda "Göster" / dışa aktarım yapamaz;
+  (5) anahtar `GUEST_DATA_KEY`'e bağlı — anahtar döndürme (yeniden şifreleme) aracı yok.
+
 ## İncelenip sorun bulunmayan alanlar (kanıt)
 - **RLS:** (FK açığı için bkz. G-14) `tenant_id` taşıyan tüm tablolarda `ENABLE` + `FORCE` + `tenant_isolation`; `tenants` için de (`tenant_id` üretilmiş
   sütun). `mice_app` süper kullanıcı / BYPASSRLS değil, DELETE/TRUNCATE yok, `public` şemasında CREATE yok. `withTenant` dışında

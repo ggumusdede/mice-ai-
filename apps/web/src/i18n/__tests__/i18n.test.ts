@@ -3,6 +3,7 @@ import { tr } from '../tr';
 import { en } from '../en';
 import { v5tr, v5en } from '../v05a';
 import { v6tr, v6en } from '../v06ui';
+import { pvTr, pvEn } from '../v06privacy';
 import { defineDict, getLang, resolveLang, setLang } from '../lang';
 
 /** Flattens a dictionary into `path → kind` (string / function / array / object) so key sets and value kinds can be compared. */
@@ -21,6 +22,7 @@ describe.each([
   ['shared dictionary', tr, en],
   ['v05a dictionary', v5tr, v5en],
   ['v06ui dictionary', v6tr, v6en],
+  ['v06privacy dictionary', pvTr, pvEn],
 ])('%s: tr and en match', (_n, a, b) => {
   it('has identical key sets and value kinds', () => {
     const sa = shape(a);

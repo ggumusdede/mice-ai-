@@ -24,6 +24,10 @@ import { createDecision, decide } from './decisions.js';
 import { currentFx, type FxSnapshot } from './fx.js';
 import { projectRealizedFx } from './realized-fx.js';
 import { nextSeq } from './projects.js';
+import {
+  CONTACT_INSERT_COLS, CUSTOMER_INSERT_ENC, contactBidx, contactKeys, customerPiiForInsert, mergeIntoContact, writeCustomerPii,
+} from './contact-privacy.js';
+import { blindTokens } from '../lib/crypto.js';
 
 /** v0.6: one file may hold the whole founding load of an entity (≈ 20.000 kişi / tedarikçi). */
 export const MAX_IMPORT_ROWS = 25_000;
@@ -292,8 +296,9 @@ async function loadLookup(ctx: Ctx, windowStart: string): Promise<Lookup> {
   return {
     fx: await currentFx(ctx.db),
     suppliers: await q('SELECT id, name, tax_number, city, district, kinds, status, segment, email, phone, contact_email, contact_phone FROM suppliers'),
-    customers: await q('SELECT id, name, tax_number, short_code, city, email, phone, contacts FROM customers'),
-    contacts: await q(`SELECT id, full_name, email, phone, mobile, supplier_id, customer_id, organization_name, city FROM contacts WHERE status <> 'merged'`),
+    // v0.6 K-1: customer / contact e-mail and phone are encrypted — duplicate detection reads only their blind index (pii_bidx)
+    customers: await q('SELECT id, name, tax_number, short_code, city, pii_bidx FROM customers'),
+    contacts: await q(`SELECT id, full_name, pii_bidx, supplier_id, customer_id, organization_name, city FROM contacts WHERE status <> 'merged'`),
     histProjects: new Map(hist.map((h) => [h.source_ref, h])),
     users: await q('SELECT id, email, full_name, active FROM users'),
     liveProjectKeys: new Set((await q(`SELECT customer_id, start_date FROM projects WHERE NOT historical AND customer_id IS NOT NULL AND start_date IS NOT NULL`))
@@ -361,24 +366,29 @@ function liveDedupRecord(entity: ImportDedupEntity, e: Row): DedupRecord {
     return { id: e.id, name: e.name, taxNo: digits(e.tax_number) || null, city: e.city, emails: [e.email, e.contact_email],
       phones: [e.phone, e.contact_phone].map((p) => normalizePhone(p).value) };
   }
-  if (entity === 'customers') {
-    const contacts = Array.isArray(e.contacts) ? (e.contacts as { email?: string; phone?: string }[]) : [];
-    return { id: e.id, name: e.name, taxNo: digits(e.tax_number) || null, city: e.city, emails: [e.email, ...contacts.map((c) => c.email)],
-      phones: [e.phone, ...contacts.map((c) => c.phone)].map((p) => normalizePhone(p).value) };
-  }
-  return { id: e.id, name: e.full_name, emails: [e.email], phones: [e.phone, e.mobile], city: e.city, org: e.supplier_id ?? e.customer_id ?? null };
+  // v0.6 K-1: encrypted customers / contacts take part through their blind-index tokens only (exact e-mail / phone / domain)
+  if (entity === 'customers') return { id: e.id, name: e.name, taxNo: digits(e.tax_number) || null, city: e.city, blindKeys: e.pii_bidx ?? [] };
+  return { id: e.id, name: e.full_name, blindKeys: e.pii_bidx ?? [], city: e.city, org: e.supplier_id ?? e.customer_id ?? null };
 }
 
-function stagedDedupRecord(entity: ImportDedupEntity, rowId: string, d: Record<string, unknown>, org: string | null): DedupRecord {
+/** Blind-index tokens of a staged row's plain values (same HMAC as the live records → exact matches still found). */
+type Bidx = (v: { emails?: (string | null)[]; phones?: (string | null)[] }) => string[];
+
+function stagedDedupRecord(entity: ImportDedupEntity, rowId: string, d: Record<string, unknown>, org: string | null, bidx: Bidx): DedupRecord {
   const s = (v: unknown) => (v == null ? null : String(v));
-  if (entity === 'contacts') return { id: rowId, name: s(d.fullName), emails: [s(d.email)], phones: [s(d.phone), s(d.mobile)], city: s(d.city), org };
-  const emails = entity === 'suppliers' ? [s(d.email), s(d.contactEmail)] : [s(d.companyEmail), s(d.contactEmail)];
-  const phones = (entity === 'suppliers' ? [d.phone, d.contactPhone] : [d.companyPhone, d.contactPhone]).map((p) => normalizePhone(p).value);
+  if (entity === 'contacts') return { id: rowId, name: s(d.fullName), blindKeys: bidx({ emails: [s(d.email)], phones: [s(d.phone), s(d.mobile)] }), city: s(d.city), org };
+  if (entity === 'customers') {
+    return { id: rowId, name: s(d.name), taxNo: s(d.vkn), city: s(d.city),
+      blindKeys: bidx({ emails: [s(d.companyEmail), s(d.contactEmail)], phones: [s(d.companyPhone), s(d.contactPhone)] }) };
+  }
+  const emails = [s(d.email), s(d.contactEmail)];
+  const phones = [d.phone, d.contactPhone].map((p) => normalizePhone(p).value);
   return { id: rowId, name: s(d.name), taxNo: s(d.vkn), city: s(d.city), emails, phones };
 }
 
+// v0.6 K-1: a live contact's label carries no e-mail (it is encrypted; the label is stored in the staging row)
 const liveLabel = (entity: ImportDedupEntity, e: Row): string =>
-  entity === 'contacts' ? [e.full_name, e.organization_name, e.email].filter(Boolean).join(' · ') : [e.name, e.city, e.tax_number].filter(Boolean).join(' · ');
+  entity === 'contacts' ? [e.full_name, e.organization_name, e.city].filter(Boolean).join(' · ') : [e.name, e.city, e.tax_number].filter(Boolean).join(' · ');
 const stagedLabel = (entity: ImportDedupEntity, d: Record<string, unknown>): string =>
   (entity === 'contacts' ? [d.fullName, d.organization, d.email] : [d.name, d.city, d.vkn]).filter((x) => x != null && x !== '').join(' · ');
 
@@ -392,6 +402,8 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
   const windowMonths = Number(rules.initialImportWindowMonths ?? 18);
   const windowStart = importWindowStart(today, windowMonths);
   const L = await loadLookup(ctx, windowStart);
+  const bidxKey = contactKeys(ctx).bidx;
+  const bidx: Bidx = (v) => blindTokens(bidxKey, v);
   const rows = await activeRows(ctx, batchId);
   const party = { suppliers: new PartyIndex(L.suppliers), customers: new PartyIndex(L.customers) };
   const live: Record<ImportDedupEntity, Map<string, Row>> = {
@@ -471,7 +483,7 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
       case 'suppliers':
       case 'customers':
       case 'contacts': {
-        const dupRec = stagedDedupRecord(entity, r.id, data, orgKey);
+        const dupRec = stagedDedupRecord(entity, r.id, data, orgKey, bidx);
         const cands = (rowStatus(issues) === 'error' && !data.name && !data.fullName) ? [] : dedup[entity].candidates(dupRec, 3);
         const views: ImportDuplicateCandidateView[] = cands.map((c) => {
           const st = c.source === 'staged' ? stagedSeen.get(c.id) : undefined;
@@ -610,7 +622,7 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
       const existingId = (resolved.existingId as string | undefined) ?? undefined;
       stagedSeen.set(r.id, { usable, label, rowNo: r.row_no, ...(existingId ? { existingId } : {}) });
       // only a row that becomes its OWN new record is a merge target / reference for later rows
-      if (usable && !mergesInFile && !existingId) dedup[entity].add(stagedDedupRecord(entity, r.id, data, orgKey), 'staged');
+      if (usable && !mergesInFile && !existingId) dedup[entity].add(stagedDedupRecord(entity, r.id, data, orgKey, bidx), 'staged');
       // an undecided in-file duplicate is not a reference target yet (references resolve to the earlier, primary row)
       const pendingInFile = !!dupView?.pending && 'stagedRowId' in (dupView.candidates[0]?.target ?? {});
       if (entity !== 'contacts' && !mergesInFile && !pendingInFile) {
@@ -896,13 +908,17 @@ export async function commitBatch(ctx: Ctx, batchId: string, opts: DetailOptions
           if (d.accredit) accredit.push({ id, name: String(d.name) });
         } else if (entity === 'customers') {
           const contacts = d.contactName || d.contactEmail || d.contactPhone
-            ? [{ name: d.contactName ?? '', ...(d.contactEmail ? { email: d.contactEmail } : {}), ...(d.contactPhone ? { phone: d.contactPhone } : {}) }] : [];
-          inserts.push({ id, name: d.name, short_code: d.shortCode, tax_office: d.taxOffice, tax_number: d.vkn, billing_address: d.billingAddress, contacts,
-            city: d.city ?? null, phone: d.companyPhone ?? null, email: d.companyEmail ?? null, website: d.website ?? null });
+            ? [{ name: String(d.contactName ?? ''), email: (d.contactEmail as string) ?? null, phone: (d.contactPhone as string) ?? null }] : [];
+          // K-1: e-mail / phone / contacts encrypted in the INSERT (pgcrypto), blind index for search + duplicates
+          const pii = customerPiiForInsert(ctx, { email: (d.companyEmail as string) ?? null, phone: (d.companyPhone as string) ?? null, contacts });
+          inserts.push({ id, name: d.name, short_code: d.shortCode, tax_office: d.taxOffice, tax_number: d.vkn, billing_address: d.billingAddress,
+            contacts: pii.contacts, contacts_full: pii.contacts_full, city: d.city ?? null, phone: pii.phone, email: pii.email, website: d.website ?? null, bidx: pii.bidx });
         } else {
+          const supplierId = live(r.resolved.supplier);
           inserts.push({ id, full_name: d.fullName, job_title: d.jobTitle, email: d.email, phone: d.phone, mobile: d.mobile,
-            supplier_id: live(r.resolved.supplier), customer_id: live(r.resolved.customer), organization_name: d.organization, city: d.city,
-            notes: d.notes, source: d.source, legal_basis: d.legalBasis ?? 'legitimate_interest' });
+            supplier_id: supplierId, customer_id: live(r.resolved.customer), organization_name: d.organization, city: d.city,
+            notes: d.notes, source: d.source, legal_basis: d.legalBasis ?? 'legitimate_interest',
+            bidx: contactBidx(ctx, { email: d.email as string, phone: d.phone as string, mobile: d.mobile as string }) });
         }
         await mark(r, id, 'created');
       }
@@ -916,18 +932,24 @@ export async function commitBatch(ctx: Ctx, batchId: string, opts: DetailOptions
         FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, name text, kinds jsonb, city text, district text, status text, segment text, email text, phone text,
           contact_name text, capacity_pax int, room_count int, payment_terms text, tax_number text, tax_office text, invoice_title text, invoice_address text,
           iban text, contact_phone text, contact_email text, signatory_name text)`,
-      customers: `INSERT INTO customers (id, tenant_id, name, short_code, tax_office, tax_number, billing_address, contacts, import_batch_id, city, phone, email, website)
-        SELECT x.id, app_tenant_id(), x.name, x.short_code, x.tax_office, x.tax_number, x.billing_address, x.contacts, $3, x.city, x.phone, x.email, x.website
+      customers: `INSERT INTO customers (id, tenant_id, name, short_code, tax_office, tax_number, billing_address, contacts, import_batch_id, city, website,
+          email_enc, phone_enc, contacts_enc, pii_bidx)
+        SELECT x.id, app_tenant_id(), x.name, x.short_code, x.tax_office, x.tax_number, x.billing_address, x.contacts, $3, x.city, x.website,
+          ${CUSTOMER_INSERT_ENC('$4').email}, ${CUSTOMER_INSERT_ENC('$4').phone}, ${CUSTOMER_INSERT_ENC('$4').contacts}, ARRAY(SELECT jsonb_array_elements_text(x.bidx))
         FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, name text, short_code text, tax_office text, tax_number text, billing_address text, contacts jsonb,
-          city text, phone text, email text, website text) WHERE $2::uuid IS NOT NULL`,
+          contacts_full text, city text, phone text, email text, website text, bidx jsonb) WHERE $2::uuid IS NOT NULL`,
+      // K-1: supplier contact → plain columns; customer / unlinked contact → encrypted columns
       contacts: `INSERT INTO contacts (id, tenant_id, full_name, job_title, email, phone, mobile, supplier_id, customer_id, organization_name, city, notes, source,
-          legal_basis, import_batch_id, created_by)
-        SELECT x.id, app_tenant_id(), x.full_name, x.job_title, x.email, x.phone, x.mobile, x.supplier_id, x.customer_id, x.organization_name, x.city, x.notes,
-          x.source, x.legal_basis, $3, $2
+          legal_basis, import_batch_id, created_by, email_enc, phone_enc, mobile_enc, notes_enc, pii_bidx)
+        SELECT x.id, app_tenant_id(), x.full_name, x.job_title, ${CONTACT_INSERT_COLS('$4').email}, ${CONTACT_INSERT_COLS('$4').phone}, ${CONTACT_INSERT_COLS('$4').mobile},
+          x.supplier_id, x.customer_id, x.organization_name, x.city, ${CONTACT_INSERT_COLS('$4').notes}, x.source, x.legal_basis, $3, $2,
+          ${CONTACT_INSERT_COLS('$4').email_enc}, ${CONTACT_INSERT_COLS('$4').phone_enc}, ${CONTACT_INSERT_COLS('$4').mobile_enc}, ${CONTACT_INSERT_COLS('$4').notes_enc},
+          ARRAY(SELECT jsonb_array_elements_text(x.bidx))
         FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, full_name text, job_title text, email text, phone text, mobile text, supplier_id uuid, customer_id uuid,
-          organization_name text, city text, notes text, source text, legal_basis text)`,
+          organization_name text, city text, notes text, source text, legal_basis text, bidx jsonb)`,
     }[entity];
-    await inChunks(inserts, (chunk) => ctx.db.query(sql, [JSON.stringify(chunk), user.id, batchId]));
+    const encKey = contactKeys(ctx).enc;
+    await inChunks(inserts, (chunk) => ctx.db.query(sql, entity === 'suppliers' ? [JSON.stringify(chunk), user.id, batchId] : [JSON.stringify(chunk), user.id, batchId, encKey]));
     // fill only empty fields of the surviving record (never overwrite; invoice / IBAN / tax data stay with accreditation)
     for (const { targetId, d, r } of fills) {
       if (entity === 'suppliers') {
@@ -938,16 +960,14 @@ export async function commitBatch(ctx: Ctx, batchId: string, opts: DetailOptions
           [targetId, d.email ?? null, d.phone ?? null, d.contactName ?? null, d.district ?? null, d.segment ?? null, d.capacityPax ?? null, d.roomCount ?? null,
             d.paymentTerms ?? null, d.contactPhone ?? null, d.contactEmail ?? null]);
       } else if (entity === 'customers') {
-        await ctx.db.query(`UPDATE customers SET city = COALESCE(city, $2), phone = COALESCE(phone, $3), email = COALESCE(email, $4), website = COALESCE(website, $5) WHERE id = $1`,
-          [targetId, d.city ?? null, d.companyPhone ?? null, d.companyEmail ?? null, d.website ?? null]);
+        await ctx.db.query(`UPDATE customers SET city = COALESCE(city, $2), website = COALESCE(website, $3) WHERE id = $1`, [targetId, d.city ?? null, d.website ?? null]);
+        // K-1: e-mail / phone filled only when empty, stored encrypted (+ blind index)
+        await writeCustomerPii(ctx, targetId, { email: (d.companyEmail as string) ?? null, phone: (d.companyPhone as string) ?? null }, { fillOnly: true });
       } else {
-        await ctx.db.query(
-          `UPDATE contacts SET job_title = COALESCE(job_title, $2), email = COALESCE(email, $3), phone = COALESCE(phone, $4), mobile = COALESCE(mobile, $5),
-             city = COALESCE(city, $6), notes = COALESCE(notes, $7), organization_name = COALESCE(organization_name, $8),
-             supplier_id = CASE WHEN supplier_id IS NULL AND customer_id IS NULL THEN $9::uuid ELSE supplier_id END,
-             customer_id = CASE WHEN supplier_id IS NULL AND customer_id IS NULL AND $9::uuid IS NULL THEN $10::uuid ELSE customer_id END WHERE id = $1`,
-          [targetId, d.jobTitle ?? null, d.email ?? null, d.phone ?? null, d.mobile ?? null, d.city ?? null, d.notes ?? null, d.organization ?? null,
-            live(r.resolved.supplier), live(r.resolved.customer)]);
+        await mergeIntoContact(ctx, targetId, {
+          jobTitle: d.jobTitle as string, email: d.email as string, phone: d.phone as string, mobile: d.mobile as string, city: d.city as string,
+          notes: d.notes as string, organization: d.organization as string, supplierId: live(r.resolved.supplier), customerId: live(r.resolved.customer),
+        });
       }
     }
   };

@@ -2,6 +2,7 @@
 // KVKK anonymization, routine-notification digests (morning / evening), daily 3-line summary drafts during events.
 import { localDate } from '@mice/domain';
 import type { Ctx } from './context.js';
+import { CUSTOMER_CONTACTS_SQL, contactKeys } from './services/contact-privacy.js';
 import { runAnonymization } from './services/guests.js';
 import { flushNotificationDigests, notify } from './services/notifications.js';
 import { dailySummary, markEndedEvents } from './services/operations.js';
@@ -62,11 +63,11 @@ async function dailySummaryDrafts(ctx: Ctx, now: Date): Promise<string[]> {
   const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(now)) % 24;
   if (hour < 18) return [];
   const { rows } = await ctx.db.query(
-    `SELECT p.id, p.code, p.owner_id, c.contacts FROM projects p LEFT JOIN customers c ON c.id = p.customer_id
+    `SELECT p.id, p.code, p.owner_id, ${CUSTOMER_CONTACTS_SQL('c', '$3')} AS contacts FROM projects p LEFT JOIN customers c ON c.id = p.customer_id
       WHERE p.outcome = 'won' AND p.start_date <= $1::date AND COALESCE(p.end_date, p.start_date) >= $1::date
         AND NOT EXISTS (SELECT 1 FROM message_drafts m WHERE m.project_id = p.id AND m.kind = 'daily_summary'
                           AND m.created_at >= ($1::date)::timestamp AT TIME ZONE $2)`,
-    [today, tz]);
+    [today, tz, contactKeys(ctx).enc]);
   const out: string[] = [];
   for (const p of rows) {
     const s = await dailySummary(ctx, p.id, now);

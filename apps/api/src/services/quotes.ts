@@ -14,6 +14,7 @@ import {
 } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
+import { customerRowDecrypted } from './contact-privacy.js';
 import { badRequest, conflict, forbidden, gone, notFound } from '../errors.js';
 import { mapCustomer, mapQuoteBase, mapQuoteLine, mapServiceItem, type Row } from '../lib/mappers.js';
 import { isoDate, minIsoDate } from '../lib/dates.js';
@@ -141,7 +142,8 @@ async function getQuoteRow(ctx: Ctx, id: string, forUpdate = false): Promise<Row
 
 async function customerOf(ctx: Ctx, p: Row): Promise<Customer | null> {
   if (!p.customer_id) return null;
-  const r = (await ctx.db.query('SELECT * FROM customers WHERE id = $1', [p.customer_id])).rows[0];
+  // v0.6 K-1: decrypted server-side (the cover e-mail goes to the customer contact)
+  const r = await customerRowDecrypted(ctx, p.customer_id);
   return r ? mapCustomer(r) : null;
 }
 

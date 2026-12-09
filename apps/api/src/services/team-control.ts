@@ -11,6 +11,7 @@ import {
 } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
+import { CUSTOMER_CONTACTS_SQL, contactKeys } from './contact-privacy.js';
 import { AppError, badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { iso } from '../lib/dates.js';
 import type { Row } from '../lib/mappers.js';
@@ -245,7 +246,7 @@ export async function createQuickMessage(ctx: Ctx, projectId: string, req: Quick
     }
   }
   const channel = req.channel ?? tpl.channel;
-  const cust = p.customer_id ? (await ctx.db.query('SELECT name, contacts FROM customers WHERE id = $1', [p.customer_id])).rows[0] : null;
+  const cust = p.customer_id ? (await ctx.db.query(`SELECT c.name, ${CUSTOMER_CONTACTS_SQL('c', '$2')} AS contacts FROM customers c WHERE c.id = $1`, [p.customer_id, contactKeys(ctx).enc])).rows[0] : null;
   const contact = (cust?.contacts ?? []).find((c: { email?: string; phone?: string }) => (channel === 'email' ? c.email : c.phone));
   const to = req.to?.trim() || (recipient === 'customer' ? (channel === 'email' ? contact?.email : contact?.phone) ?? null : null);
   if (!to) throw badRequest('Alıcı adresi / telefonu girin', undefined, 'RECIPIENT_MISSING');
@@ -290,13 +291,13 @@ export async function runCollectionReminders(ctx: Ctx, now: Date): Promise<strin
   let n = 0;
   for (const st of stages) {
     const { rows } = await ctx.db.query(
-      `SELECT f.id, f.project_id, f.amount, f.currency, f.due_date, p.code, p.owner_id, c.name AS customer_name, c.contacts
+      `SELECT f.id, f.project_id, f.amount, f.currency, f.due_date, p.code, p.owner_id, c.name AS customer_name, ${CUSTOMER_CONTACTS_SQL('c', '$5')} AS contacts
          FROM finance_entries f JOIN projects p ON p.id = f.project_id LEFT JOIN customers c ON c.id = p.customer_id
         WHERE f.kind = 'customer_invoice' AND f.status IN ('open', 'approved') AND f.due_date IS NOT NULL AND f.due_date <= $1::date - $2::int
           AND ($4 = 'admin' OR NOT EXISTS (SELECT 1 FROM message_drafts m WHERE m.kind = 'collection_reminder' AND m.entity_type = 'finance_entry' AND m.entity_id = f.id
                             AND m.created_at > $3::timestamptz - interval '7 days'))
           AND ($4 = 'team' OR NOT EXISTS (SELECT 1 FROM decisions d WHERE d.kind = 'outbound_message' AND d.detail->>'collectionStage' = 'admin' AND d.detail->>'entryId' = f.id::text))
-        ORDER BY f.due_date LIMIT 50`, [today, st.days, now, st.stage]);
+        ORDER BY f.due_date LIMIT 50`, [today, st.days, now, st.stage, contactKeys(ctx).enc]);
     for (const r of rows) {
       const to = (r.contacts ?? []).find((c: { email?: string }) => c.email)?.email ?? null;
       const sender = r.owner_id ? (await ctx.db.query('SELECT full_name FROM users WHERE id = $1', [r.owner_id])).rows[0]?.full_name : null;

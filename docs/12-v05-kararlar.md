@@ -54,6 +54,8 @@ Kaynak: [11-uzman-paneli.md](11-uzman-paneli.md) soruları S-01…S-26 + gelişt
 
 | V5-Q5 | Yeni teklifte varsayılan markup | **%15 hedeften başlar** (`targetMarkup`); kanal avantajı önerisi tek dokunuşla uygulanabilir | 06.12.2026 |
 
+| K-1 | İş kişisi iletişim verisinin gizliliği | Ürün sahibinin sözü: *"Admin herkesi görebilir, çalışan verileri toplu şekilde izinsiz göremez, indirilmez, kopyalayamaz, veriler şifresiz saklanır, müşteri verileri şifrelidir. Tedarikçi verileri şifresizdir"* → **müşteri** iletişim verisi (e-posta / telefon) şifreli + kör indeks; **tedarikçi** verisi şifresiz; yönetici her şeyi görür; çalışan listede maskeli görür, tek kayıt "Göster" (kayıtlı, günlük sınır), liste dışa aktarımı yalnız yönetici veya yöneticinin verdiği süreli "toplu veri erişimi"; kendi (D-2 ekip) projelerinin kayıtları maskesiz | 09.12.2026; uygulama aşağıda "Uygulama — v0.6 K-1". Cümledeki "veriler şifresiz saklanır" ifadesi, ardından gelen "müşteri verileri şifrelidir / tedarikçi verileri şifresizdir" ile birlikte **tedarikçi ve diğer iş verisi şifresiz, müşteri iletişim verisi şifreli** olarak okundu — [Ürün kararı] teyit edilmeli |
+
 ## Kapsam etkisi
 Panelin v0.5 tahmini (≈95–110 geliştirici-haftası) üç büyütmeyle artar: S-04 tam kongre (+≈15–25), S-16 GDS ile bilet kesimi (+≈15–20, lisans/sertifikasyon süresi hariç), S-19 acenta para birimi (+≈4–6). Önerilen sıralama `docs/11` §v0.5 tablosunda güncellenecek; GDS ve kongre kaydı için ayrı alt fazlar (v0.5-A çekirdek, v0.5-B kongre, v0.5-C bilet) önerilir.
 
@@ -159,3 +161,38 @@ Senaryolar V5C-01…V5C-06 (docs/10), e2e 27.
 (kabul edilen teklif genel toplamı + saha ekstraları) ÷ kişi; (3) yabancı IBAN ülkesinde SWIFT/BIC zorunlu değil, önerilir; SWIFT ülkesinde
 banka adresi zorunlu; (4) operasyon takvimi görevleri etkinlik yerel saatinde 10:00; (5) bilinmeyen ülkenin saat dilimi Europe/Istanbul
 (projede elle seçilir); (6) özet tutarlar ondalıksız (1'in altındaki tutarlar hariç).
+
+
+## Uygulama — v0.6 K-1 "İş kişisi iletişim verisinin gizliliği" (09.12.2026)
+
+Migration `032_contact_privacy.sql`; sözleşme `packages/shared/src/v06privacy.ts` (kurallar `V06_PRIVACY_DEFAULT_RULES`:
+`contactRevealDailyLimit` = 20, `bulkDataAccessMaxDays` = 7 — kural tablosunda, yönetici değiştirir); saf kurallar
+`packages/domain/src/contact-privacy.ts` (maskeleme, kör indeks normalizasyonu, görünürlük, sınır); API `services/contact-privacy.ts`,
+`routes/privacy.ts`, geri doldurma `db/pii-backfill.ts`; web `components/ContactPrivacy.tsx`, `pages/admin/ContactsPage.tsx`
+(`/yonetim/kisiler`), sözlük `i18n/v06privacy.ts`. Senaryolar K1-01…K1-07 (docs/10), e2e 31.
+
+| # | Uygulama | Durum |
+|---|---|---|
+| Şifreleme | `customers.email / phone / contacts[].email|phone` ve müşteri firması kişileri + bağlantısız kişiler (`contacts.email / phone / mobile / notes`) pgcrypto `pgp_sym_encrypt` (AES-256) ile `*_enc` sütunlarında; anahtar `GUEST_DATA_KEY`'den HMAC ile türetilir (misafir anahtarından ayrı etiket). `customers.contacts` yalnız ad + unvan tutar. `NOT VALID` CHECK kısıtları düz değer yazılmasını engeller; geri doldurma bitince doğrulanır. Tedarikçi kişileri ve `suppliers` şifresiz | ✅ |
+| Kör indeks | `pii_bidx text[]` (GIN): normalleştirilmiş e-posta, E.164 telefon ve (ücretsiz posta dışı) e-posta alan adının HMAC-SHA256 ilk 128 biti (`e:` / `p:` / `d:`). Kişi aramasında tam e-posta / telefon, gelen e-posta → müşteri eşleştirme, WhatsApp numarası → müşteri, içe aktarımda mükerrer tespiti bununla çalışır (çözme yok) | ✅ |
+| Geri doldurma | `migrate` (yalnız `GUEST_DATA_KEY` verilmişse; sessiz varsayılan anahtar yok) ve worker açılışında: mevcut düz değerler şifrelenir, düz sütunlar boşaltılır (silme değil, UPDATE; denetim izi yazılır ama maskeli) | ✅ |
+| Maskeleme | Yönetici dışındaki kullanıcı müşteri / tedarikçi / kişi listelerinde, proje detayında, kısa listede ve karşılaştırmada `a***@firma.com`, `+90 5** *** **12` görür (`piiMasked: true`). Formdan geri gelen maskeli değer kayıtlı değeri ezmez | ✅ |
+| Kendi projeleri | Kullanıcının açık / kazanılmış, kapanmamış projeleri (sahibi; sahibiyle aynı D-2 ekip; ekip lideri; projede aktif saha görevlisi) + K-04 ilişki sahibi / yedeği olduğu müşteriler ve bu projelerin RFQ / teklif tedarikçileri maskesiz; "Göster" sayılmaz | ✅ |
+| "Göster" | `POST /api/privacy/reveal {kind, id}` tek kaydı açık döndürür; `contact_access_log` (kim, ne, ne zaman; değer yazılmaz; append-only) kaydı; kapsam dışı kayıtta kullanıcı başına günlük sınır (acenta saat dilimi) → 429 `REVEAL_LIMIT_REACHED` | ✅ |
+| Dışa aktarım | `GET /api/{contacts|customers|suppliers}/export?format=xlsx|csv` yalnız yönetici veya etkin "toplu veri erişimi" (403 `BULK_ACCESS_REQUIRED`); her dışa aktarım satır sayısıyla kayıtlı; CSV formül enjeksiyonu korumalı. İçe aktarım hatalı satır indirmesi zaten yalnız yönetici (içe aktarımın tamamı yönetici işi; izin bunu açmaz) | ✅ |
+| Toplu veri erişimi | `PATCH /api/users/:id {bulkDataAccessUntil}` (P-2 kalıbı: yönetici verir, kullanıcı ayarı); en fazla `bulkDataAccessMaxDays`; geçmiş tarih 400 `GRANT_END_IN_PAST`, uzun 400 `GRANT_TOO_LONG`; verme / geri alma kayıtlı; süre dolunca kendiliğinden kapanır | ✅ |
+| Arayüz | Maskeli değerde kopyalama düğmesi yok, "Maskeli" etiketi + "Göster"; açılan değer tek kayıt kutusunda; listelerde toplu seçim yok (yönetici dışı listede metin seçimi kapalı); dışa aktarım düğmesi yalnız izin varken. Kişiler sayfası + yöneticiye erişim kaydı; Kullanıcılar'da "Toplu veri erişimi" sütunu; Kurallar'da "Kişi verisi gizliliği" grubu. **Tarayıcı kopyalamayı gerçekten engelleyemez** (ekran görüntüsü, elle yazma, geliştirici araçları); asıl koruma sunucu tarafındadır (docs/09 K-1) | ✅ |
+| Denetim izi | `audit_redact`: `*_enc` ve `pii_bidx` sütunları denetim izine yazılmaz; müşteri satırında e-posta / telefon, müşteri kişisinde e-posta / telefon / cep / not, müşteri ve kişi içe aktarım satırlarında ham satır (`raw / input / natural_key / resolved / issues / dup_target`) çıkarılır | ✅ |
+| Yapay zekâ | Hiçbir AI çağrısı müşteri e-postası / telefonunu almaz (kayıtlı-çağrı testi: talep, RFQ / teklif taslakları, "Bu projeye sor"); `recipientName` ve serbest metin zaten takma adlandırılır | ✅ |
+
+**[Ürün kararı] (temkinli varsayılanla uygulandı):** (1) müşteri kişilerinin **adı / unvanı** şifresiz kalır (ad araması ve
+benzer ad mükerrer tespiti için) — yalnız iletişim bilgileri şifreli; (2) hiçbir firmaya bağlı olmayan kişiler müşteri gibi
+şifrelenir; (3) tedarikçi verisi şifresiz olsa da yönetici dışındakilere listede **maskeli** gösterilir (söz: "çalışan verileri
+toplu şekilde izinsiz göremez"); (4) "Göster" sınırı 20 / gün, toplu erişim en çok 7 gün; (5) "kendi projesi" = açık veya
+kazanılmış, kapanmamış proje; (6) muhasebeci rolü (salt okunur oturum) "Göster" / dışa aktarım yapamaz (kayıt yazılamadığı için).
+
+**Bilinen sınırlar:** (a) K-1'den önce yazılmış `audit_log` satırlarındaki eski düz değerler, append-only kuralı (ana çatı 3)
+gereği temizlenmedi; (b) `import_rows` hazırlık tablosu (yalnız yönetici) ham satırı şifresiz tutar — aktarım işlenince / vazgeçilince
+saklama politikası [Ürün kararı]; (c) gelen e-posta metni talep analizi için modele gider (e-posta / telefon takma adlandırılır;
+unvansız bir kişi adı geçebilir) — K-1 öncesinden kalan yol; (d) Docker `migrate` konteynerinde uygulama sırları olmadığından
+geri doldurmayı worker açılışta yapar.

@@ -93,6 +93,12 @@ const EN: Record<string, string> = {
   VALUE_OUT_OF_RANGE: 'A value is out of range.',
   MISSING_VALUE: 'A required value is missing.',
   INTERNAL: 'Something went wrong on our side. Please try again.',
+  // v0.6 K-1 contact data privacy
+  REVEAL_LIMIT_REACHED: 'You have reached today’s “Show” limit. Try again tomorrow or ask your admin.',
+  BULK_ACCESS_REQUIRED: 'List export is for admins, or with a time-limited “bulk data access” granted by the admin.',
+  GRANT_END_IN_PAST: 'The end time must be in the future.',
+  GRANT_TOO_LONG: 'Bulk data access can only be granted for a limited number of days (see the rules).',
+  HUMAN_ONLY: 'Only a signed-in user can do this.',
 };
 
 /** The message to show for an API error: the English mapping when the UI is English, else the server's own message. */

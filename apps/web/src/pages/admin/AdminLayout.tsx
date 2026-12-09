@@ -4,6 +4,7 @@ import { useT } from '../../i18n';
 import { PageHeader } from '../../components/AppShell';
 import { Callout, useActiveTabInView } from '../../components/ui';
 import { v6 } from '../../i18n/v06ui';
+import { pv } from '../../i18n/v06privacy';
 
 export function AdminLayout() {
   const t = useT();
@@ -17,6 +18,7 @@ export function AdminLayout() {
     ['kontrol-listesi', t.admin.checklist],
     ['tedarikciler', t.admin.suppliers],
     ['musteriler', t.admin.customers],
+    ['kisiler', pv.nav.contacts],
     ['veri-aktarimi', v6.adminNav.import],
     ['ekip-performansi', t.teamPerf.nav],
     ['ekip', v6.adminNav.team],

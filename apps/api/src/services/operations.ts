@@ -3,6 +3,7 @@
 import type { ContractFields, DailySummary, FieldExtra, FieldExtraInput, FieldIssue, FieldIssueInput, Role } from '@mice/shared';
 import { changeImpact, eventTimezone, fieldExtraNeedsAdmin, operationsCalendar, roleCan, startOfLocalDate, type OpsTaskSpec } from '@mice/domain';
 import type { Ctx } from '../context.js';
+import { CUSTOMER_CONTACTS_SQL, contactKeys } from './contact-privacy.js';
 import { requireUser } from '../context.js';
 import { badRequest, conflict, forbidden, gone, notFound } from '../errors.js';
 import { iso, isoDate } from '../lib/dates.js';
@@ -108,7 +109,7 @@ export async function createFieldExtra(ctx: Ctx, projectId: string, input: Field
       'COMPLIANCE_BLOCKED', { violations: compliance.violations });
   }
   const warnings = compliance.violations.map(({ enforcement: _e, ...v }) => v);
-  const customer = p.customer_id ? (await ctx.db.query('SELECT name, contacts FROM customers WHERE id = $1', [p.customer_id])).rows[0] : null;
+  const customer = p.customer_id ? (await ctx.db.query(`SELECT c.name, ${CUSTOMER_CONTACTS_SQL('c', '$2')} AS contacts FROM customers c WHERE c.id = $1`, [p.customer_id, contactKeys(ctx).enc])).rows[0] : null;
   const phone = input.customerPhone?.trim() || (customer?.contacts ?? []).find((c: { phone?: string }) => c.phone)?.phone || null;
   const row = (await ctx.db.query(
     `INSERT INTO field_extras (tenant_id, project_id, description, amount_try, entered_by, needs_admin_approval, admin_status, customer_phone, offline_client_id, compliance_warnings)

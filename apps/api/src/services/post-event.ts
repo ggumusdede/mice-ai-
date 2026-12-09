@@ -10,6 +10,7 @@ import { CUSTOMER_SPEND_SUMMARY_KEYS } from '@mice/shared';
 import { leakedKeys, lineMultiplier, localDate, postEventThanksDue, postEventThanksDueOn, recurringReminder } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { requireUser } from '../context.js';
+import { CUSTOMER_CONTACTS_SQL, contactKeys } from './contact-privacy.js';
 import { badRequest, conflict, forbidden, notFound } from '../errors.js';
 import { newPublicToken } from '../lib/crypto.js';
 import type { Row } from '../lib/mappers.js';
@@ -229,7 +230,7 @@ export async function spendSummaryDraft(ctx: Ctx, projectId: string): Promise<{ 
 
 async function customerEmail(ctx: Ctx, customerId: string | null): Promise<string | null> {
   if (!customerId) return null;
-  const c = (await ctx.db.query('SELECT contacts FROM customers WHERE id = $1', [customerId])).rows[0];
+  const c = (await ctx.db.query(`SELECT ${CUSTOMER_CONTACTS_SQL('c', '$2')} AS contacts FROM customers c WHERE c.id = $1`, [customerId, contactKeys(ctx).enc])).rows[0];
   return (c?.contacts ?? []).find((x: { email?: string }) => x.email)?.email ?? null;
 }
 

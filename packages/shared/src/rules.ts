@@ -3,6 +3,7 @@
 // the tenant's rules (DB) and fall back to these defaults only when a key is missing.
 import { V05B_DEFAULT_RULES, type V05BRules } from './v05b.js';
 import { V05C_DEFAULT_RULES, type V05CRules } from './v05c.js';
+import { V06_PRIVACY_DEFAULT_RULES, type V06PrivacyRules } from './v06privacy.js';
 
 export interface MarkupTier {
   /** inclusive lower bound of channel advantage, as fraction (0.05 = 5%) */
@@ -33,7 +34,7 @@ export interface SupplierRfqHours {
 }
 
 /** PRD v0.5 kurallar B (prim, etkinlik sonrası, kapsam, güvenlik) live in v05b.ts and are merged here. */
-export interface TenantRules extends V05BRules, V05CRules {
+export interface TenantRules extends V05BRules, V05CRules, V06PrivacyRules {
   /** §9 Kanal fiyatına göre avantaj → markup tablosu */
   markupTiers: MarkupTier[];
   /** §7 Adım 3 (v0.5 §20.4: artık BLOK DEĞİL — kullanımdan kalktı, yerine targetMarkup + renk). Kâr÷Satış, yalnız bilgi /
@@ -210,6 +211,7 @@ export interface TenantRules extends V05BRules, V05CRules {
 export const DEFAULT_RULES: TenantRules = {
   ...V05B_DEFAULT_RULES,
   ...V05C_DEFAULT_RULES,
+  ...V06_PRIVACY_DEFAULT_RULES,
   markupTiers: [
     { minAdvantage: 0, markup: 0.05 },
     { minAdvantage: 0.05, markup: 0.1 },

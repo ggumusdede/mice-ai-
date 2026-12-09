@@ -124,11 +124,11 @@ if (isMain) {
       console.log('resetting schema…');
       await resetSchema(config.migrationDatabaseUrl);
     }
-    await migrate(config.migrationDatabaseUrl, { log: console.log });
+    await migrate(config.migrationDatabaseUrl, { log: console.log, dataKey: config.guestDataKey });
     const client = new pg.Client({ connectionString: config.migrationDatabaseUrl });
     await client.connect();
     const before = (await client.query(`SELECT id FROM tenants WHERE slug = 'demo'`)).rows[0];
-    const t = await seedBaseTenant(client, { name: 'Demo MICE Acenta', slug: 'demo', emailDomain: 'demo.test' });
+    const t = await seedBaseTenant(client, { name: 'Demo MICE Acenta', slug: 'demo', emailDomain: 'demo.test', dataKey: config.guestDataKey });
     if (!before) await seedChannelPrices(client, t.tenantId, t.suppliers, '2027-03-12', 2);
     if (!before) await seedChannelPrices(client, t.tenantId, t.suppliers, '2027-04-20', 2);
     await client.end();

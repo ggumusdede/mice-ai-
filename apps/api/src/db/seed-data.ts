@@ -2,7 +2,7 @@
 // per tenant slug. Business demo projects are created afterwards through the real services (src/db/seed.ts).
 import type pg from 'pg';
 import { DEFAULT_RULES } from '@mice/shared';
-import { hashPassword } from '../lib/crypto.js';
+import { CONTACT_PGP_OPTS, blindTokens, customerDataKeys, hashPassword } from '../lib/crypto.js';
 
 export interface SeedOptions {
   name: string;
@@ -11,6 +11,8 @@ export interface SeedOptions {
   emailDomain: string;
   password?: string;
   fxDate?: string;
+  /** v0.6 K-1: GUEST_DATA_KEY (customer contact encryption); default = the environment variable / dev default like loadConfig */
+  dataKey?: string;
 }
 
 export interface SeededTenant {
@@ -97,17 +99,22 @@ export async function seedBaseTenant(db: Db, o: SeedOptions): Promise<SeededTena
             demoTrIban(SUPPLIERS.indexOf(s) + 1), '+90 532 555 00 00', `muhasebe@${s.key}.example.com`, 'Genel Müdür', 'Genel Müdür'])]);
   }
   const customers = {} as SeededTenant['customers'];
-  customers.new = await one(db,
-    `INSERT INTO customers (tenant_id, name, short_code, tax_office, tax_number, billing_address, contacts) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [tenantId, 'Anadolu İlaç A.Ş.', 'ANADOLUILAC', 'Kozyatağı', '1112223334', 'Kozyatağı Mah. Değirmen Sok. No:1 Kadıköy/İstanbul', JSON.stringify([{ name: 'Selin Aydın', email: `selin@anadolu-ilac.${o.emailDomain}`, title: 'İK Müdürü' }])]);
-  customers.trusted = await one(db,
-    `INSERT INTO customers (tenant_id, name, short_code, tax_office, tax_number, billing_address, contacts, rules) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-    [tenantId, 'Marmara Teknoloji A.Ş.', 'MARMARATEK', 'Maslak', '5556667778', 'Maslak Mah. Büyükdere Cad. No:200 Sarıyer/İstanbul', JSON.stringify([{ name: 'Burak Şahin', email: `burak@marmara-tek.${o.emailDomain}`, title: 'Etkinlik Sorumlusu' }]),
-      JSON.stringify({ firmApproval: 'online', depositRate: 0, omitPaymentCancellationClauses: true, specialClauses: ['Fiyatlara KDV dahil değildir.'], preferredLanguage: 'tr', preferredCurrency: 'EUR' })]);
-  customers.deposit = await one(db,
-    `INSERT INTO customers (tenant_id, name, short_code, tax_office, tax_number, billing_address, contacts, rules) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-    [tenantId, 'Ege Otomotiv San. A.Ş.', 'EGEOTO', 'Bornova', '9990001112', 'Kemalpaşa Cad. No:5 Bornova/İzmir', JSON.stringify([{ name: 'Deniz Koç', email: `deniz@ege-oto.${o.emailDomain}` }]),
-      JSON.stringify({ firmApproval: 'signed_or_po', depositRate: 0.3, omitPaymentCancellationClauses: false, specialClauses: [], preferredLanguage: 'tr', preferredCurrency: 'TRY' })]);
+  // v0.6 K-1: customer contact e-mail / phone encrypted at rest (+ blind index); `contacts` keeps names / titles only
+  const keys = customerDataKeys(o.dataKey ?? process.env.GUEST_DATA_KEY ?? 'dev-only-guest-data-key');
+  const customer = (name: string, code: string, office: string, vkn: string, address: string, contacts: { name: string; email?: string; title?: string }[], rules?: object) => one(db,
+    `INSERT INTO customers (tenant_id, name, short_code, tax_office, tax_number, billing_address, contacts, rules, contacts_enc, pii_bidx)
+     VALUES ($1,$2,$3,$4,$5,$6,$7, COALESCE($8::jsonb, '{"firmApproval":"signed_or_po","depositRate":0,"omitPaymentCancellationClauses":false,"specialClauses":[],"preferredLanguage":"tr","preferredCurrency":"EUR"}'::jsonb),
+       pgp_sym_encrypt($9::text, $10, '${CONTACT_PGP_OPTS}'), $11) RETURNING id`,
+    [tenantId, name, code, office, vkn, address, JSON.stringify(contacts.map((c) => ({ name: c.name, ...(c.title ? { title: c.title } : {}) }))),
+      rules ? JSON.stringify(rules) : null, JSON.stringify(contacts), keys.enc, blindTokens(keys.bidx, { emails: contacts.map((c) => c.email) })]);
+  customers.new = await customer('Anadolu İlaç A.Ş.', 'ANADOLUILAC', 'Kozyatağı', '1112223334', 'Kozyatağı Mah. Değirmen Sok. No:1 Kadıköy/İstanbul',
+    [{ name: 'Selin Aydın', email: `selin@anadolu-ilac.${o.emailDomain}`, title: 'İK Müdürü' }]);
+  customers.trusted = await customer('Marmara Teknoloji A.Ş.', 'MARMARATEK', 'Maslak', '5556667778', 'Maslak Mah. Büyükdere Cad. No:200 Sarıyer/İstanbul',
+    [{ name: 'Burak Şahin', email: `burak@marmara-tek.${o.emailDomain}`, title: 'Etkinlik Sorumlusu' }],
+    { firmApproval: 'online', depositRate: 0, omitPaymentCancellationClauses: true, specialClauses: ['Fiyatlara KDV dahil değildir.'], preferredLanguage: 'tr', preferredCurrency: 'EUR' });
+  customers.deposit = await customer('Ege Otomotiv San. A.Ş.', 'EGEOTO', 'Bornova', '9990001112', 'Kemalpaşa Cad. No:5 Bornova/İzmir',
+    [{ name: 'Deniz Koç', email: `deniz@ege-oto.${o.emailDomain}` }],
+    { firmApproval: 'signed_or_po', depositRate: 0.3, omitPaymentCancellationClauses: false, specialClauses: [], preferredLanguage: 'tr', preferredCurrency: 'TRY' });
   // the sales clerk may send quotes for the trusted customer without approval (§4 'scoped')
   await db.query(`UPDATE users SET authority_scope = $2 WHERE id = $1`, [users.clerk.id, JSON.stringify({ customerIds: [customers.trusted], eventTypes: [] })]);
 

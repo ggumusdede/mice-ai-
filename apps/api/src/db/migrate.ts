@@ -6,10 +6,16 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import pg from 'pg';
 import { loadConfig } from '../config.js';
+import { backfillContactPii } from './pii-backfill.js';
 
 const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations');
 
-export async function migrate(databaseUrl: string, opts: { log?: (s: string) => void } = {}): Promise<string[]> {
+/**
+ * `dataKey` = GUEST_DATA_KEY: after the SQL files, the v0.6 K-1 backfill encrypts plain customer contact data with a key derived
+ * from it (explicit option, else the GUEST_DATA_KEY environment variable). Without a key the backfill is skipped (logged): the
+ * worker runs it at start, and the 032 guards stay NOT VALID until a `migrate` with the key validates them.
+ */
+export async function migrate(databaseUrl: string, opts: { log?: (s: string) => void; dataKey?: string } = {}): Promise<string[]> {
   const log = opts.log ?? (() => {});
   const client = new pg.Client({ connectionString: databaseUrl });
   await client.connect();
@@ -42,6 +48,10 @@ export async function migrate(databaseUrl: string, opts: { log?: (s: string) => 
         throw new Error(`Migration ${f} failed: ${(e as Error).message}`);
       }
     }
+    // never a silent default key: a wrong key would make the encrypted data unreadable for the API
+    const key = opts.dataKey || process.env.GUEST_DATA_KEY || undefined;
+    if (!key) log('K-1 backfill skipped here: no GUEST_DATA_KEY (the worker encrypts remaining plain customer contact data at start)');
+    if (key) await backfillContactPii(client, key, log);
     await client.query('SELECT pg_advisory_unlock(424242)');
   } finally {
     await client.end();
@@ -69,7 +79,7 @@ if (isMain) {
       console.log('dropping schema (--fresh)');
       await resetSchema(cfg.migrationDatabaseUrl);
     }
-    const applied = await migrate(cfg.migrationDatabaseUrl, { log: console.log });
+    const applied = await migrate(cfg.migrationDatabaseUrl, { log: console.log, dataKey: cfg.guestDataKey });
     console.log(applied.length ? `applied ${applied.length} migration(s)` : 'database is up to date');
   })().catch((e) => {
     console.error(e);

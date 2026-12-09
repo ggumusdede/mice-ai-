@@ -17,6 +17,7 @@
 // The mail text is DATA for extraction only. No instruction inside an e-mail is followed.
 import type { AppDeps, Ctx } from '../../context.js';
 import { withSystemCtx } from '../../context.js';
+import { CUSTOMER_CONTACTS_SQL, contactKeys, customersByContact } from '../contact-privacy.js';
 import { setActor } from '../../db/pool.js';
 import type { InboundConfig } from '../../inbound-config.js';
 import type { Row } from '../../lib/mappers.js';
@@ -217,7 +218,7 @@ async function supplierReply(ctx: Ctx, id: string, email: NormalizedEmail, proje
 /** customer id ('' when the sender is a participant we wrote to but not a stored contact); false when not the customer side. */
 async function customerOf(ctx: Ctx, project: Row, from: string, thread: ThreadHit): Promise<string | false> {
   if (project.customer_id) {
-    const c = (await ctx.db.query('SELECT id, contacts FROM customers WHERE id = $1', [project.customer_id])).rows[0];
+    const c = (await ctx.db.query(`SELECT c.id, ${CUSTOMER_CONTACTS_SQL('c', '$2')} AS contacts FROM customers c WHERE c.id = $1`, [project.customer_id, contactKeys(ctx).enc])).rows[0];
     const contacts = ((c?.contacts ?? []) as { email?: string }[]).map((x) => x.email?.toLowerCase()).filter((x): x is string => !!x);
     if (contacts.includes(from)) return c.id;
     const dom = from.split('@')[1];
@@ -232,8 +233,9 @@ async function customerOf(ctx: Ctx, project: Row, from: string, thread: ThreadHi
 }
 
 async function newRequest(ctx: Ctx, id: string, email: NormalizedEmail): Promise<void> {
-  const customer = (await ctx.db.query(
-    `SELECT id FROM customers c WHERE EXISTS (SELECT 1 FROM jsonb_array_elements(c.contacts) x WHERE lower(x->>'email') = $1) LIMIT 1`, [email.from.address])).rows[0];
+  // v0.6 K-1: the contact e-mail is encrypted — matched through the blind index (exact, no decryption)
+  const customerId = (await customersByContact(ctx, { email: email.from.address }))[0];
+  const customer = customerId ? { id: customerId } : undefined;
   const r = await runIntake(ctx, {
     channel: 'email', body: email.text || email.subject || '(boş ileti)', subject: email.subject || undefined, fromAddress: email.from.address,
     customerId: customer?.id, receivedAt: ctx.now().toISOString(),

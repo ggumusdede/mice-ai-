@@ -1,4 +1,5 @@
-import { createHash, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scrypt as scryptCb, timingSafeEqual } from 'node:crypto';
+import { blindIndexInputs, type BlindIndexInput } from '@mice/domain';
 
 const N = 16384;
 const R = 8;
@@ -38,4 +39,40 @@ export function newPublicToken(): { token: string; hash: string } {
 
 export function sha256Hex(s: string): string {
   return createHash('sha256').update(s).digest('hex');
+}
+
+// ------------------------------------------------------------------ v0.6 K-1 customer contact data (docs/12 K-1)
+/** pgcrypto options for customer contact fields: the passphrase is a derived 256-bit key, so the iterated S2K of the default
+ *  mode (≈ 0,35 ms per call) buys nothing — salted S2K keeps lists of thousands of customers fast. */
+export const CONTACT_PGP_OPTS = 's2k-mode=1, cipher-algo=aes256';
+
+export interface CustomerDataKeys {
+  /** pgp_sym_encrypt passphrase for customer contact fields */
+  enc: string;
+  /** HMAC key of the blind index */
+  bidx: Buffer;
+}
+
+const keyCache = new Map<string, CustomerDataKeys>();
+/** Keys derived from the existing key material (GUEST_DATA_KEY) with separate labels: encryption ≠ blind index ≠ guest PII. */
+export function customerDataKeys(material: string): CustomerDataKeys {
+  let k = keyCache.get(material);
+  if (!k) {
+    k = {
+      enc: createHmac('sha256', material).update('mice/k1/customer-contact/enc/v1').digest('base64url'),
+      bidx: createHmac('sha256', material).update('mice/k1/customer-contact/bidx/v1').digest(),
+    };
+    keyCache.set(material, k);
+  }
+  return k;
+}
+
+/** One blind-index token: "e:<32 hex>" (128-bit truncated HMAC-SHA256 of "kind:normalized"). */
+export function blindToken(bidxKey: Buffer, i: BlindIndexInput): string {
+  return `${i.kind}:${createHmac('sha256', bidxKey).update(`${i.kind}:${i.input}`).digest('hex').slice(0, 32)}`;
+}
+
+/** Tokens of every e-mail / phone (+ company domain) of a record. */
+export function blindTokens(bidxKey: Buffer, v: { emails?: (string | null | undefined)[]; phones?: (string | null | undefined)[] }): string[] {
+  return blindIndexInputs(v).map((i) => blindToken(bidxKey, i));
 }

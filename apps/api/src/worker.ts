@@ -9,6 +9,8 @@ import { dueFollowups, type FollowupAction, type FollowupState } from '@mice/dom
 import { createAiService } from '@mice/ai';
 import { loadConfig } from './config.js';
 import { initPool, withoutTenant, closePool, getPool } from './db/pool.js';
+import { backfillContactPii } from './db/pii-backfill.js';
+import { CUSTOMER_CONTACTS_SQL, contactKeys } from './services/contact-privacy.js';
 import { createLeaderLock, type LeaderLock } from './worker-lock.js';
 import { withSystemCtx, type AppDeps, type Ctx } from './context.js';
 import { createDeliveryProvider } from './services/delivery.js';
@@ -71,8 +73,8 @@ async function execute(ctx: Ctx, a: FollowupAction, now: Date): Promise<string> 
     }
     case 'quote_followup_draft': {
       const q = (await ctx.db.query(
-        `SELECT q.*, p.code, p.owner_id, p.customer_id, c.contacts, c.name AS customer_name, c.rules AS crules FROM quotes q JOIN projects p ON p.id = q.project_id
-           LEFT JOIN customers c ON c.id = p.customer_id WHERE q.id = $1`, [a.quoteId])).rows[0];
+        `SELECT q.*, p.code, p.owner_id, p.customer_id, ${CUSTOMER_CONTACTS_SQL('c', '$2')} AS contacts, c.name AS customer_name, c.rules AS crules FROM quotes q JOIN projects p ON p.id = q.project_id
+           LEFT JOIN customers c ON c.id = p.customer_id WHERE q.id = $1`, [a.quoteId, contactKeys(ctx).enc])).rows[0];
       if (!q) return 'skip';
       await ctx.db.query('UPDATE quotes SET last_followup_at = $2 WHERE id = $1', [a.quoteId, now]);
       const to = (q.contacts ?? []).find((c: { email?: string }) => c.email)?.email ?? null;
@@ -193,9 +195,12 @@ if (isMain) {
     .then((r) => console.log(JSON.stringify({ level: 'info', time: new Date().toISOString(), msg: r ? 'worker tick' : 'worker standby (another instance holds the leader lock)', result: r ?? undefined })))
     .catch((e) => console.error(e))
     .finally(() => { running = null; beat(); }));
-  if (once) tick().finally(() => lock.release().then(() => closePool()));
+  // v0.6 K-1: encrypt any customer contact data still stored plain (idempotent; normally done by `migrate` already)
+  const backfill = withoutTenant((db) => backfillContactPii(db, config.guestDataKey, (m) => console.log(JSON.stringify({ level: 'info', msg: m }))))
+    .catch((e) => console.error(JSON.stringify({ level: 'error', msg: 'K-1 contact backfill failed', error: (e as Error).message })));
+  if (once) backfill.then(() => tick()).finally(() => lock.release().then(() => closePool()));
   else {
-    tick();
+    void backfill.then(() => tick());
     const timer = setInterval(() => { if (!running) tick(); }, config.workerIntervalMs);
     // graceful shutdown: stop scheduling, let the current pass finish (each tenant is one transaction), close the pool
     const stop = async () => {

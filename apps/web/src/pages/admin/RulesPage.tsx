@@ -10,15 +10,18 @@ import { Button, Card, ErrorBox, InlineError, Loading } from '../../components/u
 import { ProductDecisionRules } from '../../components/ProductDecisionRules';
 import { MoneyRules } from '../../components/MoneyRules';
 import { v6 } from '../../i18n/v06ui';
+import { pv } from '../../i18n/v06privacy';
 
 /** Keys whose values are fractions → edited as %. */
 const FRACTION_KEYS = new Set<keyof TenantRules>(['targetMarginMin', 'goodPriceAdvantage', 'goodPriceVsMedian', 'automationSampleRate', 'aiConfidenceThreshold', 'accommodationTaxRate']);
 /** The scalar rules, in plain-language groups so the page reads as a few short lists instead of one wall of 25 fields. */
-const SCALAR_GROUP_KEYS: { id: 'quote' | 'supplier' | 'field' | 'auto'; keys: (keyof TenantRules)[] }[] = [
+const SCALAR_GROUP_KEYS: { id: 'quote' | 'supplier' | 'field' | 'auto' | 'privacy'; keys: (keyof TenantRules)[] }[] = [
   { id: 'quote', keys: ['targetMarginMin', 'goodPriceAdvantage', 'goodPriceVsMedian', 'customerOptionBusinessDays', 'quoteTargetBusinessDays', 'quoteFollowupBusinessDays', 'optionExpiryWarningDays', 'quoteOptionsMin', 'quoteOptionsMax', 'accommodationTaxRate'] },
   { id: 'supplier', keys: ['rfqMinSuppliers', 'rfqMaxSuppliers', 'rfqReminderHours', 'rfqCallTaskHours', 'maxNegotiationRounds', 'lowSupplierScore'] },
   { id: 'field', keys: ['fieldExtraPerItemLimitTry', 'fieldExtraPerProjectLimitTry', 'unbilledPaymentEscalationDays', 'closingDeadlineDays'] },
   { id: 'auto', keys: ['automationPromotionThreshold', 'automationSampleRate', 'aiConfidenceThreshold', 'criticalPushFallbackMinutes', 'guestDataRetentionDays'] },
+  // v0.6 K-1 kişi verisi gizliliği
+  { id: 'privacy', keys: ['contactRevealDailyLimit', 'bulkDataAccessMaxDays'] },
 ];
 
 /** [Ürün kararı] boolean rules (docs/09 G-15 … G-17); defaults are the conservative option. */
@@ -120,7 +123,7 @@ export function RulesPage() {
       <Card title={t.admin.rules}>
         {SCALAR_GROUP_KEYS.map((g) => (
           <section key={g.id} className="rules-group">
-            <h3 className="rules-group__title">{v6.rulesX.groups[g.id]}</h3>
+            <h3 className="rules-group__title">{g.id === 'privacy' ? pv.rules.group : v6.rulesX.groups[g.id]}</h3>
             <div className="rules-grid">
               {g.keys.map((k) => {
                 const v = rules[k] as number;
@@ -128,7 +131,7 @@ export function RulesPage() {
                 const id = `rule-${k}`;
                 return (
                   <div key={k} className={`field ${changed.includes(k) ? 'field--changed' : ''}`}>
-                    <label className="field__label" htmlFor={id}>{t.ruleLabels[k] ?? k}</label>
+                    <label className="field__label" htmlFor={id}>{t.ruleLabels[k] ?? pv.rules[k] ?? k}</label>
                     <span className="input-affix">
                       <input id={id} className="input" type="number" step="any" disabled={!isAdmin} value={frac ? +(v * 100).toFixed(4) : v} onChange={(e) => setRules({ ...rules, [k]: frac ? Number(e.target.value) / 100 : Number(e.target.value) })} />
                       {frac ? <span>%</span> : null}

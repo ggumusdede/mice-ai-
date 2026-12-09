@@ -11,10 +11,15 @@ import { v5 } from '../../i18n/v05a';
 import { pilotApi } from '../../api/pilotClient';
 import { TextInput } from '../../components/ui';
 import { v6 } from '../../i18n/v06ui';
+import { BulkAccessControl } from '../../components/ContactPrivacy';
+import { pv } from '../../i18n/v06privacy';
+import { DEFAULT_RULES } from '@mice/shared';
 
 export function UsersPage() {
   const t = useT();
   const res = useApi(() => api.users.list(), []);
+  const rules = useApi(() => api.rules.get(), []);
+  const maxDays = Number(rules.data?.bulkDataAccessMaxDays ?? DEFAULT_RULES.bulkDataAccessMaxDays);
   if (res.error && !res.data) return <ErrorBox error={res.error} onRetry={() => void res.reload()} />;
   if (!res.data) return <Loading />;
   return (
@@ -30,12 +35,13 @@ export function UsersPage() {
               <th scope="col">{t.admin.authorityLevel}</th>
               <th scope="col">{t.admin.canSign}</th>
               <th scope="col" title={v5.negotiation.canApproveHint}>{v6.usersX.negotiationApproval}</th>
+              <th scope="col" title={pv.grant.hint(maxDays)}>{pv.grant.title}</th>
               <th scope="col">{t.admin.stats}</th>
               <th scope="col"><span className="sr-only">{v6.projectPage.action}</span></th>
             </tr>
           </thead>
           <tbody>
-            {res.data.map((u) => <UserRow key={u.id} u={u} onSaved={(n) => res.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x)))} />)}
+            {res.data.map((u) => <UserRow key={u.id} u={u} maxDays={maxDays} onSaved={(n) => res.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x)))} />)}
           </tbody>
         </table>
       </div>
@@ -102,7 +108,7 @@ function InviteUserCard({ onInvited }: { onInvited: (u: User) => void }) {
   );
 }
 
-function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
+function UserRow({ u, maxDays, onSaved }: { u: User; maxDays: number; onSaved: (u: User) => void }) {
   const t = useT();
   const toast = useToast();
   const { isAdmin } = useAuth();
@@ -138,6 +144,10 @@ function UserRow({ u, onSaved }: { u: User; onSaved: (u: User) => void }) {
       <td>
         {/* PRD v0.5 §20.5 / P-2: admin grants "approves own negotiation drafts" */}
         <input type="checkbox" aria-label={`${v5.negotiation.canApprove}: ${u.fullName}`} title={v5.negotiation.canApproveHint} disabled={!isAdmin || u.role === 'admin'} checked={canNeg} onChange={(e) => setCanNeg(e.target.checked)} />
+      </td>
+      <td className="small">
+        {/* v0.6 K-1 "toplu veri erişimi" (admin gives, time-limited, audited); admins always have it */}
+        {u.role === 'admin' ? '—' : isAdmin ? <BulkAccessControl user={u} maxDays={maxDays} onSaved={onSaved} /> : u.bulkDataAccessUntil && Date.parse(u.bulkDataAccessUntil) > Date.now() ? pv.grant.active(u.bulkDataAccessUntil) : pv.grant.none}
       </td>
       <td className="small">
         {stats ? (

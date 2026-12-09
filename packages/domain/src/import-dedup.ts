@@ -160,6 +160,12 @@ export interface DedupRecord {
   city?: string | null;
   /** person: the organisation (supplier / customer id or company key) the person belongs to */
   org?: string | null;
+  /**
+   * v0.6 K-1: opaque blind-index tokens of encrypted contact data ("e:…" e-mail, "p:…" phone, "d:…" company e-mail domain —
+   * HMACs of blindIndexInputs()). They match exactly like the plain values, so customers stay de-duplicable while encrypted.
+   * Both sides of a comparison must use tokens (the API gives customers / customer contacts only tokens).
+   */
+  blindKeys?: (string | null | undefined)[];
 }
 
 export interface DuplicateCandidate {
@@ -195,10 +201,13 @@ const uniq = (xs: (string | null | undefined)[]) => [...new Set(xs.filter((x): x
 
 function prepare(kind: DedupKind, r: DedupRecord, source: 'existing' | 'staged'): Prepared {
   const key = kind === 'company' ? companyKey(r.name) : personKey(r.name);
-  const emails = uniq((r.emails ?? []).map((e) => normalizeEmail(e).value));
+  const blind = uniq(r.blindKeys ?? []);
+  const tok = (k: string) => blind.filter((b) => b.startsWith(`${k}:`));
+  const emails = uniq([...(r.emails ?? []).map((e) => normalizeEmail(e).value), ...tok('e')]);
   return {
     id: r.id, source, key, grams: trigrams(kind === 'company' ? companyWords(r.name).join(' ') : key), tax: r.taxNo || null, emails,
-    domains: uniq(emails.map(emailDomain)), phones: uniq(r.phones ?? []), city: foldTr(r.city), org: r.org ? String(r.org) : '',
+    domains: uniq([...emails.map(emailDomain), ...tok('d')]), phones: uniq([...(r.phones ?? []), ...tok('p')]), city: foldTr(r.city),
+    org: r.org ? String(r.org) : '',
   };
 }
 

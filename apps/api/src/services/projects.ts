@@ -4,6 +4,7 @@ import type {
 } from '@mice/shared';
 import { businessMinutesBetween, businessMinutesPerDay, formatProjectCode, profitSummary } from '@mice/domain';
 import type { Ctx } from '../context.js';
+import { customerRowDecrypted, maskCustomers } from './contact-privacy.js';
 import { requireUser } from '../context.js';
 import { badRequest, notFound } from '../errors.js';
 import {
@@ -161,7 +162,8 @@ export async function projectDetail(ctx: Ctx, id: string): Promise<ProjectDetail
   const p = await getProjectRow(ctx, id);
   const project = mapProject(p);
   const rules = await ctx.rules();
-  const customerRow = p.customer_id ? (await ctx.db.query('SELECT * FROM customers WHERE id = $1', [p.customer_id])).rows[0] : null;
+  // v0.6 K-1: contact data decrypted server-side; masked below unless the viewer works on this project (or is admin)
+  const customerRow = p.customer_id ? await customerRowDecrypted(ctx, p.customer_id) : null;
   const itemRows = (await ctx.db.query('SELECT * FROM service_items WHERE project_id = $1 ORDER BY sort, created_at', [id])).rows;
   const rfqRows = (await ctx.db.query('SELECT * FROM rfqs WHERE project_id = $1 ORDER BY created_at', [id])).rows;
   const quotes = await loadQuotes(ctx, { projectId: id });
@@ -230,7 +232,7 @@ export async function projectDetail(ctx: Ctx, id: string): Promise<ProjectDetail
   const end = p.quote_sent_at ?? ctx.now();
   const detail: ProjectDetail = {
     project,
-    customer: customerRow ? mapCustomer(customerRow) : null,
+    customer: customerRow ? (await maskCustomers(ctx, [mapCustomer(customerRow)]))[0] : null,
     items,
     quotes,
     contracts,

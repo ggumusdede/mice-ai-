@@ -21,6 +21,8 @@ export function mapUser(r: Row): User {
     // (additive, pilot) invited, link not used yet
     invitePending: r.active === false && r.password_hash === PENDING_PASSWORD_HASH,
     uiLanguage: r.ui_language === 'en' ? 'en' : 'tr',
+    // (additive, v0.6 K-1) admin-granted bulk export access — end of the grant (the server compares it with its own clock)
+    bulkDataAccessUntil: iso(r.bulk_data_access_until) ?? null,
   };
 }
 
@@ -52,7 +54,10 @@ export function mapSupplier(r: Row): Supplier {
 export function mapCustomer(r: Row): Customer {
   return {
     id: r.id, tenantId: r.tenant_id, name: r.name, shortCode: r.short_code, taxOffice: r.tax_office, taxNumber: r.tax_number,
-    billingAddress: r.billing_address, contacts: r.contacts ?? [],
+    // v0.6 K-1: `contacts_full` / `email_dec` / `phone_dec` = decrypted values (services/contact-privacy.ts CUSTOMER_PII_COLS);
+    // without them only the contact names are known (the e-mail / phone of customers are encrypted at rest)
+    billingAddress: r.billing_address, contacts: r.contacts_full ?? r.contacts ?? [],
+    city: r.city ?? null, email: r.email_dec ?? r.email ?? null, phone: r.phone_dec ?? r.phone ?? null, website: r.website ?? null,
     rules: {
       firmApproval: 'signed_or_po', depositRate: 0, omitPaymentCancellationClauses: false, specialClauses: [],
       preferredLanguage: 'tr', preferredCurrency: 'EUR', ...(r.rules ?? {}),

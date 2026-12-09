@@ -3,6 +3,7 @@
 import ExcelJS from 'exceljs';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { appSql, client, closeApp, login, makeApp, newTenant, ownerSql, type Client, type TestApp } from './helpers.js';
+import { customerDataKeys } from '../src/lib/crypto.js';
 
 let T: TestApp;
 let t: Awaited<ReturnType<typeof newTenant>>;
@@ -161,7 +162,14 @@ describe('v0.6 duplicate proposals — birleştir / ayrı tut', () => {
     expect(merged).toMatchObject({ committedAction: 'merged', committedEntityId: ayse.id });
     const cust = await ownerSql(`SELECT * FROM customers WHERE tenant_id = $1 AND import_batch_id = $2`, [t.tenantId, batchId]);
     expect(cust).toHaveLength(1);
-    expect(cust[0]).toMatchObject({ city: 'İzmir', phone: '+902324445566', website: 'www.denizlojistik.example.com' });
+    // v0.6 K-1: customer e-mail / phone encrypted at rest (plain column empty), readable with the derived key, blind index set
+    expect(cust[0]).toMatchObject({ city: 'İzmir', phone: null, email: null, website: 'www.denizlojistik.example.com' });
+    const dec = await ownerSql(`SELECT pgp_sym_decrypt(phone_enc, $2) AS phone, cardinality(pii_bidx) AS n FROM customers WHERE id = $1`, [cust[0].id, customerDataKeys('test-guest-key').enc]);
+    expect(dec[0].phone).toBe('+902324445566');
+    expect(dec[0].n).toBeGreaterThan(0);
+    // customer / unlinked contacts: encrypted; the supplier contact (Ayşe) stays plain (K-1)
+    expect(contacts[1]).toMatchObject({ email: null, phone: null, mobile: null });
+    expect(contacts[1].email_enc ?? contacts[1].phone_enc ?? contacts[1].mobile_enc).toBeTruthy();
     const audit = await ownerSql(`SELECT count(*)::int AS n FROM audit_log WHERE tenant_id = $1 AND entity = 'contacts' AND action = 'insert'`, [t.tenantId]);
     expect(audit[0].n).toBe(3);
     await expect(appSql(t.tenantId, 'DELETE FROM contacts WHERE id = $1', [ayse.id])).rejects.toThrow();

@@ -40,6 +40,8 @@ export interface User {
   invitePending?: boolean;
   /** (additive, v0.6 L-1) UI language of this user — 'tr' (default) | 'en'; PUT /api/auth/language */
   uiLanguage?: 'tr' | 'en';
+  /** (additive, v0.6 K-1) admin-granted "toplu veri erişimi" (contact / customer / supplier list export) valid until; null = none */
+  bulkDataAccessUntil?: ISODateTime | null;
 }
 
 export interface Delegation {
@@ -96,6 +98,8 @@ export interface Supplier {
   bankName?: string | null;
   bankAddress?: string | null;
   beneficiaryName?: string | null;
+  /** (additive, v0.6 K-1) true → email / phone / contactEmail / contactPhone are masked for this user ("Göster" reveals) */
+  piiMasked?: boolean;
 }
 
 export interface CustomerRules {
@@ -128,6 +132,13 @@ export interface Customer {
   billingAddress: string | null;
   contacts: { name: string; email?: string; phone?: string; title?: string }[];
   rules: CustomerRules;
+  /** (additive, v0.6) company card fields from the founding import (migration 030); e-mail / phone are encrypted at rest (K-1) */
+  city?: string | null;
+  email?: string | null;
+  phone?: string | null;
+  website?: string | null;
+  /** (additive, v0.6 K-1) true → e-mail / phone values (here and in `contacts`) are masked for this user; "Göster" reveals one record */
+  piiMasked?: boolean;
 }
 
 export interface RequestExtraction {
