@@ -1,3 +1,4 @@
+import { L } from '../i18n/lang';
 import { getLocale } from '../i18n/lang';
 // Saha paneli (§7 Adım 6): "Bugünkü projeler" = event dates include today; "Yaklaşan" = starts within the next 7 days.
 import type { Project } from '@mice/shared';
@@ -52,5 +53,5 @@ export function dualTime(iso: string, eventTz?: string | null, officeTz = 'Europ
   const local = wallTimeIn(iso, eventTz ?? officeTz);
   if (!eventTz || eventTz === officeTz) return local;
   const office = wallTimeIn(iso, officeTz);
-  return office === local ? local : `${local} (ofis ${office})`;
+  return office === local ? local : `${local} (${L('ofis', 'office')} ${office})`;
 }

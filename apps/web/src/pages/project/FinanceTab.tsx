@@ -3,7 +3,7 @@ import type { FinanceEntry } from '@mice/shared';
 import { CURRENCIES, type SupplierInvoiceInput } from '@mice/shared';
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { date, displayBaseCurrency, eur, moneyDetail } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, Checkbox, ErrorBox, FilePicker, InlineError, Loading, Pill, Select, TextInput, type Tone } from '../../components/ui';
@@ -212,7 +212,7 @@ function CustomerInvoiceForm({ onSaved }: { onSaved: () => void }) {
       <p className="muted small">{t.finance.customerInvoiceHint}</p>
       <form className="form-grid" onSubmit={submit} aria-label={t.finance.customerInvoice}>
         <TextInput label={t.finance.invoiceNo} value={f.invoiceNo} onChange={(e) => setF({ ...f, invoiceNo: e.target.value })} required />
-        <TextInput label={`${t.common.amount} (matrah)`} type="number" min={0} step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: Number(e.target.value) })} required />
+        <TextInput label={`${t.common.amount} (${L('matrah', 'net base')})`} type="number" min={0} step="0.01" value={f.amount} onChange={(e) => setF({ ...f, amount: Number(e.target.value) })} required />
         <Select label={t.common.currency} value={f.currency} onChange={(e) => setF({ ...f, currency: e.target.value })}>
           {CURRENCIES.map((c) => <option key={c}>{c}</option>)}
         </Select>

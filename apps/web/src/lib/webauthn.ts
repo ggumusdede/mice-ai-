@@ -1,6 +1,7 @@
 // §15 Onay hareketi: tek dokunuş + Face ID (WebAuthn step-up) for money/contract decisions.
 // M-1: inside the store app the same functions use the device-bound key + OS biometric prompt (native/deviceKey.ts); callers
 // (decision inbox, money rules, handover) do not change.
+import { L } from '../i18n/lang';
 import { browserSupportsWebAuthn, platformAuthenticatorIsAvailable, startAuthentication, startRegistration } from '@simplewebauthn/browser';
 import type { DecisionInput } from '@mice/shared';
 import { api } from '../api/client';
@@ -55,7 +56,7 @@ export async function registerBiometric(password: string): Promise<boolean> {
 export function deviceLabel(): string {
   const kind = deviceKind(navigator.userAgent);
   const dev = kind === 'Linux' ? 'Web' : kind;
-  if (isNative()) return `${dev} (Uygulama)`;
+  if (isNative()) return `${dev} (${L('Uygulama', 'App')})`;
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches;
   return `${dev}${standalone ? ' (PWA)' : ''}`;
 }

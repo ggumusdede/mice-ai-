@@ -11,6 +11,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, Select, TextInput, type Tone } from '../../components/ui';
 import { imp } from '../../i18n/v06import';
+import { getLocale } from '../../i18n';
 import {
   ENTITY_LABEL, ENTITY_ORDER, STATUS_LABEL, approvedFromSummary, candidateLabel, groupByStatus, rowLabel, summaryReadiness,
 } from '../../lib/dataImport';
@@ -90,10 +91,10 @@ export function DataImportPage() {
                 <tr key={b.id} className={`is-clickable ${selected === b.id ? 'is-selected' : ''}`} onClick={() => setSelected(b.id)}>
                   <td><button type="button" className="link-btn strong">{b.label ?? imp.untitledBatch}</button></td>
                   <td><Pill tone={b.status === 'committed' ? 'success' : b.status === 'abandoned' ? 'neutral' : 'accent'}>{imp.batchStatus[b.status]}</Pill></td>
-                  <td className="num">{(b.summary?.rows ?? 0).toLocaleString('tr-TR')}</td>
-                  <td className="num">{(b.summary?.error ?? 0).toLocaleString('tr-TR')}</td>
-                  <td className="num">{(b.summary?.approved ?? 0).toLocaleString('tr-TR')}</td>
-                  <td className="small">{new Date(b.createdAt).toLocaleString('tr-TR')}</td>
+                  <td className="num">{(b.summary?.rows ?? 0).toLocaleString(getLocale())}</td>
+                  <td className="num">{(b.summary?.error ?? 0).toLocaleString(getLocale())}</td>
+                  <td className="num">{(b.summary?.approved ?? 0).toLocaleString(getLocale())}</td>
+                  <td className="small">{new Date(b.createdAt).toLocaleString(getLocale())}</td>
                 </tr>
               ))}
               {!batches.data.length ? <tr><td colSpan={6} className="muted">{imp.noBatches}</td></tr> : null}
@@ -165,11 +166,11 @@ function BatchView({ id, onChanged }: { id: string; onChanged: () => void }) {
           <div className="import-preview" aria-label={imp.previewTitle}>
             <p className="small strong">{imp.previewTitle}</p>
             <div className="row-wrap">
-              <Pill tone="success">{imp.preview.new} {pv.new.toLocaleString('tr-TR')}</Pill>{' '}
-              <Pill tone="accent">{imp.preview.merge} {pv.merge.toLocaleString('tr-TR')}</Pill>{' '}
-              <Pill tone={pv.duplicatePending ? 'warning' : 'neutral'}>{imp.preview.duplicatePending} {pv.duplicatePending.toLocaleString('tr-TR')}</Pill>{' '}
-              <Pill tone={pv.error ? 'danger' : 'neutral'}>{imp.preview.error} {pv.error.toLocaleString('tr-TR')}</Pill>
-              {pv.rejected ? <> <Pill tone="purple">{imp.preview.rejected} {pv.rejected.toLocaleString('tr-TR')}</Pill></> : null}
+              <Pill tone="success">{imp.preview.new} {pv.new.toLocaleString(getLocale())}</Pill>{' '}
+              <Pill tone="accent">{imp.preview.merge} {pv.merge.toLocaleString(getLocale())}</Pill>{' '}
+              <Pill tone={pv.duplicatePending ? 'warning' : 'neutral'}>{imp.preview.duplicatePending} {pv.duplicatePending.toLocaleString(getLocale())}</Pill>{' '}
+              <Pill tone={pv.error ? 'danger' : 'neutral'}>{imp.preview.error} {pv.error.toLocaleString(getLocale())}</Pill>
+              {pv.rejected ? <> <Pill tone="purple">{imp.preview.rejected} {pv.rejected.toLocaleString(getLocale())}</Pill></> : null}
             </div>
           </div>
         ) : null}
@@ -271,7 +272,7 @@ function BatchView({ id, onChanged }: { id: string; onChanged: () => void }) {
         {open ? (
           <div className="import-commit">
             <p className="small">
-              {imp.toCommit}: {Object.entries(approvedFromSummary(d.batch)).map(([e, n]) => `${ENTITY_LABEL[e as ImportEntityName]} ${n!.toLocaleString('tr-TR')}`).join(', ') || '—'}.
+              {imp.toCommit}: {Object.entries(approvedFromSummary(d.batch)).map(([e, n]) => `${ENTITY_LABEL[e as ImportEntityName]} ${n!.toLocaleString(getLocale())}`).join(', ') || '—'}.
               {' '}{imp.excluded(ready.excluded)}{ready.reason ? ` (${ready.reason})` : ''}
             </p>
             {busy === 'commit' ? <p className="small muted" role="status">{imp.committing}</p> : null}

@@ -2,7 +2,7 @@ import { RealizedFxBlock } from '../../components/RealizedFxBlock';
 import { useState } from 'react';
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { dateTime, eur } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, CopyLink, ErrorBox, InlineError, Loading, ProfitBlock, TextArea } from '../../components/ui';
@@ -33,7 +33,7 @@ export function ClosingTab() {
                   <span className="checklist__icon" aria-hidden><Icon name={i.ok ? 'check' : 'x'} size={16} /></span>
                   <span>
                     {i.label}
-                    <span className="sr-only">{i.ok ? ' — tamam' : ' — eksik'}</span>
+                    <span className="sr-only">{i.ok ? L(' — tamam', ' — done') : L(' — eksik', ' — missing')}</span>
                     {i.detail ? <span className="muted small"> · {i.detail}</span> : null}
                   </span>
                 </li>
@@ -49,7 +49,7 @@ export function ClosingTab() {
             {res.data.planVsActual.realizedFx ? (
               <>
                 <hr className="divider" />
-                <RealizedFxBlock title={`${t.closing.actual} (EUR + TL)`} value={res.data.planVsActual.realizedFx} plannedTry={res.data.planVsActual.plannedTry} />
+                <RealizedFxBlock title={`${t.closing.actual} (EUR + ${L('TL', 'TRY')})`} value={res.data.planVsActual.realizedFx} plannedTry={res.data.planVsActual.plannedTry} />
               </>
             ) : null}
             {res.data.planVsActual.deviations.length ? (

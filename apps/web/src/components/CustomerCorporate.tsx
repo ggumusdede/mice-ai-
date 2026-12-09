@@ -35,7 +35,7 @@ export function ComplianceRulesEditor({ value, onChange }: { value: CustomerComp
       <ul className="bullets">
         {value.map((r) => (
           <li key={r.id} className="row">
-            <span className="small"><Pill tone="purple">{v5.customer.ruleType[r.type]}</Pill> {r.text}{r.enforcement === 'block' ? <> <Pill tone="danger">Sahada engeller</Pill></> : null}</span>
+            <span className="small"><Pill tone="purple">{v5.customer.ruleType[r.type]}</Pill> {r.text}{r.enforcement === 'block' ? <> <Pill tone="danger">{L('Sahada engeller', 'Blocks in the field')}</Pill></> : null}</span>
             <button type="button" className="link-btn small" onClick={() => onChange(value.filter((x) => x.id !== r.id))}>{L('Kaldır', 'Remove')}</button>
           </li>
         ))}

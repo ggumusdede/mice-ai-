@@ -2,7 +2,7 @@
 // rates, FX gain / loss and an expandable "Kanıt" list of the money movements (mobile: cards, no wide table).
 import { useState } from 'react';
 import type { RealizedFx } from '@mice/shared';
-import { useT } from '../i18n';
+import { useT, L } from '../i18n';
 import { date, eur, moneyDetail, num, pct, tl } from '../lib/format';
 import { Pill } from './ui';
 
@@ -63,7 +63,7 @@ export function RealizedFxBlock({ title, value, plannedTry }: { title: string; v
               <h4 className="dv-card__title">{t.profit.type[e.type] ?? e.type} · {moneyDetail(e.amount, e.currency)}</h4>
               <div className="muted small">{date(e.date)}{e.label ? ` · ${e.label}` : ''}</div>
               <div className="small">
-                {e.eurTryRate != null ? `1 EUR = ${num(e.eurTryRate)} TL` : t.profit.rateUnknown} · {e.rateNote ?? t.profit.source[e.rateSource] ?? e.rateSource}
+                {e.eurTryRate != null ? `1 EUR = ${num(e.eurTryRate)} ${L('TL', 'TRY')}` : t.profit.rateUnknown} · {e.rateNote ?? t.profit.source[e.rateSource] ?? e.rateSource}
               </div>
               <div className="small">{eur(e.eur, 'detail')} · {tl(e.try, 'detail')} · <span className="muted">{t.profit.usage[e.usage] ?? e.usage}</span></div>
             </section>

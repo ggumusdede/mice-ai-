@@ -39,6 +39,19 @@ await scenario('30-english-ui', async () => {
   const p = await arrangeOffers(boss, await createProject(boss, { customer: `English UI ${RUN}` }));
   await sentQuote(boss, p);
 
+  await step('Finance page, project finance tab and customers page render in English', async () => {
+    await boss.goto(`${BASE}/finans`);
+    await boss.getByText('Bank statement').first().waitFor();
+    expect(!(await boss.getByText('Banka ekstresi', { exact: true }).count()), 'no Turkish "Banka ekstresi" label left');
+    await boss.goto(`${BASE}/projeler/${p.projectId}/finance`);
+    await boss.getByText('Finance entries').first().waitFor();
+    await shot(boss, 'finance-tab-en');
+    await boss.goto(`${BASE}/yonetim/musteriler`);
+    await boss.getByRole('columnheader', { name: 'Customer-specific rules' }).waitFor();
+    expect(!(await boss.getByText('Müşteriye özel kurallar').count()), 'no Turkish customer-rules header left');
+    await shot(boss, 'customers-en');
+  });
+
   await step('Public quote link: ?lang=en is English, ?lang=tr and default are Turkish', async () => {
     const en = await newPage('customer-en', true);
     await en.goto(`${p.quoteLink}?lang=en`);

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CURRENCIES, LANGUAGES, type Currency, type Customer, type CustomerRules, type Language } from '@mice/shared';
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { pct } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, Select, TextArea, TextInput } from '../../components/ui';
@@ -70,7 +70,7 @@ export function CustomersPage() {
                   <td>{pct(c.rules.depositRate, 0)}</td>
                   <td className="small">
                     {c.rules.omitPaymentCancellationClauses ? <Pill tone="purple">{t.admin.omitClauses}</Pill> : null}
-                    {c.rules.specialClauses.length ? <span className="muted"> +{c.rules.specialClauses.length} madde</span> : null}
+                    {c.rules.specialClauses.length ? <span className="muted"> +{c.rules.specialClauses.length}{L(' madde', ' clauses')}</span> : null}
                   </td>
                 </tr>
               ))}
@@ -95,9 +95,9 @@ function CustomerEditor({ customer, onClose, onSaved }: { customer: Customer | n
       <div className="form-grid">
         <TextInput label={t.common.name} value={c.name ?? ''} onChange={(e) => setC({ ...c, name: e.target.value })} required />
         <TextInput label={t.admin.shortCode} value={c.shortCode ?? ''} onChange={(e) => setC({ ...c, shortCode: e.target.value.toUpperCase() })} required maxLength={12} />
-        <TextInput label="Vergi dairesi" value={c.taxOffice ?? ''} onChange={(e) => setC({ ...c, taxOffice: e.target.value || null })} />
-        <TextInput label="Vergi no" value={c.taxNumber ?? ''} onChange={(e) => setC({ ...c, taxNumber: e.target.value || null })} />
-        <TextArea label="Fatura adresi" className="span-full" rows={2} value={c.billingAddress ?? ''} onChange={(e) => setC({ ...c, billingAddress: e.target.value || null })} />
+        <TextInput label={L('Vergi dairesi', 'Tax office')} value={c.taxOffice ?? ''} onChange={(e) => setC({ ...c, taxOffice: e.target.value || null })} />
+        <TextInput label={L('Vergi no', 'Tax ID')} value={c.taxNumber ?? ''} onChange={(e) => setC({ ...c, taxNumber: e.target.value || null })} />
+        <TextArea label={L('Fatura adresi', 'Billing address')} className="span-full" rows={2} value={c.billingAddress ?? ''} onChange={(e) => setC({ ...c, billingAddress: e.target.value || null })} />
       </div>
       <h3 className="section-title">{t.admin.perCustomerRules}</h3>
       <div className="form-grid">

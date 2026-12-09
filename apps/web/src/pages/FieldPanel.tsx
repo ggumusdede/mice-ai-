@@ -2,7 +2,7 @@ import { useMemo, useState, type FormEvent } from 'react';
 import { DEFAULT_RULES, type FieldExtra, type FieldExtraInput, type FieldIssueInput, type Project } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
-import { getLocale, useT } from '../i18n';
+import { getLocale, useT, L } from '../i18n';
 import { date, dateRange, dateTime, todayISO, tl } from '../lib/format';
 import { extraLimitStatus } from '../lib/fieldLimits';
 import { dualTime, eventLocalToday, isToday, isUpcoming, wallTimeIn } from '../lib/fieldDates';
@@ -34,7 +34,7 @@ export function FieldPanelPage() {
         <span className="fproj__name">{p.customerName ?? p.title}</span>
         <span className="fproj__meta">{p.venueName ?? p.city ?? ''} · {dateRange(p.startDate, p.endDate)}</span>
         {isToday(p, eventLocalToday(p)) ? <Pill tone="success">{t.common.today}</Pill> : null}
-        {p.eventTimezone && p.eventTimezone !== OFFICE_TZ ? <span className="fproj__meta">Yerel saat {wallTimeIn(new Date().toISOString(), p.eventTimezone)}</span> : null}
+        {p.eventTimezone && p.eventTimezone !== OFFICE_TZ ? <span className="fproj__meta">{L('Yerel saat', 'Local time')} {wallTimeIn(new Date().toISOString(), p.eventTimezone)}</span> : null}
       </button>
     </li>
   );
@@ -170,7 +170,7 @@ function IssueForm({ projectId }: { projectId: string }) {
     setError(null);
     try {
       const body: FieldIssueInput = { ...f, description: f.description.trim(), occurredAt: new Date().toISOString() };
-      const r = await q.submit({ method: 'POST', path: `/projects/${encodeURIComponent(projectId)}/field-issues`, body, label: `Sorun: ${body.description.slice(0, 40)}` });
+      const r = await q.submit({ method: 'POST', path: `/projects/${encodeURIComponent(projectId)}/field-issues`, body, label: `${L('Sorun', 'Issue')}: ${body.description.slice(0, 40)}` });
       toast(r.queued ? t.common.offlineSaved : t.common.saved, r.queued ? 'neutral' : 'success');
       setF({ description: '', severity: 'medium' });
     } catch (err) {
@@ -220,7 +220,7 @@ function ExtraForm({ projectId, limits }: { projectId: string; limits: { perItem
     setError(null);
     try {
       const body: FieldExtraInput = { description: desc.trim(), amountTry: amt, customerPhone: phone.trim() || undefined };
-      const r = await q.submit<FieldExtra & { approvalLink?: string }>({ method: 'POST', path: `/projects/${encodeURIComponent(projectId)}/field-extras`, body, label: `Ekstra: ${body.description.slice(0, 30)} · ${tl(amt)}` });
+      const r = await q.submit<FieldExtra & { approvalLink?: string }>({ method: 'POST', path: `/projects/${encodeURIComponent(projectId)}/field-extras`, body, label: `${L('Ekstra', 'Extra')}: ${body.description.slice(0, 30)} · ${tl(amt)}` });
       toast(r.queued ? t.common.offlineSaved : t.common.saved, r.queued ? 'neutral' : 'success');
       // without a customer phone the one-time approval link is shared manually (e.g. WhatsApp)
       setLink(!r.queued && r.result?.approvalLink ? r.result.approvalLink : null);

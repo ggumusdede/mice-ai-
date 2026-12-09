@@ -1,5 +1,6 @@
 // Typed HTTP client for the FIXED contract in @mice/shared (packages/shared/src/api.ts).
 // Base path /api, Bearer JWT, errors { error: { code, message, details? } }, lists { items: T[] }.
+import { L } from '../i18n/lang';
 import { localizedApiMessage } from '../i18n/errors';
 import { T } from '../i18n/live';
 import type {
@@ -109,7 +110,7 @@ async function parseError(res: Response): Promise<ApiClientError> {
 function clientDevice(): string {
   if (typeof navigator === 'undefined') return 'Web';
   const dev = deviceKind(navigator.userAgent);
-  if (isNative()) return `${dev} (Uygulama)`;
+  if (isNative()) return `${dev} (${L('Uygulama', 'App')})`;
   const standalone = typeof window !== 'undefined' && window.matchMedia?.('(display-mode: standalone)').matches;
   return `${dev} (${standalone ? 'PWA' : 'Web'})`;
 }

@@ -76,7 +76,7 @@ export function ProductDecisionRules({ rules, setRules, changed, isAdmin }: Prop
       </details>
 
       <details className="more">
-        <summary>Bildirimler</summary>
+        <summary>{L('Bildirimler', 'Notifications')}</summary>
         <div className="stack-sm">
           <label className={`row ${cls('quietHours')}`}>
             <input type="checkbox" disabled={!isAdmin} checked={qh.enabled} onChange={(e) => set('quietHours', { ...qh, enabled: e.target.checked })} />
@@ -91,8 +91,8 @@ export function ProductDecisionRules({ rules, setRules, changed, isAdmin }: Prop
           {toggle('busyDelegationEnabled', L('Son tarihli kart yanıtsız kalırsa vekile yönlensin', 'Route to the deputy if a deadline card goes unanswered'), L('Önce onaylayana kritik bildirim gider; karar yine insanda.', 'The approver gets a critical notification first; the decision stays with a human.'))}
           {rules.busyDelegationEnabled ? (
             <div className="row-wrap">
-              {number('busyDelegationWaitHours', 'Bekleme (saat)')}
-              {number('busyDelegationLeadHours', 'Son tarihe kalan (saat)')}
+              {number('busyDelegationWaitHours', L('Bekleme (saat)', 'Wait (hours)'))}
+              {number('busyDelegationLeadHours', L('Son tarihe kalan (saat)', 'Time left to deadline (hours)'))}
             </div>
           ) : null}
         </div>
@@ -202,10 +202,10 @@ function HolidayList() {
   if (!res.data) return null;
   return (
     <details>
-      <summary className="small">{res.data.year} resmi tatilleri ({res.data.items.length})</summary>
+      <summary className="small">{L(`${res.data.year} resmi tatilleri (${res.data.items.length})`, `${res.data.year} public holidays (${res.data.items.length})`)}</summary>
       <ul className="plain-list small">
         {res.data.items.map((h) => (
-          <li key={h.date}>{date(h.date)} · {h.name}{h.halfDay ? ` (mesai ${res.data!.halfDayEnd}'e kadar)` : ''}{h.source === 'computed' ? <Pill tone="warning">Hesaplanan — kontrol edin</Pill> : null}</li>
+          <li key={h.date}>{date(h.date)} · {h.name}{h.halfDay ? L(` (mesai ${res.data!.halfDayEnd}'e kadar)`, ` (working until ${res.data!.halfDayEnd})`) : ''}{h.source === 'computed' ? <Pill tone="warning">{L('Hesaplanan — kontrol edin', 'Computed — please verify')}</Pill> : null}</li>
         ))}
       </ul>
     </details>

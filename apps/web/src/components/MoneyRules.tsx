@@ -5,7 +5,7 @@ import { BASE_CURRENCIES, DEFAULT_RULES, type TenantRules } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { moneyApi } from '../api/moneyClient';
 import { useApi } from '../api/hooks';
-import { useT } from '../i18n';
+import { useT, L } from '../i18n';
 import { biometricAssertion, deviceLabel } from '../lib/webauthn';
 import { useToast } from './Toast';
 import { Button, Callout, Card, InlineError } from './ui';
@@ -81,7 +81,7 @@ export function MoneyRules({ isAdmin }: { isAdmin: boolean }) {
                 <span className="field__label">{t.money.baseNew}</span>
                 <select className="input select" value={next} onChange={(e) => setNext(e.target.value)}>
                   <option value="">—</option>
-                  {BASE_CURRENCIES.filter((c) => c !== cur).map((c) => <option key={c} value={c}>{c === 'TRY' ? 'TL (TRY)' : c}</option>)}
+                  {BASE_CURRENCIES.filter((c) => c !== cur).map((c) => <option key={c} value={c}>{c === 'TRY' ? L('TL (TRY)', 'TRY (Turkish lira)') : c}</option>)}
                 </select>
               </label>
               {next ? (

@@ -3,7 +3,7 @@ import { AUTHORITY_LEVELS, ROLES, type AuthorityLevel, type Role, type User, typ
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { pct } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Card, ErrorBox, Loading, Pill } from '../../components/ui';
@@ -122,9 +122,9 @@ function UserRow({ u, maxDays, onSaved }: { u: User; maxDays: number; onSaved: (
   const dirty = canNeg !== !!u.canApproveNegotiation || role !== u.role || level !== u.authorityLevel || canSign !== u.canSign || scope !== (u.authorityScope.eventTypes ?? []).join(', ');
   return (
     <tr>
-      <td><strong>{u.fullName}</strong><div className="muted small">{u.email}</div>{u.invitePending ? <Pill>Davet bekliyor</Pill> : !u.active ? <Pill>Pasif</Pill> : null}</td>
+      <td><strong>{u.fullName}</strong><div className="muted small">{u.email}</div>{u.invitePending ? <Pill>{L('Davet bekliyor', 'Invite pending')}</Pill> : !u.active ? <Pill>{L('Pasif', 'Inactive')}</Pill> : null}</td>
       <td>
-        <label className="sr-only" htmlFor={`role-${u.id}`}>Rol</label>
+        <label className="sr-only" htmlFor={`role-${u.id}`}>{L('Rol', 'Role')}</label>
         <select id={`role-${u.id}`} className="input select input--sm" disabled={!isAdmin} value={role} onChange={(e) => setRole(e.target.value as Role)}>
           {ROLES.map((r) => <option key={r} value={r}>{t.role[r]}</option>)}
         </select>

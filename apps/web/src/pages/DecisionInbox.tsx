@@ -4,7 +4,7 @@ import type { Decision, DecisionInput } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
 import { useAuth } from '../auth/AuthContext';
-import { getLocale, useT } from '../i18n';
+import { getLocale, useT, L } from '../i18n';
 import { relative, dateTime } from '../lib/format';
 import { biometricAssertion, deviceLabel, webauthnSupported } from '../lib/webauthn';
 import { hapticSuccess } from '../lib/platform';
@@ -148,7 +148,7 @@ function DecisionCard({ d, onOpen }: { d: Decision; onOpen: () => void }) {
         <span className="dcard__kind">{t.decisionKind[d.kind] ?? d.kind}</span>
         <span className="dcard__badges">
           {d.urgent ? <Pill tone="danger" icon="alert">{t.inbox.urgent}</Pill> : null}
-          {d.routedToDeputy ? <Pill tone="purple" icon="shield">Vekil olarak size</Pill> : null}
+          {d.routedToDeputy ? <Pill tone="purple" icon="shield">{L('Vekil olarak size', 'Routed to you as deputy')}</Pill> : null}
           <DecisionBadgePill badge={d.badge} />
         </span>
       </div>

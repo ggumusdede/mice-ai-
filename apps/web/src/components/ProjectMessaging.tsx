@@ -20,7 +20,7 @@ export function ProjectMessaging({ projectId }: { projectId: string }) {
   return (
     <div className="row">
       {canQuick ? <Button variant="secondary" size="sm" icon="send" onClick={() => setOpen('quick')}>{L('Hazır mesaj', 'Quick message')}</Button> : null}
-      <Button variant="ghost" size="sm" icon="link" onClick={() => setOpen('forward')}>Projeye ilet</Button>
+      <Button variant="ghost" size="sm" icon="link" onClick={() => setOpen('forward')}>{L('Projeye ilet', 'Forward to project')}</Button>
       {open === 'quick' ? <QuickMessageSheet projectId={projectId} onClose={() => setOpen(null)} /> : null}
       {open === 'forward' ? <ForwardSheet projectId={projectId} onClose={() => setOpen(null)} /> : null}
     </div>
@@ -134,13 +134,13 @@ function ForwardSheet({ projectId, onClose }: { projectId: string; onClose: () =
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   return (
-    <BottomSheet open onClose={onClose} title="Projeye ilet" footer={
+    <BottomSheet open onClose={onClose} title={L('Projeye ilet', 'Forward to project')} footer={
       <div className="sheet-actions">
         <Button size="lg" className="btn--block" icon="check" busy={busy} disabled={!text.trim()} onClick={async () => {
           setBusy(true);
           setError(null);
-          try { await teamApi.forward(projectId, { text, source }); toast('Projeye eklendi'); onClose(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
-        }}>Projeye ekle</Button>
+          try { await teamApi.forward(projectId, { text, source }); toast(L('Projeye eklendi', 'Added to the project')); onClose(); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+        }}>{L('Projeye ekle', 'Add to project')}</Button>
       </div>
     }>
       <div className="stack-sm">

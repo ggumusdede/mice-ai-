@@ -60,7 +60,7 @@ export function ProgramCard() {
     setErr(null);
     try { await fn(); toast(ok); await res.reload(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
-  if (!res.data) return <Card title="Program"><Loading /></Card>;
+  if (!res.data) return <Card title={L('Program', 'Programme')}><Loading /></Card>;
   const v = res.data;
   const active = v.sessions.filter((s) => s.status === 'active');
   const people = v.people.filter((p) => p.status === 'active');
@@ -68,7 +68,7 @@ export function ProgramCard() {
   const days = [...new Set(active.map((s) => s.day))].sort();
   const items = detail.items.filter((i) => ['accommodation', 'transfer', 'ticket'].includes(i.kind));
   return (
-    <Card title="Program (saat saat)">
+    <Card title={L('Program (saat saat)', 'Programme (hour by hour)')}>
       {v.timeDifference && v.eventTimezone ? (
         <p className="muted small">{L('Saatler etkinlik yerel saatidir (', 'Times are the event’s local time (')}{tzLabel(v.eventTimezone)}, {L('ofis saatine göre ', 'relative to office time, ')}{v.timeDifference}{L('); yanında ofis saati yazar.', '); office time is shown next to them.')}</p>
       ) : null}
@@ -95,7 +95,7 @@ export function ProgramCard() {
       {v.warnings.length ? <Callout tone="warning" icon="alert">{v.warnings.map((w) => <div key={w.code + (w.sessionId ?? w.personId ?? '')}>{w.message}</div>)}</Callout> : null}
       {canEdit ? (
         <>
-          {!adding ? <Button variant="secondary" icon="plus" onClick={() => setAdding(true)}>Oturum ekle</Button> : null}
+          {!adding ? <Button variant="secondary" icon="plus" onClick={() => setAdding(true)}>{L('Oturum ekle', 'Add session')}</Button> : null}
           {adding ? <div className="stack" style={{ gap: 8 }}>
             <div className="row-wrap">
               <label className="field"><span className="field__label">{L('Gün', 'Day')}</span><input className="input" type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
@@ -105,7 +105,7 @@ export function ProgramCard() {
             <label className="field"><span className="field__label">{L('Oturum başlığı', 'Session title')}</span><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={L('ör. Açılış konuşması', 'e.g. Opening keynote')} /></label>
             <details>
               <summary className="small">{L('Salon ve konuşmacı', 'Room and speaker')}</summary>
-              <label className="field"><span className="field__label">Salon</span><input className="input" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></label>
+              <label className="field"><span className="field__label">{L('Salon', 'Room')}</span><input className="input" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></label>
               <label className="field"><span className="field__label">{L('Konuşmacı / moderatör', 'Speaker / moderator')}</span>
                 <select className="input select" value={f.personId} onChange={(e) => setF({ ...f, personId: e.target.value })}>
                   <option value="">—</option>
@@ -117,16 +117,16 @@ export function ProgramCard() {
               await v05bApi.addSession(pid, { day: f.day, start: f.start, end: f.end, title: f.title.trim(), room: f.room.trim() || undefined, personIds: f.personId ? [f.personId] : [] });
               setF({ ...f, title: '' });
               setAdding(false);
-            }, 'Oturum eklendi')}>Oturumu kaydet</Button>
+            }, L('Oturum eklendi', 'Session added'))}>{L('Oturumu kaydet', 'Save session')}</Button>
             <Button variant="ghost" onClick={() => setAdding(false)}>{L('Vazgeç', 'Cancel')}</Button>
           </div> : null}
           <details>
             <summary className="small">{L('Konuşmacılar (', 'Speakers (')}{people.length})</summary>
             <ul className="plain-list">
-              {people.map((p) => <li key={p.id}>{p.fullName} · {roleTr()[p.role]}{p.organisation ? ` · ${p.organisation}` : ''}{!p.travelItemId && !p.accommodationItemId ? <Pill tone="warning">{L('Ulaşım / konaklama bağlı değil', 'Travel / accommodation not linked')}</Pill> : <Pill tone="success">Kaleme bağlı</Pill>}</li>)}
+              {people.map((p) => <li key={p.id}>{p.fullName} · {roleTr()[p.role]}{p.organisation ? ` · ${p.organisation}` : ''}{!p.travelItemId && !p.accommodationItemId ? <Pill tone="warning">{L('Ulaşım / konaklama bağlı değil', 'Travel / accommodation not linked')}</Pill> : <Pill tone="success">{L('Kaleme bağlı', 'Linked to an item')}</Pill>}</li>)}
             </ul>
-            <label className="field"><span className="field__label">Ad soyad</span><input className="input" value={person.fullName} onChange={(e) => setPerson({ ...person, fullName: e.target.value })} /></label>
-            <label className="field"><span className="field__label">Rol</span>
+            <label className="field"><span className="field__label">{L('Ad soyad', 'Full name')}</span><input className="input" value={person.fullName} onChange={(e) => setPerson({ ...person, fullName: e.target.value })} /></label>
+            <label className="field"><span className="field__label">{L('Rol', 'Role')}</span>
               <select className="input select" value={person.role} onChange={(e) => setPerson({ ...person, role: e.target.value })}>
                 {Object.entries(roleTr()).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
@@ -192,7 +192,7 @@ export function PostEventCard() {
             {showSpend ? <SpendSummary projectId={pid} /> : null}
           </details>
           <details>
-            <summary className="small">Tekrar eden etkinlik</summary>
+            <summary className="small">{L('Tekrar eden etkinlik', 'Recurring event')}</summary>
             <label className="checkbox"><input type="checkbox" checked={s.recurring} onChange={(e) => void run(() => v05bApi.setRecurring(pid, e.target.checked, s.recurrenceMonths ?? 12), L('Kaydedildi', 'Saved'))} />{L(' Her yıl / dönem tekrar ediyor', ' Repeats every year / period')}</label>
             {s.recurring ? <p className="muted small">{L('Sonraki dönem ', 'Next period ')}{date(s.nextPeriodStart)}{L(' · hatırlatma ', ' · reminder ')}{date(s.reminderDueOn)}{L(' (ekibe görev + müşteriye taslak, onayınızla gider)', ' (a task for the team + a draft for the customer, sent with your approval)')}</p> : null}
           </details>
@@ -215,7 +215,7 @@ function SpendSummary({ projectId }: { projectId: string }) {
     <div className="stack" style={{ gap: 4 }}>
       <ul className="plain-list small">
         <li>{L('Bütçe: ', 'Budget: ')}{x.budget == null ? '—' : money(x.budget, x.budgetCurrency ?? x.currency)}</li>
-        <li>Kabul edilen teklif: {money(x.plannedSale, x.currency)}</li>
+        <li>{L('Kabul edilen teklif:', 'Accepted quote:')} {money(x.plannedSale, x.currency)}</li>
         <li>{L('Gerçekleşen: ', 'Realised: ')}{money(x.realizedSale, x.currency)}</li>
       </ul>
       <p className="muted small">{L('Yalnız satış tutarları — alış ve kâr bilgisi bu özete hiç girmez.', 'Sale amounts only — cost and profit never appear in this summary.')}</p>
@@ -239,7 +239,7 @@ function CheckInList({ projectId, onChange }: { projectId: string; onChange: () 
         {guests.filter((g) => !g.anonymizedAt).map((g) => (
           <li key={g.id} className="row-wrap" style={{ justifyContent: 'space-between' }}>
             <span>{g.fullName}</span>
-            {done[g.id] ? <Pill tone="success" icon="check">Geldi</Pill> : <Button size="sm" variant="secondary" onClick={async () => { await v05bApi.checkIn(g.id, true); setDone({ ...done, [g.id]: true }); await onChange(); }}>Geldi</Button>}
+            {done[g.id] ? <Pill tone="success" icon="check">{L('Geldi', 'Arrived')}</Pill> : <Button size="sm" variant="secondary" onClick={async () => { await v05bApi.checkIn(g.id, true); setDone({ ...done, [g.id]: true }); await onChange(); }}>{L('Geldi', 'Arrived')}</Button>}
           </li>
         ))}
       </ul>
@@ -262,7 +262,7 @@ export function ScopeCard() {
     <Card title="Kapsam">
       <p className="small">{L('Etkinlik ülkesi: ', 'Event country: ')}<strong>{s.eventCountry}</strong> {s.outbound ? <Pill tone="accent">{L('Yurt dışı', 'Abroad')}</Pill> : null}</p>
       {s.eventTimezone ? (
-        <p className="small" data-testid="event-timezone">Etkinlik saati: <strong>{tzLabel(s.eventTimezone)}</strong>
+        <p className="small" data-testid="event-timezone">{L('Etkinlik saati:', 'Event time:')} <strong>{tzLabel(s.eventTimezone)}</strong>
           {s.timeDifference ? <span className="muted"> · {L('ofis saatine göre ', 'relative to office time, ')}{s.timeDifference}{L(' (program ve saha "bugün" bu saate göre; iş süreleri ofis saatiyle)', ' (programme and field "today" follow this time; business durations use office time)')}</span> : null}</p>
       ) : null}
       {s.taxNotes.map((n) => <TaxRuleNote key={`${n.supplierId}-${n.kind}`} supplierName={n.supplierName} rule={n.rule} />)}

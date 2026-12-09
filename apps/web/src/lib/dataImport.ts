@@ -2,11 +2,22 @@
 import type { ImportBatch, ImportBatchDetail, ImportEntityName, ImportRow, ImportRowStatusName } from '@mice/shared';
 import { IMPORT_ENTITIES, IMPORT_TEMPLATES } from '@mice/domain';
 import { imp } from '../i18n/v06import';
+import { defineDict } from '../i18n/lang';
 
 export const ENTITY_ORDER = IMPORT_ENTITIES as readonly ImportEntityName[];
-export const ENTITY_LABEL = Object.fromEntries(ENTITY_ORDER.map((e) => [e, IMPORT_TEMPLATES[e].title])) as Record<ImportEntityName, string>;
+const ENTITY_LABEL_EN: Record<ImportEntityName, string> = {
+  suppliers: 'Suppliers', customers: 'Customers', projects: 'Closed projects', service_lines: 'Project service lines', price_points: 'Supplier price history',
+  channel_prices: 'Channel (OTA) prices', finance_movements: 'Financial movements (past projects)', contacts: 'Contacts',
+};
+export const ENTITY_LABEL = defineDict(
+  Object.fromEntries(ENTITY_ORDER.map((e) => [e, IMPORT_TEMPLATES[e].title])) as Record<ImportEntityName, string>,
+  ENTITY_LABEL_EN,
+);
 export const STATUS_ORDER: ImportRowStatusName[] = ['error', 'warning', 'ok'];
-export const STATUS_LABEL: Record<ImportRowStatusName, string> = { ok: 'Hatasız', warning: 'Uyarı', error: 'Hata' };
+export const STATUS_LABEL: Record<ImportRowStatusName, string> = defineDict<Record<ImportRowStatusName, string>>(
+  { ok: 'Hatasız', warning: 'Uyarı', error: 'Hata' },
+  { ok: 'Valid', warning: 'Warning', error: 'Error' },
+);
 
 export interface RowFilter { entity?: ImportEntityName | 'all'; status?: ImportRowStatusName | 'all' }
 

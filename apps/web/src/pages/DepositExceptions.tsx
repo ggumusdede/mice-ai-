@@ -1,6 +1,7 @@
 // docs/12 plan 5 — haftalık "Kapora önce istisnaları": müşteri kaporası gelmeden tedarikçiye ödeme talebi (gerekçe + Face ID onayı).
 // Yönetici (ve salt okuma mali müşavir) haftayı seçer; her satırda proje, tedarikçi, tutar, eksik kapora, gerekçe, isteyen ve onaylayan.
 // Sade: tek liste, hafta okları, 390 px'te kart görünümü.
+import { L } from '../i18n';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { DepositFirstException } from '@mice/shared';
@@ -33,7 +34,7 @@ export function DepositExceptionsPage() {
           <div className="weekpicker" role="group" aria-label="Hafta">
             <button type="button" className="icon-btn" aria-label={v6.weekly.prevWeek} onClick={() => setWeek((w) => shiftWeek(w, -1))}><Icon name="chevronLeft" /></button>
             <span className="weekpicker__label">{date(week, { day: 'numeric', month: 'short' })} – {date(addDays(week, 6), { day: 'numeric', month: 'short', year: 'numeric' })}</span>
-            <button type="button" className="icon-btn" aria-label="Sonraki hafta" disabled={week >= thisWeek} onClick={() => setWeek((w) => shiftWeek(w, 1))}><Icon name="chevronRight" /></button>
+            <button type="button" className="icon-btn" aria-label={L('Sonraki hafta', 'Next week')} disabled={week >= thisWeek} onClick={() => setWeek((w) => shiftWeek(w, 1))}><Icon name="chevronRight" /></button>
           </div>
         }
       />

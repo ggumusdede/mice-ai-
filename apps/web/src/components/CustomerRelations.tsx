@@ -20,13 +20,13 @@ export function CustomerRelations() {
   };
   return (
     <Card title={L('İlişki sahibi ve gizlilik istisnaları', 'Relationship owner and privacy exceptions')}>
-      <p className="muted small">{L('Her müşteride bir ilişki sahibi ve bir yedek irtibat olsun; biri ayrılırsa ilişki kopmaz.', 'Every customer should have a relationship owner and a backup contact; if one leaves, the relationship is not lost.')}{missing ? ` ${missing} müşteride yedek eksik.` : ''}</p>
+      <p className="muted small">{L('Her müşteride bir ilişki sahibi ve bir yedek irtibat olsun; biri ayrılırsa ilişki kopmaz.', 'Every customer should have a relationship owner and a backup contact; if one leaves, the relationship is not lost.')}{missing ? L(` ${missing} müşteride yedek eksik.`, ` ${missing} customers have no backup.`) : ''}</p>
       <details className="more">
         <summary>{L('Müşterileri düzenle (', 'Edit customers (')}{rel.data?.length ?? 0})</summary>
         <ul className="simple-list">
           {(rel.data ?? []).map((r) => (
             <li key={r.customerId} className="simple-item">
-              <span className="simple-item__main"><span className="simple-item__title">{r.customerName}</span> {r.missingBackup ? <Pill tone="warning">Yedek yok</Pill> : null}</span>
+              <span className="simple-item__main"><span className="simple-item__title">{r.customerName}</span> {r.missingBackup ? <Pill tone="warning">{L('Yedek yok', 'No backup')}</Pill> : null}</span>
               <div className="row-wrap" style={{ flexBasis: '100%' }}>
                 {(['ownerId', 'backupId'] as const).map((k) => (
                   <label key={k} className="field">
@@ -59,7 +59,7 @@ function Disclosures({ customerId, suppliers }: { customerId: string; suppliers:
       <p className="muted small">{L('Normalde tedarikçiler müşteri adını görmez. Müşterinin kendi anlaşması olan otel için yönetici istisna açabilir; istediğiniz zaman geri alırsınız.', 'Suppliers normally do not see the customer name. For a hotel the customer has its own contract with, an admin can open an exception; you can revoke it at any time.')}</p>
       {(list.data ?? []).filter((d) => d.active).map((d) => (
         <div key={d.id} className="row"><span>{d.supplierName} — {d.reason}</span>
-          <Button size="sm" variant="ghost" onClick={async () => { await teamApi.revokeDisclosure(d.id); await list.reload(); }}>Geri al</Button></div>
+          <Button size="sm" variant="ghost" onClick={async () => { await teamApi.revokeDisclosure(d.id); await list.reload(); }}>{L('Geri al', 'Undo')}</Button></div>
       ))}
       <div className="row-wrap">
         <label className="field"><span className="field__label">{L('Otel / tedarikçi', 'Hotel / supplier')}</span>

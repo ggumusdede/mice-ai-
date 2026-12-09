@@ -3,7 +3,7 @@ import { SERVICE_KINDS, SUPPLIER_STATUSES, type ServiceKind, type Supplier } fro
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { useAuth } from '../../auth/AuthContext';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { num } from '../../lib/format';
 import { ContractRatesCard } from '../../components/ContractRatesCard';
 import { useToast } from '../../components/Toast';
@@ -76,10 +76,10 @@ export function SuppliersPage() {
                 {res.data.map((s) => (
                   <tr key={s.id}>
                     <td><strong>{s.name}</strong><div className="muted small">{[s.contactName, s.email, s.phone].filter(Boolean).join(' · ')}{s.piiMasked ? <> <MaskedPill /> <RevealButton kind="supplier" id={s.id} name={s.name} /></> : null}</div>
-                      <button type="button" className="link-btn small" onClick={() => setSelected(s)}>{v5.supplier.accreditation}{s.accreditationWarnings?.length ? ` (${s.accreditationWarnings.length} eksik)` : ''}</button></td>
+                      <button type="button" className="link-btn small" onClick={() => setSelected(s)}>{v5.supplier.accreditation}{s.accreditationWarnings?.length ? L(` (${s.accreditationWarnings.length} eksik)`, ` (${s.accreditationWarnings.length} missing)`) : ''}</button></td>
                     <td className="small">{s.kinds.map((k) => t.serviceKind[k]).join(', ')}</td>
                     <td>{s.city}{s.district ? ` / ${s.district}` : ''}</td>
-                    <td className="num">{s.capacityPax ?? '—'}{s.roomCount ? <div className="muted small">{s.roomCount} oda</div> : null}</td>
+                    <td className="num">{s.capacityPax ?? '—'}{s.roomCount ? <div className="muted small">{s.roomCount} {L('oda', 'rooms')}</div> : null}</td>
                     <td className="num">{s.performanceScore !== null ? <span className={s.performanceScore < 50 ? 'text-danger' : ''}>{num(s.performanceScore)}</span> : '—'}</td>
                     <td><Pill tone={STATUS_TONE[s.status]}>{t.supplierStatus[s.status]}</Pill></td>
                     <td className="num nowrap">
@@ -146,7 +146,7 @@ function NewSupplier({ onSaved }: { onSaved: (s: Supplier) => void }) {
         <TextInput label={t.common.name} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />
         <TextInput label={t.items.city} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} required />
         <TextInput label={t.items.district} value={f.district} onChange={(e) => setF({ ...f, district: e.target.value })} />
-        <TextInput label="Segment" placeholder="4*, 5*, butik" value={f.segment} onChange={(e) => setF({ ...f, segment: e.target.value })} />
+        <TextInput label="Segment" placeholder={L('4*, 5*, butik', '4*, 5*, boutique')} value={f.segment} onChange={(e) => setF({ ...f, segment: e.target.value })} />
         <TextInput label="Yetkili" value={f.contactName} onChange={(e) => setF({ ...f, contactName: e.target.value })} />
         <TextInput label={t.items.email} type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         <TextInput label={t.publicPages.phone} type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />

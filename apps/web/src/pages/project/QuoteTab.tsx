@@ -7,7 +7,7 @@ import { useApi } from '../../api/hooks';
 import { v5 } from '../../i18n/v05a';
 import { api, errorMessage } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { date, dateTime, eur, money, pct } from '../../lib/format';
 import { markupCheck, optionTotals, type BuilderLine } from '../../lib/quoteMath';
 import { canRevise, initialLine, offersForItem, prefillFromQuote, revisionLabel, type OptionState } from '../../lib/quoteRevision';
@@ -238,7 +238,7 @@ function QuoteBuilder({ revising, onDone }: { revising: Quote | null; onDone: ()
                             }}>
                               {evs.map((x) => (
                                 <option key={x.offerId} value={x.offerId}>
-                                  {supplierName(byId, x.normalized.supplierId)} — {eur(x.normalized.totalNetExVatEur)}{x.candidateSupplier ? ' (aday)' : ''}
+                                  {supplierName(byId, x.normalized.supplierId)} — {eur(x.normalized.totalNetExVatEur)}{x.candidateSupplier ? L(' (aday)', ' (candidate)') : ''}
                                 </option>
                               ))}
                             </select>
@@ -398,7 +398,7 @@ function QuoteCard({ q, onRevise }: { q: Quote; onRevise?: () => void }) {
       {q.blockReasons.length ? (
         <Callout tone="danger" icon="alert" title={t.quote.blockReasons}><ul className="bullets">{q.blockReasons.map((r, i) => <li key={i}>{r}</li>)}</ul></Callout>
       ) : null}
-      {q.markupReason ? <p className="small"><strong>{v5.markupReason.replace(' (zorunlu)', '')}</strong> {q.markupReason}</p> : null}
+      {q.markupReason ? <p className="small"><strong>{v5.markupReason.replace(L(' (zorunlu)', ' (required)'), '')}</strong> {q.markupReason}</p> : null}
       {/* v0.5-C §20.11: foreign-service tax rule not verified yet — info only, never blocks the quote */}
       <TaxRuleNotes projectId={q.projectId} />
       {q.complianceWarnings?.length ? (
@@ -453,7 +453,7 @@ function MergeCurrency({ q }: { q: Quote }) {
   return (
     <Callout tone="accent" icon="refresh" title={v5.mergeTitle}>
       <div className="stack stack--sm">
-        <Select label="Para birimi" value={currency} onChange={(e) => setCurrency(e.target.value as typeof currency)}>
+        <Select label={L('Para birimi', 'Currency')} value={currency} onChange={(e) => setCurrency(e.target.value as typeof currency)}>
           {(q.parts ?? []).map((p) => <option key={p.currency}>{p.currency}</option>)}
         </Select>
         <label className="check"><input type="checkbox" checked={apply} onChange={(e) => setApply(e.target.checked)} /> <span>{v5.mergeApply(pct(sugg))}</span></label>

@@ -62,7 +62,7 @@ export function SupplierBankingCard({ supplier, onSaved }: { supplier: Supplier;
       });
       res.setData(n);
       setF(null);
-      toast('Banka bilgisi kaydedildi');
+      toast(L('Banka bilgisi kaydedildi', 'Bank details saved'));
       onSaved?.();
     } catch (e) {
       setErr(errorMessage(e));
@@ -91,7 +91,7 @@ export function SupplierBankingCard({ supplier, onSaved }: { supplier: Supplier;
             <TextInput label="SWIFT / BIC" value={form.swiftBic} placeholder={L('ör. CHASUS33', 'e.g. CHASUS33')} onChange={(e) => set('swiftBic', e.target.value.toUpperCase())} />
             <TextInput label={L('Hesap numarası', 'Account number')} value={form.accountNumber} onChange={(e) => set('accountNumber', e.target.value)} />
             <TextInput label={L('Banka adı', 'Bank name')} value={form.bankName} onChange={(e) => set('bankName', e.target.value)} />
-            <TextInput label="Banka adresi" value={form.bankAddress} onChange={(e) => set('bankAddress', e.target.value)} />
+            <TextInput label={L('Banka adresi', 'Bank address')} value={form.bankAddress} onChange={(e) => set('bankAddress', e.target.value)} />
             <TextInput label={L('Alıcı (hesap sahibi)', 'Beneficiary (account holder)')} value={form.beneficiaryName} onChange={(e) => set('beneficiaryName', e.target.value)} />
           </>
         ) : (
@@ -108,13 +108,13 @@ export function SupplierBankingCard({ supplier, onSaved }: { supplier: Supplier;
                   <TextInput label={L('Alıcı (hesap sahibi)', 'Beneficiary (account holder)')} value={form.beneficiaryName} onChange={(e) => set('beneficiaryName', e.target.value)} />
                 </>
               ) : (
-                <TextInput label="IBAN (varsa)" value={form.iban} onChange={(e) => set('iban', e.target.value)} />
+                <TextInput label={L('IBAN (varsa)', 'IBAN (if available)')} value={form.iban} onChange={(e) => set('iban', e.target.value)} />
               )}
             </div>
           </details>
         ) : null}
         <InlineError message={err} />
-        <div className="row-end"><Button busy={busy} disabled={!f} onClick={() => void save()}>Banka bilgisini kaydet</Button></div>
+        <div className="row-end"><Button busy={busy} disabled={!f} onClick={() => void save()}>{L('Banka bilgisini kaydet', 'Save bank details')}</Button></div>
       </div>
     </Card>
   );

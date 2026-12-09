@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DEFAULT_RULES, type FieldExtra, type Task } from '@mice/shared';
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { date, dateTime, tl } from '../../lib/format';
 import { groupTasksByDay, taskTitleInProject } from '../../lib/tasks';
 import { dualTime } from '../../lib/fieldDates';
@@ -211,7 +211,7 @@ function GuestsCard() {
       {res.data && !res.data.length ? <p className="muted card--padded">{t.ops.noGuests}</p> : null}
       {res.data?.length ? (
         <>
-          <p className="small muted card--padded">{res.data.length} misafir · {t.ops.consentYes}: {consented}</p>
+          <p className="small muted card--padded">{res.data.length} {L('misafir', 'guests')} · {t.ops.consentYes}: {consented}</p>
           <div className="table-wrap">
             <table className="table table--compact">
               <thead>
@@ -227,7 +227,7 @@ function GuestsCard() {
                     <td>
                       {g.consentWithdrawnAt ? <Pill tone="warning">{t.ops.consentWithdrawn}</Pill> : g.consentReuse ? <Pill tone="success">{t.ops.consentYes}</Pill> : <Pill>{t.ops.consentNo}</Pill>}
                       {g.consentWithdrawnAt ? <div className="muted small">{date(g.consentWithdrawnAt)}</div> : null}
-                      {g.retentionUntil && !g.consentReuse ? <div className="muted small">Saklama: {date(g.retentionUntil)}</div> : null}
+                      {g.retentionUntil && !g.consentReuse ? <div className="muted small">{L('Saklama', 'Retention')}: {date(g.retentionUntil)}</div> : null}
                     </td>
                   </tr>
                 ))}

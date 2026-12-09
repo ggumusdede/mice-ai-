@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { DEFAULT_RULES, type ChannelPriceInput, type MessageDraft, type NegotiationArgument, type ServiceItemDetail } from '@mice/shared';
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { date, eur, pct, signedPct } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, Checkbox, EmptyState, ErrorBox, InlineError, Loading, Pill, PriceClassPill, Select, TextInput } from '../../components/ui';
@@ -56,7 +56,7 @@ function ItemComparison({ item }: { item: ServiceItemDetail }) {
                   <div className="kv__row"><dt>{t.comparison.totalNet}</dt><dd className="num-strong">{eur(ev.normalized.totalNetExVatEur)}</dd></div>
                   <div className="kv__row"><dt>{t.comparison.perPerson}</dt><dd>{eur(ev.normalized.perPersonEur)}</dd></div>
                   {ev.normalized.perRoomNightEur !== null ? <div className="kv__row"><dt>{t.comparison.perRoomNight}</dt><dd>{eur(ev.normalized.perRoomNightEur)}</dd></div> : null}
-                  <div className="kv__row"><dt>KDV / {t.publicPages.accTax}</dt><dd>{eur(ev.normalized.vatEur)} / {eur(ev.normalized.accommodationTaxEur)}</dd></div>
+                  <div className="kv__row"><dt>{L('KDV', 'VAT')} / {t.publicPages.accTax}</dt><dd>{eur(ev.normalized.vatEur)} / {eur(ev.normalized.accommodationTaxEur)}</dd></div>
                   <div className="kv__row"><dt>{t.comparison.benchmark}</dt><dd>{t.comparison.benchmarkType[ev.benchmark.type]}{ev.benchmark.value !== null ? ` · ${eur(ev.benchmark.value)}` : ''}{ev.benchmark.sampleSize ? ` (n=${ev.benchmark.sampleSize})` : ''}</dd></div>
                   {ev.contractBenchmark ? (
                     <div className="kv__row"><dt>{t.comparison.contractPrice}</dt><dd>{eur(ev.contractBenchmark.price)}{ev.contractBenchmark.advantage !== null ? <span className={ev.contractBenchmark.advantage < 0 ? 'text-warning' : 'text-success'}> · {signedPct(-ev.contractBenchmark.advantage)} {ev.contractBenchmark.advantage < 0 ? t.comparison.contractAbove : t.comparison.contractBelow}</span> : null}</dd></div>
@@ -64,7 +64,7 @@ function ItemComparison({ item }: { item: ServiceItemDetail }) {
                   <div className="kv__row"><dt>{t.project.advantage}</dt><dd className={ev.advantage !== null && ev.advantage > 0 ? 'text-success' : ''}>{signedPct(ev.advantage)}</dd></div>
                   <div className="kv__row"><dt>{t.comparison.suggestedMarkup}</dt><dd>{ev.suggestedMarkup !== null ? <>{t.profit.markupShort} {pct(ev.suggestedMarkup)} · {t.profit.marginShort} {pct(ev.suggestedMarkup / (1 + ev.suggestedMarkup))}</> : '—'}</dd></div>
                   <div className="kv__row"><dt>{t.offers.optionUntil}</dt><dd>{date(offer?.optionUntil)}</dd></div>
-                  {ev.normalized.fxRate !== 1 ? <div className="kv__row"><dt>Kur</dt><dd>{ev.normalized.fxRate}</dd></div> : null}
+                  {ev.normalized.fxRate !== 1 ? <div className="kv__row"><dt>{L('Kur', 'FX rate')}</dt><dd>{ev.normalized.fxRate}</dd></div> : null}
                 </dl>
                 {ev.normalized.hiddenCosts.length || ev.risks.length ? (
                   <div className="compare__risks">

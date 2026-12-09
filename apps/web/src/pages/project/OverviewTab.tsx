@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../api/client';
 import { useToast } from '../../components/Toast';
-import { useT } from '../../i18n';
+import { useT, L } from '../../i18n';
 import { eur, pct, signedPct } from '../../lib/format';
 import { Button, Callout, Card, EmptyState, InlineError, KeyValues, MarginMarkup, Pill, PriceClassPill, TextArea, TextInput } from '../../components/ui';
 import { useProject } from './ProjectContext';
@@ -45,7 +45,7 @@ export function OverviewTab() {
                 {items.map((i) => (
                   <tr key={i.id}>
                     <td>{t.serviceKind[i.kind]}{i.valueAdd ? <div><Pill tone="purple">{v6.projectPage.valueAdd}</Pill></div> : null}</td>
-                    <td>{i.description}<div className="muted small">{i.quantity} {unitLabel(i.unit)}{i.nights ? ` · ${i.nights} gece` : ''}</div></td>
+                    <td>{i.description}<div className="muted small">{i.quantity} {unitLabel(i.unit)}{i.nights ? ` · ${i.nights} ${L('gece', 'nights')}` : ''}</div></td>
                     <td>{i.selectedSupplierName ?? <span className="muted">—</span>}</td>
                     {money ? <>
                       <td className="num">{i.offers.filter((o) => !o.supersededBy).length}</td>

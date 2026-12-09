@@ -87,7 +87,7 @@ export function FieldPackCard() {
                 {guests.slice(0, 300).map((g, i) => (
                   <li key={`${g.project}-${i}`} className="pack-guest">
                     <strong>{g.name}</strong>
-                    <span className="mono">{g.room ? `Oda ${g.room}` : ''}</span>
+                    <span className="mono">{g.room ? L(`Oda ${g.room}`, `Room ${g.room}`) : ''}</span>
                     <span className="muted small">{g.group ?? '—'} · {g.project}</span>
                     {g.phone ? <a className="small" href={`tel:${g.phone}`}>{g.phone}</a> : <span />}
                   </li>
@@ -95,7 +95,7 @@ export function FieldPackCard() {
               </ul>
             </>
           ) : null}
-          {online ? <Button variant="ghost" size="sm" busy={busy} onClick={() => void download()}>Paketi yenile</Button> : null}
+          {online ? <Button variant="ghost" size="sm" busy={busy} onClick={() => void download()}>{L('Paketi yenile', 'Refresh pack')}</Button> : null}
         </div>
       ) : (
         <div className="stack-sm">
