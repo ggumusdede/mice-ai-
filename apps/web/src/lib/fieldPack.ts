@@ -1,4 +1,5 @@
 // v0.5 S-15 / K-24 çevrimdışı saha paketi — on the device the pack exists ONLY encrypted (AES-256-GCM, WebCrypto). The key comes
+import { L } from '../i18n';
 // from the server session once (POST /api/field/packs) and is kept as a NON-EXTRACTABLE CryptoKey in IndexedDB (falls back to
 // memory); the ciphertext sits in localStorage. Read-only: approvals are never possible offline. Remote revoke / expiry: whenever
 // the device is online it asks /api/field/packs/:id/status and wipes the pack when it is no longer valid; offline, the pack
@@ -25,14 +26,14 @@ const unb64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 function subtle(): SubtleCrypto {
   const c = globalThis.crypto;
-  if (!c?.subtle) throw new Error('Bu tarayıcı şifreli çevrimdışı paketi desteklemiyor');
+  if (!c?.subtle) throw new Error(L('Bu tarayıcı şifreli çevrimdışı paketi desteklemiyor', 'This browser does not support the encrypted offline pack'));
   return c.subtle;
 }
 
 /** Imports the server-issued raw key as a non-extractable AES-GCM key (it can encrypt / decrypt, never be read back). */
 export async function importPackKey(rawB64: string): Promise<CryptoKey> {
   const raw = unb64(rawB64);
-  if (raw.length !== 32) throw new Error('Geçersiz paket anahtarı');
+  if (raw.length !== 32) throw new Error(L('Geçersiz paket anahtarı', 'Invalid pack key'));
   return subtle().importKey('raw', raw, { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']);
 }
 

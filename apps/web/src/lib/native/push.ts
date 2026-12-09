@@ -1,4 +1,5 @@
 // M-1 store app: native push (APNs on iOS, FCM on Android) through @capacitor/push-notifications. The token is registered
+import { L } from '../../i18n';
 // with the API (POST /api/push/native/register → push_subscriptions, platform + native_token); the server sends critical cards
 // at once (time-sensitive on iOS, HIGH + "critical" channel on Android) and routine items in the twice-daily digest (§15).
 // Tapping a notification acknowledges a critical one (stops the WhatsApp / SMS fallback) and opens its page.
@@ -38,8 +39,8 @@ export async function nativePushState(): Promise<PushState> {
 async function ensureChannels(): Promise<void> {
   if (platformName() !== 'android') return;
   const p = await plugin();
-  await p.createChannel({ id: 'critical', name: 'Kritik kararlar', description: 'Opsiyon bitimi, acil ödeme, sözleşme riski', importance: 5, visibility: 0, vibration: true });
-  await p.createChannel({ id: 'digest', name: 'Günlük özet', description: 'Sabah / akşam rutin özet', importance: 2, visibility: 0, vibration: false });
+  await p.createChannel({ id: 'critical', name: L('Kritik kararlar', 'Critical decisions'), description: L('Opsiyon bitimi, acil ödeme, sözleşme riski', 'Option expiry, urgent payment, contract risk'), importance: 5, visibility: 0, vibration: true });
+  await p.createChannel({ id: 'digest', name: L('Günlük özet', 'Daily digest'), description: L('Sabah / akşam rutin özet', 'Morning / evening routine summary'), importance: 2, visibility: 0, vibration: false });
 }
 
 function nextToken(timeoutMs = 15_000): Promise<string> {
@@ -47,7 +48,7 @@ function nextToken(timeoutMs = 15_000): Promise<string> {
     void plugin().then(async (p) => {
       const handles: { remove: () => Promise<void> }[] = [];
       const done = () => handles.forEach((h) => void h.remove());
-      const timer = setTimeout(() => { done(); reject(new Error('Bildirim kaydı zaman aşımına uğradı')); }, timeoutMs);
+      const timer = setTimeout(() => { done(); reject(new Error(L('Bildirim kaydı zaman aşımına uğradı', 'Notification registration timed out'))); }, timeoutMs);
       handles.push(await p.addListener('registration', (t) => { clearTimeout(timer); done(); resolve(t.value); }));
       handles.push(await p.addListener('registrationError', (e) => { clearTimeout(timer); done(); reject(new Error(e.error)); }));
       await p.register();

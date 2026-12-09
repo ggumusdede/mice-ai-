@@ -1,3 +1,4 @@
+import { L } from '../i18n';
 import { pct } from './format';
 // Live totals for the quote builder (display only — the server re-validates and is authoritative).
 export interface BuilderLine {
@@ -54,16 +55,16 @@ export function round2(n: number): number {
 /** Client-side pre-check mirroring §7 Adım 3 rules (server is authoritative). */
 export function preCheck(totals: Totals, opts: { targetMarginMin: number }): string[] {
   const issues: string[] = [];
-  if (totals.saleEur <= 0) issues.push('Seçenekte satış tutarı yok.');
-  else if (totals.margin < opts.targetMarginMin) issues.push(`Marj hedefin altında (${pct(totals.margin)} < ${pct(opts.targetMarginMin, 0)}) — yalnız yönetici gerekçe ile açabilir.`);
+  if (totals.saleEur <= 0) issues.push(L('Seçenekte satış tutarı yok.', 'The option has no sale amount.'));
+  else if (totals.margin < opts.targetMarginMin) issues.push(L(`Marj hedefin altında (${pct(totals.margin)} < ${pct(opts.targetMarginMin, 0)}) — yalnız yönetici gerekçe ile açabilir.`, `Margin is below target (${pct(totals.margin)} < ${pct(opts.targetMarginMin, 0)}) — only an admin can open it, with a reason.`));
   return issues;
 }
 
 /** v0.5 §20.4: markup colour pre-check (no block): below target → a reason is mandatory. Server is authoritative. */
 export function markupCheck(totals: Totals, rules: { targetMarkup: number; markupBands: { lightYellow: number; yellow: number } }): string[] {
-  if (totals.saleEur <= 0) return ['Seçenekte satış tutarı yok.'];
+  if (totals.saleEur <= 0) return [L('Seçenekte satış tutarı yok.', 'The option has no sale amount.')];
   if (totals.costEur > 0 && totals.markup < rules.targetMarkup - 1e-9) {
-    return [`Markup hedefin altında (${pct(totals.markup)} < ${pct(rules.targetMarkup, 0)}) — gerekçe yazın.`];
+    return [L(`Markup hedefin altında (${pct(totals.markup)} < ${pct(rules.targetMarkup, 0)}) — gerekçe yazın.`, `Markup is below target (${pct(totals.markup)} < ${pct(rules.targetMarkup, 0)}) — enter a reason.`)];
   }
   return [];
 }

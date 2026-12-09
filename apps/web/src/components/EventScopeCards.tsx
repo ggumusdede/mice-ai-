@@ -2,6 +2,7 @@
 // özet rapor, harcama özeti, tekrar eden etkinlik) ve kapsam (yurt dışı, bilet akışı). Sade: her kartta tek birincil eylem,
 // gelişmiş alanlar katlanmış.
 import { useState } from 'react';
+import { L } from '../i18n';
 import type { ForeignServiceTaxRule, Guest } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { useApi } from '../api/hooks';
@@ -26,7 +27,7 @@ export function TaxRuleNote({ supplierName, rule }: { supplierName?: string | nu
   return (
     <Callout tone="warning" icon="info" title={rule.label}>
       {supplierName ? `${supplierName}: ` : ''}{rule.note}
-      {!rule.verified ? <div className="small" data-testid="tax-rule-unverified"><strong>Kural doğrulanmadı</strong> — mali müşavir onaylayana kadar yalnız bilgi notudur; teklif, fatura ve ödeme engellenmez.</div> : null}
+      {!rule.verified ? <div className="small" data-testid="tax-rule-unverified"><strong>{L('Kural doğrulanmadı', 'Rule not verified')}</strong>{L(' — mali müşavir onaylayana kadar yalnız bilgi notudur; teklif, fatura ve ödeme engellenmez.', ' — until the accountant confirms it is an information note only; quotes, invoices and payments are not blocked.')}</div> : null}
     </Callout>
   );
 }
@@ -39,7 +40,7 @@ export function TaxRuleNotes({ projectId }: { projectId: string }) {
   return <div className="stack stack--sm">{notes.map((n) => <TaxRuleNote key={`${n.supplierId}-${n.kind}`} supplierName={n.supplierName} rule={n.rule} />)}</div>;
 }
 
-const ROLE_TR: Record<string, string> = { speaker: 'Konuşmacı', moderator: 'Moderatör', host: 'Sunucu', other: 'Diğer' };
+const roleTr = (): Record<string, string> => ({ speaker: L('Konuşmacı', 'Speaker'), moderator: L('Moderatör', 'Moderator'), host: L('Sunucu', 'Host'), other: L('Diğer', 'Other') });
 
 export function ProgramCard() {
   const { detail } = useProject();
@@ -69,7 +70,7 @@ export function ProgramCard() {
   return (
     <Card title="Program (saat saat)">
       {v.timeDifference && v.eventTimezone ? (
-        <p className="muted small">Saatler etkinlik yerel saatidir ({tzLabel(v.eventTimezone)}, ofis saatine göre {v.timeDifference}); yanında ofis saati yazar.</p>
+        <p className="muted small">{L('Saatler etkinlik yerel saatidir (', 'Times are the event’s local time (')}{tzLabel(v.eventTimezone)}, {L('ofis saatine göre ', 'relative to office time, ')}{v.timeDifference}{L('); yanında ofis saati yazar.', '); office time is shown next to them.')}</p>
       ) : null}
       {days.length ? days.map((d) => (
         <div key={d} className="stack" style={{ gap: 4 }}>
@@ -77,35 +78,35 @@ export function ProgramCard() {
           <ul className="plain-list">
             {active.filter((s) => s.day === d).map((s) => (
               <li key={s.id} className="row-wrap" style={{ justifyContent: 'space-between' }}>
-                <span>{s.start}–{s.end}{s.agencyTime ? <span className="muted small"> (ofis {s.agencyTime.start}–{s.agencyTime.end}{s.agencyTime.dayShift ? `, ${s.agencyTime.dayShift > 0 ? 'ertesi gün' : 'önceki gün'}` : ''})</span> : null} · {s.title}{s.room ? ` · ${s.room}` : ''}{s.personIds.length ? <span className="muted"> · {s.personIds.map(nameOf).join(', ')}</span> : null}</span>
-                {canEdit && confirmCancel !== s.id ? <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(s.id)}>Oturumu iptal et</Button> : null}
+                <span>{s.start}–{s.end}{s.agencyTime ? <span className="muted small">{L(' (ofis ', ' (office ')}{s.agencyTime.start}–{s.agencyTime.end}{s.agencyTime.dayShift ? `, ${s.agencyTime.dayShift > 0 ? L('ertesi gün', 'next day') : L('önceki gün', 'previous day')}` : ''})</span> : null} · {s.title}{s.room ? ` · ${s.room}` : ''}{s.personIds.length ? <span className="muted"> · {s.personIds.map(nameOf).join(', ')}</span> : null}</span>
+                {canEdit && confirmCancel !== s.id ? <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(s.id)}>{L('Oturumu iptal et', 'Cancel session')}</Button> : null}
                 {canEdit && confirmCancel === s.id ? (
-                  <span className="row-wrap" role="group" aria-label="İptal onayı">
-                    <span className="small">“{s.title}” iptal edilsin mi?</span>
-                    <Button variant="danger" size="sm" onClick={() => { setConfirmCancel(null); void run(() => v05bApi.patchSession(s.id, { status: 'cancelled' }), 'Oturum iptal edildi'); }}>Evet, iptal et</Button>
-                    <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(null)}>Vazgeç</Button>
+                  <span className="row-wrap" role="group" aria-label={L('İptal onayı', 'Cancellation confirmation')}>
+                    <span className="small">“{s.title}{L('” iptal edilsin mi?', '” — cancel it?')}</span>
+                    <Button variant="danger" size="sm" onClick={() => { setConfirmCancel(null); void run(() => v05bApi.patchSession(s.id, { status: 'cancelled' }), L('Oturum iptal edildi', 'Session cancelled')); }}>{L('Evet, iptal et', 'Yes, cancel')}</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setConfirmCancel(null)}>{L('Vazgeç', 'Cancel')}</Button>
                   </span>
                 ) : null}
               </li>
             ))}
           </ul>
         </div>
-      )) : <p className="muted small">Henüz oturum yok. Program belgesi bu listeden üretilir.</p>}
+      )) : <p className="muted small">{L('Henüz oturum yok. Program belgesi bu listeden üretilir.', 'No sessions yet. The programme document is generated from this list.')}</p>}
       {v.warnings.length ? <Callout tone="warning" icon="alert">{v.warnings.map((w) => <div key={w.code + (w.sessionId ?? w.personId ?? '')}>{w.message}</div>)}</Callout> : null}
       {canEdit ? (
         <>
           {!adding ? <Button variant="secondary" icon="plus" onClick={() => setAdding(true)}>Oturum ekle</Button> : null}
           {adding ? <div className="stack" style={{ gap: 8 }}>
             <div className="row-wrap">
-              <label className="field"><span className="field__label">Gün</span><input className="input" type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
-              <label className="field"><span className="field__label">Başlangıç</span><input className="input" type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
-              <label className="field"><span className="field__label">Bitiş</span><input className="input" type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></label>
+              <label className="field"><span className="field__label">{L('Gün', 'Day')}</span><input className="input" type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
+              <label className="field"><span className="field__label">{L('Başlangıç', 'Start')}</span><input className="input" type="time" value={f.start} onChange={(e) => setF({ ...f, start: e.target.value })} /></label>
+              <label className="field"><span className="field__label">{L('Bitiş', 'End')}</span><input className="input" type="time" value={f.end} onChange={(e) => setF({ ...f, end: e.target.value })} /></label>
             </div>
-            <label className="field"><span className="field__label">Oturum başlığı</span><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="ör. Açılış konuşması" /></label>
+            <label className="field"><span className="field__label">{L('Oturum başlığı', 'Session title')}</span><input className="input" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder={L('ör. Açılış konuşması', 'e.g. Opening keynote')} /></label>
             <details>
-              <summary className="small">Salon ve konuşmacı</summary>
+              <summary className="small">{L('Salon ve konuşmacı', 'Room and speaker')}</summary>
               <label className="field"><span className="field__label">Salon</span><input className="input" value={f.room} onChange={(e) => setF({ ...f, room: e.target.value })} /></label>
-              <label className="field"><span className="field__label">Konuşmacı / moderatör</span>
+              <label className="field"><span className="field__label">{L('Konuşmacı / moderatör', 'Speaker / moderator')}</span>
                 <select className="input select" value={f.personId} onChange={(e) => setF({ ...f, personId: e.target.value })}>
                   <option value="">—</option>
                   {people.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
@@ -117,20 +118,20 @@ export function ProgramCard() {
               setF({ ...f, title: '' });
               setAdding(false);
             }, 'Oturum eklendi')}>Oturumu kaydet</Button>
-            <Button variant="ghost" onClick={() => setAdding(false)}>Vazgeç</Button>
+            <Button variant="ghost" onClick={() => setAdding(false)}>{L('Vazgeç', 'Cancel')}</Button>
           </div> : null}
           <details>
-            <summary className="small">Konuşmacılar ({people.length})</summary>
+            <summary className="small">{L('Konuşmacılar (', 'Speakers (')}{people.length})</summary>
             <ul className="plain-list">
-              {people.map((p) => <li key={p.id}>{p.fullName} · {ROLE_TR[p.role]}{p.organisation ? ` · ${p.organisation}` : ''}{!p.travelItemId && !p.accommodationItemId ? <Pill tone="warning">Ulaşım / konaklama bağlı değil</Pill> : <Pill tone="success">Kaleme bağlı</Pill>}</li>)}
+              {people.map((p) => <li key={p.id}>{p.fullName} · {roleTr()[p.role]}{p.organisation ? ` · ${p.organisation}` : ''}{!p.travelItemId && !p.accommodationItemId ? <Pill tone="warning">{L('Ulaşım / konaklama bağlı değil', 'Travel / accommodation not linked')}</Pill> : <Pill tone="success">Kaleme bağlı</Pill>}</li>)}
             </ul>
             <label className="field"><span className="field__label">Ad soyad</span><input className="input" value={person.fullName} onChange={(e) => setPerson({ ...person, fullName: e.target.value })} /></label>
             <label className="field"><span className="field__label">Rol</span>
               <select className="input select" value={person.role} onChange={(e) => setPerson({ ...person, role: e.target.value })}>
-                {Object.entries(ROLE_TR).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                {Object.entries(roleTr()).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
               </select>
             </label>
-            <label className="field"><span className="field__label">Konaklama / ulaşım kalemi</span>
+            <label className="field"><span className="field__label">{L('Konaklama / ulaşım kalemi', 'Accommodation / travel item')}</span>
               <select className="input select" value={person.itemId} onChange={(e) => setPerson({ ...person, itemId: e.target.value })}>
                 <option value="">—</option>
                 {items.map((i) => <option key={i.id} value={i.id}>{i.description}</option>)}
@@ -140,7 +141,7 @@ export function ProgramCard() {
               const it = items.find((i) => i.id === person.itemId);
               await v05bApi.addPerson(pid, { fullName: person.fullName.trim(), role: person.role, accommodationItemId: it?.kind === 'accommodation' ? it.id : null, travelItemId: it && it.kind !== 'accommodation' ? it.id : null });
               setPerson({ fullName: '', role: 'speaker', itemId: '' });
-            }, 'Konuşmacı eklendi')}>Konuşmacı ekle</Button>
+            }, L('Konuşmacı eklendi', 'Speaker added'))}>{L('Konuşmacı ekle', 'Add speaker')}</Button>
           </details>
         </>
       ) : null}
@@ -166,34 +167,34 @@ export function PostEventCard() {
     setErr(null);
     try { await fn(); toast(ok); await res.reload(); } catch (e) { setErr(errorMessage(e)); } finally { setBusy(false); }
   };
-  if (!res.data) return <Card title="Etkinlik sonrası"><Loading /></Card>;
+  if (!res.data) return <Card title={L('Etkinlik sonrası', 'Post-event')}><Loading /></Card>;
   const s = res.data;
   const report = s.report;
   return (
-    <Card title="Etkinlik sonrası">
+    <Card title={L('Etkinlik sonrası', 'Post-event')}>
       <ul className="plain-list small">
-        <li>Check-in: <strong>{s.checkIns.checkedIn} / {s.checkIns.expected}</strong> · Fotoğraf: <strong>{s.photos}</strong></li>
-        <li>Teşekkür + 3 soruluk anket: {s.thanksCardCreatedAt ? <Pill tone="success">Onay kartı hazır</Pill> : s.thanksDueOn ? `${date(s.thanksDueOn)} tarihinde onay kartı açılır` : 'etkinlik tarihi yok'}</li>
+        <li>Check-in: <strong>{s.checkIns.checkedIn} / {s.checkIns.expected}</strong> · {L('Fotoğraf: ', 'Photos: ')}<strong>{s.photos}</strong></li>
+        <li>{L('Teşekkür + 3 soruluk anket: ', 'Thank-you + 3-question survey: ')}{s.thanksCardCreatedAt ? <Pill tone="success">{L('Onay kartı hazır', 'Approval card ready')}</Pill> : s.thanksDueOn ? L(`${date(s.thanksDueOn)} tarihinde onay kartı açılır`, `The approval card opens on ${date(s.thanksDueOn)}`) : L('etkinlik tarihi yok', 'no event date')}</li>
       </ul>
-      {fieldStaff ? <FilePicker label="Fotoğraf yükle" accept="image/jpeg,image/png,image/webp" disabled={busy} onFile={(file) => void run(() => v05bApi.uploadPhoto(pid, file), 'Fotoğraf yüklendi')} /> : null}
+      {fieldStaff ? <FilePicker label={L('Fotoğraf yükle', 'Upload photo')} accept="image/jpeg,image/png,image/webp" disabled={busy} onFile={(file) => void run(() => v05bApi.uploadPhoto(pid, file), L('Fotoğraf yüklendi', 'Photo uploaded'))} /> : null}
       {report ? (
         <div className="stack" style={{ gap: 4 }}>
-          <strong className="small">Özet rapor (sürüm {report.version}) {report.status === 'approved' ? <Pill tone="success">Onaylandı</Pill> : <Pill>Taslak</Pill>}</strong>
+          <strong className="small">{L('Özet rapor (sürüm ', 'Summary report (version ')}{report.version}) {report.status === 'approved' ? <Pill tone="success">{L('Onaylandı', 'Approved')}</Pill> : <Pill>{L('Taslak', 'Draft')}</Pill>}</strong>
           <p className="small" style={{ whiteSpace: 'pre-line' }}>{report.summary}</p>
-          {report.status === 'draft' && role === 'admin' ? <Button busy={busy} onClick={() => void run(() => v05bApi.approveReport(report.id), 'Rapor onaylandı')}>Raporu onayla</Button> : null}
+          {report.status === 'draft' && role === 'admin' ? <Button busy={busy} onClick={() => void run(() => v05bApi.approveReport(report.id), L('Rapor onaylandı', 'Report approved'))}>{L('Raporu onayla', 'Approve report')}</Button> : null}
         </div>
       ) : null}
       {office ? (
         <>
-          <Button variant={report ? 'secondary' : 'primary'} busy={busy} onClick={() => void run(() => v05bApi.generateReport(pid), 'Rapor taslağı hazır')}>{report ? 'Raporu yeniden derle' : 'Özet rapor taslağı hazırla'}</Button>
+          <Button variant={report ? 'secondary' : 'primary'} busy={busy} onClick={() => void run(() => v05bApi.generateReport(pid), L('Rapor taslağı hazır', 'Report draft ready'))}>{report ? L('Raporu yeniden derle', 'Rebuild report') : L('Özet rapor taslağı hazırla', 'Prepare summary report draft')}</Button>
           <details onToggle={(e) => setShowSpend((e.target as HTMLDetailsElement).open)}>
-            <summary className="small">Müşteriye harcama özeti</summary>
+            <summary className="small">{L('Müşteriye harcama özeti', 'Spend summary for the customer')}</summary>
             {showSpend ? <SpendSummary projectId={pid} /> : null}
           </details>
           <details>
             <summary className="small">Tekrar eden etkinlik</summary>
-            <label className="checkbox"><input type="checkbox" checked={s.recurring} onChange={(e) => void run(() => v05bApi.setRecurring(pid, e.target.checked, s.recurrenceMonths ?? 12), 'Kaydedildi')} /> Her yıl / dönem tekrar ediyor</label>
-            {s.recurring ? <p className="muted small">Sonraki dönem {date(s.nextPeriodStart)} · hatırlatma {date(s.reminderDueOn)} (ekibe görev + müşteriye taslak, onayınızla gider)</p> : null}
+            <label className="checkbox"><input type="checkbox" checked={s.recurring} onChange={(e) => void run(() => v05bApi.setRecurring(pid, e.target.checked, s.recurrenceMonths ?? 12), L('Kaydedildi', 'Saved'))} />{L(' Her yıl / dönem tekrar ediyor', ' Repeats every year / period')}</label>
+            {s.recurring ? <p className="muted small">{L('Sonraki dönem ', 'Next period ')}{date(s.nextPeriodStart)}{L(' · hatırlatma ', ' · reminder ')}{date(s.reminderDueOn)}{L(' (ekibe görev + müşteriye taslak, onayınızla gider)', ' (a task for the team + a draft for the customer, sent with your approval)')}</p> : null}
           </details>
         </>
       ) : null}
@@ -213,15 +214,15 @@ function SpendSummary({ projectId }: { projectId: string }) {
   return (
     <div className="stack" style={{ gap: 4 }}>
       <ul className="plain-list small">
-        <li>Bütçe: {x.budget == null ? '—' : money(x.budget, x.budgetCurrency ?? x.currency)}</li>
+        <li>{L('Bütçe: ', 'Budget: ')}{x.budget == null ? '—' : money(x.budget, x.budgetCurrency ?? x.currency)}</li>
         <li>Kabul edilen teklif: {money(x.plannedSale, x.currency)}</li>
-        <li>Gerçekleşen: {money(x.realizedSale, x.currency)}</li>
+        <li>{L('Gerçekleşen: ', 'Realised: ')}{money(x.realizedSale, x.currency)}</li>
       </ul>
-      <p className="muted small">Yalnız satış tutarları — alış ve kâr bilgisi bu özete hiç girmez.</p>
+      <p className="muted small">{L('Yalnız satış tutarları — alış ve kâr bilgisi bu özete hiç girmez.', 'Sale amounts only — cost and profit never appear in this summary.')}</p>
       <Button size="sm" busy={busy} onClick={async () => {
         setBusy(true);
-        try { await v05bApi.spendSummaryDraft(projectId); toast('Onay kartı hazır — karar kutusundan gönderin'); } catch (e) { toast(errorMessage(e), 'danger'); } finally { setBusy(false); }
-      }}>Müşteriye gönderim kartı hazırla</Button>
+        try { await v05bApi.spendSummaryDraft(projectId); toast(L('Onay kartı hazır — karar kutusundan gönderin', 'Approval card ready — send it from the decision inbox')); } catch (e) { toast(errorMessage(e), 'danger'); } finally { setBusy(false); }
+      }}>{L('Müşteriye gönderim kartı hazırla', 'Prepare the send-to-customer card')}</Button>
     </div>
   );
 }
@@ -233,7 +234,7 @@ function CheckInList({ projectId, onChange }: { projectId: string; onChange: () 
   if (!guests.length) return null;
   return (
     <details>
-      <summary className="small">Check-in ({guests.length} kişi)</summary>
+      <summary className="small">Check-in ({guests.length}{L(' kişi)', ' guests)')}</summary>
       <ul className="plain-list">
         {guests.filter((g) => !g.anonymizedAt).map((g) => (
           <li key={g.id} className="row-wrap" style={{ justifyContent: 'space-between' }}>
@@ -259,29 +260,29 @@ export function ScopeCard() {
   const s = res.data;
   return (
     <Card title="Kapsam">
-      <p className="small">Etkinlik ülkesi: <strong>{s.eventCountry}</strong> {s.outbound ? <Pill tone="accent">Yurt dışı</Pill> : null}</p>
+      <p className="small">{L('Etkinlik ülkesi: ', 'Event country: ')}<strong>{s.eventCountry}</strong> {s.outbound ? <Pill tone="accent">{L('Yurt dışı', 'Abroad')}</Pill> : null}</p>
       {s.eventTimezone ? (
         <p className="small" data-testid="event-timezone">Etkinlik saati: <strong>{tzLabel(s.eventTimezone)}</strong>
-          {s.timeDifference ? <span className="muted"> · ofis saatine göre {s.timeDifference} (program ve saha "bugün" bu saate göre; iş süreleri ofis saatiyle)</span> : null}</p>
+          {s.timeDifference ? <span className="muted"> · {L('ofis saatine göre ', 'relative to office time, ')}{s.timeDifference}{L(' (program ve saha "bugün" bu saate göre; iş süreleri ofis saatiyle)', ' (programme and field "today" follow this time; business durations use office time)')}</span> : null}</p>
       ) : null}
       {s.taxNotes.map((n) => <TaxRuleNote key={`${n.supplierId}-${n.kind}`} supplierName={n.supplierName} rule={n.rule} />)}
-      {detail.items.some((i) => i.kind === 'ticket') || s.iataStatus === 'unknown' ? <p className="muted small">Uçak bileti — {s.ticketFlow.title}: {s.ticketFlow.note}</p> : null}
+      {detail.items.some((i) => i.kind === 'ticket') || s.iataStatus === 'unknown' ? <p className="muted small">{L('Uçak bileti — ', 'Air ticket — ')}{s.ticketFlow.title}: {s.ticketFlow.note}</p> : null}
       {canEdit ? (
         <details>
-          <summary className="small">Etkinlik ülkesini değiştir</summary>
+          <summary className="small">{L('Etkinlik ülkesini değiştir', 'Change event country')}</summary>
           <div className="row-wrap">
-            <input className="input" aria-label="Ülke kodu (ör. DE)" maxLength={2} value={country} placeholder="TR" onChange={(e) => setCountry(e.target.value.toUpperCase())} />
-            <Button size="sm" disabled={country.length !== 2} onClick={async () => { await v05bApi.setEventCountry(pid, country); await res.reload(); }}>Kaydet</Button>
+            <input className="input" aria-label={L('Ülke kodu (ör. DE)', 'Country code (e.g. DE)')} maxLength={2} value={country} placeholder="TR" onChange={(e) => setCountry(e.target.value.toUpperCase())} />
+            <Button size="sm" disabled={country.length !== 2} onClick={async () => { await v05bApi.setEventCountry(pid, country); await res.reload(); }}>{L('Kaydet', 'Save')}</Button>
           </div>
           <label className="field">
-            <span className="field__label">Etkinlik saat dilimi (boş = ülkeye göre)</span>
+            <span className="field__label">{L('Etkinlik saat dilimi (boş = ülkeye göre)', 'Event time zone (empty = by country)')}</span>
             <input className="input" list="tz-options" value={tz} placeholder={s.eventTimezone ?? 'Europe/Istanbul'} onChange={(e) => setTz(e.target.value.trim())} />
             <datalist id="tz-options">{COMMON_TZ.map((z) => <option key={z} value={z} />)}</datalist>
           </label>
           <Button size="sm" variant="secondary" onClick={async () => {
             setTzErr(null);
             try { await v05cApi.setEventTimezone(pid, tz || null); setTz(''); await res.reload(); } catch (e) { setTzErr(errorMessage(e)); }
-          }}>{tz ? 'Saat dilimini kaydet' : 'Ülkeye göre kullan'}</Button>
+          }}>{tz ? L('Saat dilimini kaydet', 'Save time zone') : L('Ülkeye göre kullan', 'Use the country’s default')}</Button>
           <InlineError message={tzErr} />
         </details>
       ) : null}

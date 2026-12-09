@@ -1,4 +1,5 @@
 // §18.16 Saha çevrimdışı çalışma: field-panel writes are queued in IndexedDB when offline and
+import { L } from '../i18n';
 // replayed in order when the connection returns. The queue logic is storage-agnostic (pure) so it
 // can be unit-tested with MemoryQueueStore; the browser uses IdbQueueStore.
 
@@ -63,7 +64,7 @@ export function isApprovalPath(path: string): boolean {
 }
 
 export function makeQueued(input: Pick<QueuedRequest, 'method' | 'path' | 'body' | 'label'>, now = Date.now()): QueuedRequest {
-  if (isApprovalPath(input.path)) throw new Error('Onay gerektiren işlemler çevrimdışı yapılamaz; bağlantı gelince tekrar deneyin.');
+  if (isApprovalPath(input.path)) throw new Error(L('Onay gerektiren işlemler çevrimdışı yapılamaz; bağlantı gelince tekrar deneyin.', 'Actions that need approval cannot be done offline; try again when you are back online.'));
   return { ...input, id: newQueueId(now), createdAt: now, attempts: 0 };
 }
 

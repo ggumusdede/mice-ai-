@@ -1,5 +1,6 @@
 // PRD v0.5 §20.6 accreditation fields (missing = warning only; IBAN needed at payment request) + §20.7 yearly volume & target.
 import { useEffect, useRef, useState } from 'react';
+import { L } from '../i18n';
 import type { Supplier } from '@mice/shared';
 import { api, errorMessage } from '../api/client';
 import { v05aApi } from '../api/v05aClient';
@@ -25,16 +26,16 @@ export function SupplierAccreditationCard({ supplier, onSaved, onClose }: { supp
   const missing = (supplier.accreditationWarnings ?? []).map((w) => w.replace(/^Eksik:\s*/, ''));
   return (
     <div ref={ref} className="scroll-target">
-    <Card title={`${supplier.name} — ${v5.supplier.accreditation}`} actions={<Button size="sm" variant="ghost" onClick={onClose}>Kapat</Button>}>
+    <Card title={`${supplier.name} — ${v5.supplier.accreditation}`} actions={<Button size="sm" variant="ghost" onClick={onClose}>{L('Kapat', 'Close')}</Button>}>
       {supplier.accreditationWarnings?.length ? (
-        <Callout tone="warning" icon="alert" title={v5.supplier.warnings}><span className="small">{missing.every((m, i) => m !== supplier.accreditationWarnings![i]) ? `Eksik: ${missing.join(', ')}` : supplier.accreditationWarnings.join(' · ')}</span></Callout>
+        <Callout tone="warning" icon="alert" title={v5.supplier.warnings}><span className="small">{missing.every((m, i) => m !== supplier.accreditationWarnings![i]) ? L(`Eksik: ${missing.join(', ')}`, `Missing: ${missing.join(', ')}`) : supplier.accreditationWarnings.join(' · ')}</span></Callout>
       ) : null}
       <div className="grid-2">
         <TextInput label="VKN" value={taxNumber} onChange={(e) => setTaxNumber(e.target.value)} />
         <div className="field">
           <span className="field__label">{v5.supplier.iban}</span>
-          <span className="small" data-testid="accreditation-iban">{supplier.iban || supplier.swiftBic ? <span className="mono">{supplier.iban ?? `SWIFT ${supplier.swiftBic}`}</span> : <span className="muted">Girilmedi</span>}
-            <span className="muted"> · aşağıdaki "Ülke ve banka bilgisi" kartından değiştirilir</span></span>
+          <span className="small" data-testid="accreditation-iban">{supplier.iban || supplier.swiftBic ? <span className="mono">{supplier.iban ?? `SWIFT ${supplier.swiftBic}`}</span> : <span className="muted">{L('Girilmedi', 'Not entered')}</span>}
+            <span className="muted">{L(' · aşağıdaki "Ülke ve banka bilgisi" kartından değiştirilir', ' · change it in the "Country and bank details" card below')}</span></span>
         </div>
         {FIELDS.map((k) => (
           <TextInput key={k} label={v5.supplier[k]} value={f[k]} onChange={(e) => setF((x) => ({ ...x, [k]: e.target.value }))} />
@@ -46,14 +47,14 @@ export function SupplierAccreditationCard({ supplier, onSaved, onClose }: { supp
           try {
             const body = Object.fromEntries(FIELDS.map((k) => [k, f[k].trim() || null])) as Partial<Supplier>;
             const s = await api.suppliers.patch(supplier.id, { ...body, ...(taxNumber.trim() ? { taxNumber: taxNumber.trim() } : {}) });
-            toast('Kaydedildi');
+            toast(L('Kaydedildi', 'Saved'));
             onSaved(s);
           } catch (e) {
             toast(errorMessage(e), 'danger');
           } finally {
             setBusy(false);
           }
-        }}>Kaydet</Button>
+        }}>{L('Kaydet', 'Save')}</Button>
       </div>
       <details className="more">
         <summary>{v5.supplier.volume} {year}{vol.data ? `: ${vol.data.roomNights} ${v5.supplier.roomNights}` : ''}</summary>

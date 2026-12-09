@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { L, defineDict, getLocale } from '../i18n';
 import { date, eur, humanizeKey, num, pct } from '../lib/format';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}(T[\d:.]+(Z|[+-]\d{2}:?\d{2})?)?$/;
@@ -6,7 +7,7 @@ const FRACTION_KEY = /(margin|markup|rate|advantage|pct|percent|confidence|share
 const MONEY_KEY = /(eur|amount|price|cost|sale|total|profit|penalty)$/i;
 
 /** Known labels for decision.detail keys; unknown keys are humanized. */
-const LABELS: Record<string, string> = {
+const LABELS_TR: Record<string, string> = {
   // PRD v0.5 §20 kurallar A
   enteredBy: 'Giren', perItemLimitTry: 'Kalem limiti', perProjectLimitTry: 'Proje limiti', projectTotalBeforeTry: 'Projedeki önceki ekstralar',
   type: 'Tür', fx: 'Kur', source: 'Kaynak', date: 'Tarih', rule: 'Kural', penalty: 'Ceza', baseAmount: 'Esas tutar', daysBefore: 'Etkinliğe kalan gün', baseCurrency: 'Para birimi', rateDate: 'Kur tarihi', rateSource: 'Kur kaynağı', items: 'Kalemler',
@@ -29,9 +30,33 @@ const LABELS: Record<string, string> = {
   callTaskHours: 'Telefon görevi (saat)', supplierSeasonMarkups: 'Tedarikçi/sezon markup', supplierRfqHours: 'Tedarikçi RFQ süreleri',
   severity: 'Önem', status: 'Durum', currency: 'Para birimi', totalAmount: 'Toplam tutar', diffInfo: 'Farklar', supplierPrepaymentRate: 'Tedarikçi ön ödeme', customerDepositRate: 'Müşteri kaporası', note: 'Not', itemId: 'Kalem', lowFields: 'Emin olunmayan alanlar', fieldConfidence: 'Alan güvenleri', extractionConfidence: 'Okuma güveni', lowConfidence: 'Düşük güven', round: 'Tur', arguments: 'Argümanlar', quoteVersion: 'Teklif sürümü', overrideReason: 'Aralık dışı gerekçesi', fullName: 'Ad soyad', duplicates: 'Olası mükerrer', supplierNames: 'Tedarikçiler', deadlineHours: 'Yanıt süresi (saat)', projectExtrasTry: 'Projede ekstra toplamı (TL)', description: 'Açıklama', name: 'Ad', score: 'Skor',
 };
+const LABELS_EN: Record<string, string> = {
+  // PRD v0.5 §20 kurallar A
+  enteredBy: 'Entered by', perItemLimitTry: 'Per-item limit', perProjectLimitTry: 'Per-project limit', projectTotalBeforeTry: 'Earlier extras on the project',
+  type: 'Type', fx: 'FX rate', source: 'Source', date: 'Date', rule: 'Rule', penalty: 'Penalty', baseAmount: 'Base amount', daysBefore: 'Days before the event', baseCurrency: 'Currency', rateDate: 'Rate date', rateSource: 'Rate source', items: 'Items',
+  markupStatus: 'Markup status (colour)', markupReason: 'Below-target reason', fxBufferSuggestion: 'FX buffer suggestion', compliance: 'Customer compliance rules', complianceWarnings: 'Customer rule warning',
+  currencySelection: 'Currency selection', parts: 'Currency parts', band: 'Colour', belowTarget: 'Below target', target: 'Target',
+  applied: 'Applied', labels: 'Reasons', bankSpreadPct: 'Bank spread', bufferPct: 'FX buffer', estimate: 'Penalty calculation', supplierPenaltyTotal: 'Supplier penalty',
+  chargeAmountRequired: 'Admin enters the amount', customerHasNoCancellationClause: 'No cancellation clause in the quote', unverified: 'Unverified schedule',
+  worstMove: 'FX movement', plannedProfit: 'Planned profit', currentProfit: 'Current profit', selfApproverId: 'Self-approves', projectedMarkup: 'Project markup', approvalRouting: 'Approval', volumeNote: 'Volume argument',
+  costEur: 'Cost', saleEur: 'Sale', profitEur: 'Profit', margin: 'Margin (profit ÷ sale)', markup: 'Markup (profit ÷ cost)',
+  targetMarginMin: 'Target min. margin', amountEur: 'Amount (EUR)', amountTry: 'Amount (TRY)', supplierName: 'Supplier',
+  customerName: 'Customer', optionUntil: 'Option', violations: 'Out-of-rule clauses', blockReasons: 'Blocking reasons',
+  reasons: 'Reasons', evidence: 'Supporting data', riskEur: 'Risk amount', conditionRiskEur: 'Condition risk',
+  prepaymentRate: 'Prepayment rate', depositRate: 'Deposit rate', dueDate: 'Due date', invoiceNo: 'Invoice no.',
+  actionType: 'Work type', consecutiveClean: 'Streak without corrections', threshold: 'Threshold', question: 'Question', eventType: 'Event type',
+  to: 'Recipient', subject: 'Subject', body: 'Message', diff: 'Differences', suppliers: 'Suppliers', userName: 'Pax', reason: 'Reason',
+  advantage: 'Advantage', pax: 'Pax', startDate: 'Start', endDate: 'End', options: 'Options', title: 'Title', totals: 'Totals', optionNo: 'Option no.', lines: 'Items', vatEur: 'VAT', accommodationTaxEur: 'Accommodation tax', grandTotal: 'Grand total', grandTotalEur: 'Grand total',
+  confidence: 'Confidence', field: 'Field', label: 'Field', contractValue: 'Contract', quoteValue: 'Quote', message: 'Description',
+  proposedValue: 'Proposed value', currentValue: 'Current value', sampleSize: 'Data points', scope: 'Scope', key: 'Rule',
+  suggestionKind: 'Suggestion type', months: 'Months', tierIndex: 'Tier no.', minAdvantage: 'Min. advantage', reminderHours: 'Reminder (hours)',
+  callTaskHours: 'Call task (hours)', supplierSeasonMarkups: 'Supplier / season markup', supplierRfqHours: 'Supplier RFQ times',
+  severity: 'Severity', status: 'Status', currency: 'Currency', totalAmount: 'Total amount', diffInfo: 'Differences', supplierPrepaymentRate: 'Supplier prepayment', customerDepositRate: 'Customer deposit', note: 'Note', itemId: 'Item', lowFields: 'Uncertain fields', fieldConfidence: 'Field confidence', extractionConfidence: 'Reading confidence', lowConfidence: 'Low confidence', round: 'Round', arguments: 'Arguments', quoteVersion: 'Quote version', overrideReason: 'Out-of-range reason', fullName: 'Full name', duplicates: 'Possible duplicates', supplierNames: 'Suppliers', deadlineHours: 'Response time (hours)', projectExtrasTry: 'Extras total on the project (TRY)', description: 'Description', name: 'Name', score: 'Score',
+};
+const LABELS = defineDict(LABELS_TR, LABELS_EN);
 
 /** Common enum values that show up inside decision details. */
-const VALUE_LABELS: Record<string, string> = {
+const VALUE_LABELS_TR: Record<string, string> = {
   green: 'Yeşil', light_yellow: 'Açık sarı', yellow: 'Sarı', red: 'Kırmızı', split: 'Bölünmüş', single: 'Tek para birimi',
   supplier_season_markup: 'Tedarikçi × sezon markup', markup_tier: 'Markup kademesi', rfq_hours: 'RFQ takip süreleri',
   supplier_rfq_hours: 'Tedarikçiye özel RFQ süreleri', target_margin: 'Hedef marj', customer_option_days: 'Müşteri opsiyon süresi',
@@ -41,6 +66,17 @@ const VALUE_LABELS: Record<string, string> = {
   proposed: 'Önerildi', verified: 'Doğrulandı', none: 'Yok', missing: 'Yok', cancellation: 'İptal', pax_drop: 'Kişi sayısı düşüşü',
   accredited: 'Akredite', candidate: 'Aday', passive: 'Pasif', error: 'Hata', warning: 'Uyarı', info: 'Bilgi', critical: 'Kritik',
 };
+const VALUE_LABELS_EN: Record<string, string> = {
+  green: 'Green', light_yellow: 'Light yellow', yellow: 'Yellow', red: 'Red', split: 'Split', single: 'Single currency',
+  supplier_season_markup: 'Supplier × season markup', markup_tier: 'Markup tier', rfq_hours: 'RFQ follow-up times',
+  supplier_rfq_hours: 'Supplier-specific RFQ times', target_margin: 'Target margin', customer_option_days: 'Customer option period',
+  supplierSeasonMarkups: 'Supplier / season markup', supplierRfqHours: 'Supplier RFQ times', markupTiers: 'Markup tiers',
+  targetMarginMin: 'Target minimum margin', rfqReminderHours: 'RFQ reminder (hours)', customerOptionBusinessDays: 'Customer option (business days)',
+  volume: 'Volume (group size / future business)', relationship: 'Long-term relationship', flexible_dates: 'Flexible dates', payment_ease: 'Payment ease',
+  proposed: 'Proposed', verified: 'Verified', none: 'None', missing: 'None', cancellation: 'Cancellation', pax_drop: 'Pax drop',
+  accredited: 'Accredited', candidate: 'Candidate', passive: 'Inactive', error: 'Error', warning: 'Warning', info: 'Info', critical: 'Critical',
+};
+const VALUE_LABELS = defineDict(VALUE_LABELS_TR, VALUE_LABELS_EN);
 
 export function labelFor(key: string): string {
   return LABELS[key] ?? humanizeKey(key);
@@ -59,12 +95,12 @@ function evidenceCell(c: EvidenceColumn, v: unknown): ReactNode {
     switch (c.format) {
       case 'pct': return pct(v);
       case 'eur': return eur(v);
-      case 'hours': return `${num(v)} sa`;
-      case 'days': return `${num(v)} iş günü`;
+      case 'hours': return L(`${num(v)} sa`, `${num(v)} h`);
+      case 'days': return L(`${num(v)} iş günü`, `${num(v)} business days`);
       default: return num(v);
     }
   }
-  if (typeof v === 'boolean') return v ? 'Evet' : 'Hayır';
+  if (typeof v === 'boolean') return v ? L('Evet', 'Yes') : L('Hayır', 'No');
   if (c.format === 'date' && typeof v === 'string' && ISO_DATE.test(v)) return date(v);
   return String(v);
 }
@@ -76,7 +112,7 @@ export function EvidenceTable({ evidence }: { evidence: Evidence }) {
     <div className="evidence">
       <div className="table-wrap">
         <table className="table table--compact">
-          <caption className="muted small">{total} veri noktası{evidence.truncated ? ` (ilk ${evidence.rows.length} gösteriliyor)` : ''}</caption>
+          <caption className="muted small">{total} {L('veri noktası', 'data points')}{evidence.truncated ? L(` (ilk ${evidence.rows.length} gösteriliyor)`, ` (showing the first ${evidence.rows.length})`) : ''}</caption>
           <thead><tr>{evidence.columns.map((c) => <th key={c.key} scope="col" className={c.format && c.format !== 'text' && c.format !== 'date' ? 'num' : undefined}>{c.label}</th>)}</tr></thead>
           <tbody>
             {evidence.rows.map((row, i) => (
@@ -95,10 +131,10 @@ export function EvidenceTable({ evidence }: { evidence: Evidence }) {
 export function formatValue(key: string, v: unknown): ReactNode {
   if (v === null || v === undefined || v === '') return <span className="muted">—</span>;
   if (isEvidence(v)) return <EvidenceTable evidence={v} />;
-  if (typeof v === 'boolean') return v ? 'Evet' : 'Hayır';
+  if (typeof v === 'boolean') return v ? L('Evet', 'Yes') : L('Hayır', 'No');
   if (typeof v === 'number') {
     if (FRACTION_KEY.test(key) && Math.abs(v) <= 1.5) return pct(v);
-    if (/try$/i.test(key)) return new Intl.NumberFormat('tr-TR', { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 }).format(v);
+    if (/try$/i.test(key)) return new Intl.NumberFormat(getLocale(), { style: 'currency', currency: 'TRY', maximumFractionDigits: 0 }).format(v);
     if (MONEY_KEY.test(key)) return eur(v);
     return num(v);
   }

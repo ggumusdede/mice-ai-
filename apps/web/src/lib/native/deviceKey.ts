@@ -1,4 +1,5 @@
 // M-1 store app: Face ID / Touch ID / fingerprint step-up the server can verify (auth/device-key.ts on the API).
+import { L } from '../../i18n';
 // Enrolment: ECDSA P-256 key pair (WebCrypto) → private key stored with NativeBiometric.setData(accessControl
 // BIOMETRY_CURRENT_SET): iOS Keychain item with SecAccessControl .biometryCurrentSet, Android Keystore key that needs a
 // BiometricPrompt (CryptoObject) for every read — the OS, not this code, enforces the biometric check, and a new fingerprint /
@@ -22,7 +23,7 @@ const unb64u = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(
 
 const plugin = () => import('@capgo/capacitor-native-biometric');
 const subtle = () => {
-  if (!globalThis.crypto?.subtle) throw new Error('Bu cihaz güvenli imzayı desteklemiyor');
+  if (!globalThis.crypto?.subtle) throw new Error(L('Bu cihaz güvenli imzayı desteklemiyor', 'This device does not support secure signing'));
   return globalThis.crypto.subtle;
 };
 
@@ -53,7 +54,7 @@ export async function hasDeviceKey(): Promise<boolean> {
 /** Enrols this phone (the server re-checks the password first). The OS shows its biometric prompt while storing the key. */
 export async function registerDeviceKey(password: string, deviceLabel: string): Promise<boolean> {
   const { NativeBiometric, AccessControl } = await plugin();
-  if (!(await nativeBiometricAvailable())) throw new Error('Bu telefonda Face ID / parmak izi açık değil (Ayarlar’dan etkinleştirin)');
+  if (!(await nativeBiometricAvailable())) throw new Error(L('Bu telefonda Face ID / parmak izi açık değil (Ayarlar’dan etkinleştirin)', 'Face ID / fingerprint is not enabled on this phone (turn it on in Settings)'));
   const opts = await api.auth.deviceKeyRegisterOptions(password);
   const kp = await subtle().generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
   const keyId = b64u(globalThis.crypto.getRandomValues(new Uint8Array(24)));
@@ -62,7 +63,7 @@ export async function registerDeviceKey(password: string, deviceLabel: string): 
   const pkcs8 = b64u(await subtle().exportKey('pkcs8', kp.privateKey));
   await NativeBiometric.setData({
     key: KEY, value: JSON.stringify({ keyId, pkcs8 }), accessControl: AccessControl.BIOMETRY_CURRENT_SET,
-    authValidityDuration: 0, title: 'Onay anahtarını koru', negativeButtonText: 'Vazgeç',
+    authValidityDuration: 0, title: L('Onay anahtarını koru', 'Protect the approval key'), negativeButtonText: L('Vazgeç', 'Cancel'),
   });
   const r = await api.auth.deviceKeyRegisterVerify({
     challenge: opts.challenge, keyId, publicKey, signature, platform: platformName() as NativePlatform, deviceLabel, protection: 'biometry_current_set',
@@ -78,16 +79,16 @@ export async function deviceKeyAssertion(decisionId?: string): Promise<NonNullab
   let stored: { keyId: string; pkcs8: string };
   try {
     const r = await NativeBiometric.getSecureData({
-      key: KEY, reason: 'Onaylamak için doğrulayın', title: 'Onayla', subtitle: 'Face ID / parmak izi', negativeButtonText: 'Vazgeç',
+      key: KEY, reason: L('Onaylamak için doğrulayın', 'Verify to approve'), title: L('Onayla', 'Approve'), subtitle: L('Face ID / parmak izi', 'Face ID / fingerprint'), negativeButtonText: L('Vazgeç', 'Cancel'),
     });
     stored = JSON.parse(r.value);
   } catch (e) {
     const code = String((e as { code?: string | number }).code ?? '');
     // 21 = no protected data (never enrolled, or invalidated after a biometric enrolment change)
-    if (code === '21') throw new Error('Bu telefon için Face ID onayı kurulmamış ya da biyometri değişmiş — profil menüsünden yeniden etkinleştirin');
+    if (code === '21') throw new Error(L('Bu telefon için Face ID onayı kurulmamış ya da biyometri değişmiş — profil menüsünden yeniden etkinleştirin', 'Face ID approval is not set up on this phone or the biometrics changed — re-enable it from the profile menu'));
     throw e;
   }
-  if (!ch.keyIds?.includes(stored.keyId)) throw new Error('Bu telefonun onay anahtarı sunucuda kayıtlı değil — profil menüsünden yeniden etkinleştirin');
+  if (!ch.keyIds?.includes(stored.keyId)) throw new Error(L('Bu telefonun onay anahtarı sunucuda kayıtlı değil — profil menüsünden yeniden etkinleştirin', 'This phone’s approval key is not registered on the server — re-enable it from the profile menu'));
   const key = await subtle().importKey('pkcs8', unb64u(stored.pkcs8), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
   const signature = await sign(key, deviceKeyMessage('authenticate', ch.challenge, stored.keyId, decisionId ?? null));
   return { method: 'device_key', assertion: { keyId: stored.keyId, challenge: ch.challenge, signature, decisionId: decisionId ?? null } };

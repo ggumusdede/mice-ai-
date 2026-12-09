@@ -2,6 +2,7 @@
 // encrypted; offline the list still opens until it expires. Revoked / expired packs are wiped as soon as the device is online.
 // Read-only: nothing that needs an approval can be done from here.
 import { useCallback, useEffect, useState } from 'react';
+import { L } from '../i18n';
 import type { FieldPackData } from '@mice/shared';
 import { errorMessage } from '../api/client';
 import { useOnline } from '../api/hooks';
@@ -26,7 +27,7 @@ export function FieldPackCard() {
   const loadLocal = useCallback(async () => {
     const s = await store.load().catch(() => null);
     if (!s) { setData(null); return; }
-    if (packExpired(s.pack)) { await store.wipe(); setData(null); setInfo('Paketin süresi doldu ve cihazdan silindi.'); return; }
+    if (packExpired(s.pack)) { await store.wipe(); setData(null); setInfo(L('Paketin süresi doldu ve cihazdan silindi.', 'The pack has expired and was deleted from the device.')); return; }
     try {
       setData(await decryptPack(s.pack, s.key));
     } catch {
@@ -47,7 +48,7 @@ export function FieldPackCard() {
         if (!st.valid) {
           await store.wipe();
           setData(null);
-          setInfo(st.reason === 'revoked' ? 'Paket yönetici tarafından iptal edildi ve cihazdan silindi.' : 'Paketin süresi doldu ve cihazdan silindi.');
+          setInfo(st.reason === 'revoked' ? L('Paket yönetici tarafından iptal edildi ve cihazdan silindi.', 'The pack was revoked by an admin and deleted from the device.') : L('Paketin süresi doldu ve cihazdan silindi.', 'The pack has expired and was deleted from the device.'));
         }
       } catch { /* offline / transient: keep the encrypted pack */ }
     })();
@@ -62,7 +63,7 @@ export function FieldPackCard() {
       const key = await importPackKey(r.key);
       await store.save(await encryptPack(r.pack, key), key, r.key);
       setData(r.pack);
-      setInfo('Paket bu cihaza şifreli kaydedildi. İnternet olmasa da açılır.');
+      setInfo(L('Paket bu cihaza şifreli kaydedildi. İnternet olmasa da açılır.', 'The pack was saved encrypted on this device. It opens even without internet.'));
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -73,16 +74,16 @@ export function FieldPackCard() {
   const guests = data ? searchPack(data, q) : [];
   const total = data ? data.projects.reduce((s, p) => s + p.guests.length, 0) : 0;
   return (
-    <section className="field-section" aria-label="Günün paketi">
-      <h2 className="section-title">Günün paketi (çevrimdışı)</h2>
+    <section className="field-section" aria-label={L('Günün paketi', 'Today’s pack')}>
+      <h2 className="section-title">{L('Günün paketi (çevrimdışı)', 'Today’s pack (offline)')}</h2>
       {data ? (
         <div className="stack-sm">
-          <p className="muted small">{data.projects.length} proje · {total} kişi · {dateTime(data.expiresAt)} tarihine kadar geçerli</p>
-          <Button variant="secondary" onClick={() => setOpen((x) => !x)} aria-expanded={open}>{open ? 'Listeyi gizle' : 'Kişi listesini aç'}</Button>
+          <p className="muted small">{data.projects.length}{L(' proje · ', ' projects · ')}{total}{L(' kişi · ', ' people · ')}{L(`${dateTime(data.expiresAt)} tarihine kadar geçerli`, `valid until ${dateTime(data.expiresAt)}`)}</p>
+          <Button variant="secondary" onClick={() => setOpen((x) => !x)} aria-expanded={open}>{open ? L('Listeyi gizle', 'Hide the list') : L('Kişi listesini aç', 'Open the people list')}</Button>
           {open ? (
             <>
-              <input className="input" placeholder="Ad, oda veya grup ara" aria-label="Pakette ara" value={q} onChange={(e) => setQ(e.target.value)} />
-              <ul className="simple-list" aria-label="Paket kişileri">
+              <input className="input" placeholder={L('Ad, oda veya grup ara', 'Search name, room or group')} aria-label={L('Pakette ara', 'Search the pack')} value={q} onChange={(e) => setQ(e.target.value)} />
+              <ul className="simple-list" aria-label={L('Paket kişileri', 'Pack people')}>
                 {guests.slice(0, 300).map((g, i) => (
                   <li key={`${g.project}-${i}`} className="pack-guest">
                     <strong>{g.name}</strong>
@@ -98,12 +99,12 @@ export function FieldPackCard() {
         </div>
       ) : (
         <div className="stack-sm">
-          <p className="muted small">İnternet kesilirse kişi listesi (ad, oda, transfer grubu, telefon) telefonunuzda şifreli kalır.</p>
-          <Button icon="cloud" busy={busy} disabled={!online} onClick={() => void download()}>Çevrimdışı için indir</Button>
+          <p className="muted small">{L('İnternet kesilirse kişi listesi (ad, oda, transfer grubu, telefon) telefonunuzda şifreli kalır.', 'If the internet drops, the people list (name, room, transfer group, phone) stays encrypted on your phone.')}</p>
+          <Button icon="cloud" busy={busy} disabled={!online} onClick={() => void download()}>{L('Çevrimdışı için indir', 'Download for offline')}</Button>
         </div>
       )}
       {info ? <Callout tone="accent" icon="shield">{info}</Callout> : null}
-      <p className="muted small">Onay gerektiren işler çevrimdışı yapılmaz.</p>
+      <p className="muted small">{L('Onay gerektiren işler çevrimdışı yapılmaz.', 'Actions that need approval are not done offline.')}</p>
       <InlineError message={error} />
     </section>
   );

@@ -1,6 +1,7 @@
 // PRD v0.5 §20.8 — corporate customer: compliance rule set (salesperson adds on request) + documents we provided (with expiry).
 // Simple lists, sensible defaults, advanced bits collapsed.
 import { useState } from 'react';
+import { L } from '../i18n';
 import type { CustomerComplianceRule, CustomerDocument } from '@mice/shared';
 import { v05aApi } from '../api/v05aClient';
 import { errorMessage } from '../api/client';
@@ -19,7 +20,7 @@ export function ComplianceRulesEditor({ value, onChange }: { value: CustomerComp
   const [block, setBlock] = useState(false);
   const add = () => {
     const r: CustomerComplianceRule = {
-      id: `r${Date.now().toString(36)}`, type, text: text.trim() || (type === 'max_per_person' ? `Kişi başı en fazla ${amount} EUR` : type === 'forbidden_keyword' ? `${keyword} yok` : ''),
+      id: `r${Date.now().toString(36)}`, type, text: text.trim() || (type === 'max_per_person' ? L(`Kişi başı en fazla ${amount} EUR`, `At most ${amount} EUR per person`) : type === 'forbidden_keyword' ? L(`${keyword} yok`, `No ${keyword}`) : ''),
       ...(type === 'max_per_person' ? { amount: Number(amount) || null, currency: 'EUR' as const } : {}),
       ...(type === 'forbidden_keyword' ? { keyword: keyword.trim() } : {}),
       ...(type !== 'note' && block ? { enforcement: 'block' as const } : {}),
@@ -35,12 +36,12 @@ export function ComplianceRulesEditor({ value, onChange }: { value: CustomerComp
         {value.map((r) => (
           <li key={r.id} className="row">
             <span className="small"><Pill tone="purple">{v5.customer.ruleType[r.type]}</Pill> {r.text}{r.enforcement === 'block' ? <> <Pill tone="danger">Sahada engeller</Pill></> : null}</span>
-            <button type="button" className="link-btn small" onClick={() => onChange(value.filter((x) => x.id !== r.id))}>Kaldır</button>
+            <button type="button" className="link-btn small" onClick={() => onChange(value.filter((x) => x.id !== r.id))}>{L('Kaldır', 'Remove')}</button>
           </li>
         ))}
       </ul>
       <div className="grid-2">
-        <Select label={v5.customer.ruleType.max_per_person.replace('Kişi başı limit', 'Kural türü')} value={type} onChange={(e) => setType(e.target.value as CustomerComplianceRule['type'])}>
+        <Select label={L('Kural türü', 'Rule type')} value={type} onChange={(e) => setType(e.target.value as CustomerComplianceRule['type'])}>
           {(['max_per_person', 'forbidden_keyword', 'note'] as const).map((k) => <option key={k} value={k}>{v5.customer.ruleType[k]}</option>)}
         </Select>
         {type === 'max_per_person' ? <TextInput label={`${v5.customer.amount} (EUR)`} type="number" min={0} value={amount} onChange={(e) => setAmount(e.target.value)} /> : null}
@@ -50,7 +51,7 @@ export function ComplianceRulesEditor({ value, onChange }: { value: CustomerComp
       {type !== 'note' ? (
         <label className="checkbox small">
           <input type="checkbox" checked={block} onChange={(e) => setBlock(e.target.checked)} />
-          <span>Sahada ekstra girişini engelle (varsayılan: yalnız uyar)</span>
+          <span>{L('Sahada ekstra girişini engelle (varsayılan: yalnız uyar)', 'Block extra entries in the field (default: warn only)')}</span>
         </label>
       ) : null}
       <div className="row-end"><Button size="sm" variant="secondary" icon="plus" onClick={add}>{v5.customer.addRule}</Button></div>
@@ -74,12 +75,12 @@ export function CustomerDocuments({ customerId }: { customerId: string }) {
         {docs.map((d) => (
           <li key={d.id} className="row">
             <span className="small">{d.title}{d.validUntil ? ` — ${date(d.validUntil)}` : ''} <Pill tone={EXPIRY_TONE[d.expiry]}>{v5.customer.expiry[d.expiry]}</Pill></span>
-            <button type="button" className="link-btn small" onClick={async () => { await v05aApi.archiveCustomerDocument(d.id); res.reload(); }}>Arşivle</button>
+            <button type="button" className="link-btn small" onClick={async () => { await v05aApi.archiveCustomerDocument(d.id); res.reload(); }}>{L('Arşivle', 'Archive')}</button>
           </li>
         ))}
       </ul>
       <div className="grid-2">
-        <TextInput label={v5.customer.docTitle} value={title} placeholder="Etik sözleşmesi" onChange={(e) => setTitle(e.target.value)} />
+        <TextInput label={v5.customer.docTitle} value={title} placeholder={L('Etik sözleşmesi', 'Code of ethics')} onChange={(e) => setTitle(e.target.value)} />
         <TextInput label={v5.customer.validUntil} type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
       </div>
       <div className="row-end">

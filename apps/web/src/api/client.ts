@@ -1,5 +1,6 @@
 // Typed HTTP client for the FIXED contract in @mice/shared (packages/shared/src/api.ts).
 // Base path /api, Bearer JWT, errors { error: { code, message, details? } }, lists { items: T[] }.
+import { localizedApiMessage } from '../i18n/errors';
 import { T } from '../i18n/live';
 import type {
   ApiError, AskResponse, AuditEntry, AutomationCounter, BankStatementImportResult, BankTransaction, BuildQuoteRequest, CloseProjectResponse, CustomerInvoiceInput,
@@ -101,7 +102,7 @@ async function parseError(res: Response): Promise<ApiClientError> {
   } catch {
     /* non-JSON error body */
   }
-  return new ApiClientError(res.status, code, message, details);
+  return new ApiClientError(res.status, code, localizedApiMessage(code, message), details);
 }
 
 /** Short device label recorded in the audit log (kim / ne zaman / hangi cihaz); the API falls back to the user-agent. */

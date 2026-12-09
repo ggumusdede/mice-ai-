@@ -30,6 +30,9 @@ await scenario('30-english-ui', async () => {
     await boss.goto(`${BASE}/yonetim/kurallar`);
     await boss.getByText('Rules').first().waitFor();
     expect(!(await boss.getByText('Kurallar', { exact: true }).count()), 'no Turkish "Kurallar" label left');
+    await boss.getByText('Product decisions (v0.5)').first().waitFor();
+    await boss.goto(`${BASE}/yonetim/ekip`);
+    await boss.getByText('On-call schedule').first().waitFor();
     await shot(boss, 'rules-en');
   });
 

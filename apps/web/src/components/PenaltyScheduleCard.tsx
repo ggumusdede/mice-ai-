@@ -1,5 +1,6 @@
 // PRD v0.5 §20.3 — structured cancellation / attrition schedule: AI proposal → team verification. Unverified = never calculated.
 import { useState } from 'react';
+import { L } from '../i18n';
 import type { PenaltySchedule, SupplierOffer } from '@mice/shared';
 import { errorMessage } from '../api/client';
 import { v05aApi } from '../api/v05aClient';
@@ -30,7 +31,7 @@ export function PenaltyScheduleCard({ offer, onSaved, onClose }: { offer: Suppli
           <div key={i} className="row">
             <TextInput label={v5.penalty.days} type="number" min={0} value={t.minDaysBefore} onChange={(e) => setTier(i, 'minDaysBefore', Number(e.target.value))} />
             <TextInput label={v5.penalty.pct} type="number" min={0} max={100} value={Math.round(t.pct * 100)} onChange={(e) => setTier(i, 'pct', Number(e.target.value) / 100)} />
-            <button type="button" className="link-btn small" onClick={() => setS((x) => ({ ...x, cancellation: x.cancellation.filter((_, j) => j !== i) }))}>Kaldır</button>
+            <button type="button" className="link-btn small" onClick={() => setS((x) => ({ ...x, cancellation: x.cancellation.filter((_, j) => j !== i) }))}>{L('Kaldır', 'Remove')}</button>
           </div>
         ))}
         <div><Button size="sm" variant="ghost" icon="plus" onClick={() => setS((x) => ({ ...x, cancellation: [...x.cancellation, { minDaysBefore: 0, pct: 1 }] }))}>{v5.penalty.addTier}</Button></div>
@@ -42,7 +43,7 @@ export function PenaltyScheduleCard({ offer, onSaved, onClose }: { offer: Suppli
           </div>
         </details>
         <div className="row-end">
-          <Button size="sm" variant="ghost" onClick={onClose}>Kapat</Button>
+          <Button size="sm" variant="ghost" onClick={onClose}>{L('Kapat', 'Close')}</Button>
           {offer.cancellationTerms || offer.attritionTerms ? (
             <Button size="sm" variant="secondary" onClick={async () => {
               try { const o = await v05aApi.extractPenalty(offer.id); if (o.penaltySchedule) setS(o.penaltySchedule); } catch (e) { toast(errorMessage(e), 'danger'); }

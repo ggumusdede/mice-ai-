@@ -63,3 +63,23 @@ describe('defineDict', () => {
     setLang('tr', false);
   });
 });
+
+describe('L and API error codes', () => {
+  it('L picks the active language at call time', async () => {
+    const { L } = await import('../lang');
+    setLang('tr', false);
+    expect(L('Kaydet', 'Save')).toBe('Kaydet');
+    setLang('en', false);
+    expect(L('Kaydet', 'Save')).toBe('Save');
+    setLang('tr', false);
+  });
+  it('maps known API error codes to English only when the UI is English', async () => {
+    const { localizedApiMessage } = await import('../errors');
+    setLang('tr', false);
+    expect(localizedApiMessage('DOCUMENT_STALE', 'Belge eski')).toBe('Belge eski');
+    setLang('en', false);
+    expect(localizedApiMessage('DOCUMENT_STALE', 'Belge eski')).toMatch(/regenerate/);
+    expect(localizedApiMessage('SOMETHING_NEW', 'Sunucu mesajı')).toBe('Sunucu mesajı');
+    setLang('tr', false);
+  });
+});
