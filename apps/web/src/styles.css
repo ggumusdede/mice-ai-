@@ -917,3 +917,22 @@ html.native button, html.native .btn, html.native .tabbar, html.native a { -webk
 .pii-revealed__line { overflow-wrap: anywhere; }
 .pii-list { user-select: none; -webkit-user-select: none; }
 .pii-list .pii-revealed { user-select: text; -webkit-user-select: text; }
+
+/* v0.6 kayıt birleştirme — "Olası mükerrerler" card + compare sheet */
+.merge-pairs { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.merge-pair { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.merge-pair__names { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
+.merge-history > summary { cursor: pointer; font-weight: 500; padding: 4px 0; }
+.merge-history[open] > summary { margin-bottom: 8px; }
+.merge-sides { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; border: 0; padding: 0; margin: 0; }
+.merge-sides > legend { margin-bottom: 6px; }
+.merge-side { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius); cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
+.merge-side.is-active { border-color: var(--accent); background: var(--accent-tint); }
+.merge-table th[scope="row"] { white-space: normal; min-width: 110px; }
+.merge-table td { overflow-wrap: anywhere; }
+.merge-cell--picked { background: var(--accent-tint); }
+.merge-row--missing > th { color: var(--danger); }
+@media (max-width: 640px) {
+  .merge-pair { grid-template-columns: minmax(0, 1fr); }
+  .merge-sides { grid-template-columns: minmax(0, 1fr); }
+}

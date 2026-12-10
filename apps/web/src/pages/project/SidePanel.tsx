@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import type { GeneratedDocument } from '@mice/shared';
 import { api, API_BASE, ApiClientError, errorMessage, openBinary } from '../../api/client';
 import { useT } from '../../i18n';
-import { relative, staleReason } from '../../lib/format';
+import { relative, staleInfoText, staleReason } from '../../lib/format';
 import { useToast } from '../../components/Toast';
 import { Button, DocStatusPill, ProfitBlock } from '../../components/ui';
 import { useProject } from './ProjectContext';
@@ -86,7 +86,7 @@ export function SidePanel() {
               <li key={d.id} className="list__row">
                 <div>
                   <div>{t.docKind[d.kind] ?? d.kind} <span className="muted small">v{d.version}</span></div>
-                  {d.staleReason ? <div className="muted small">{staleReason(d.staleReason)}</div> : <div className="muted small">{relative(d.generatedAt)}</div>}
+                  {d.staleReason ? <div className="muted small">{d.staleInfo ? staleInfoText(d.staleInfo) : staleReason(d.staleReason)}</div> : <div className="muted small">{relative(d.generatedAt)}</div>}
                 </div>
                 <div className="list__end">
                   <DocStatusPill status={d.status} />

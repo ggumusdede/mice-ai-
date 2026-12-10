@@ -10,7 +10,7 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { AppDeps, Ctx } from '../../context.js';
 import { withSystemCtx } from '../../context.js';
-import { customersByContact } from '../contact-privacy.js';
+import { customerAliasIds, customersByContact } from '../contact-privacy.js';
 import { setActor, withoutTenant } from '../../db/pool.js';
 import type { InboundConfig } from '../../inbound-config.js';
 import { sha256Hex } from '../../lib/crypto.js';
@@ -196,7 +196,7 @@ async function textMessage(ctx: Ctx, id: string, from: string, text: string): Pr
       WHERE p.outcome IN ('open','won') AND p.closed_at IS NULL
         AND (p.customer_id = ANY($1::uuid[])
              OR p.id IN (SELECT project_id FROM inbound_messages WHERE channel = 'whatsapp' AND from_address = $2 AND project_id IS NOT NULL))
-      ORDER BY p.updated_at DESC LIMIT 1`, [customers, from])).rows[0];
+      ORDER BY p.updated_at DESC LIMIT 1`, [await customerAliasIds(ctx, customers), from])).rows[0];
   if (project) {
     await updateInbound(ctx, id, { projectId: project.id, linkMethod: 'contact', customerId: project.customer_id ?? null });
     const r = await customerFollowUp(ctx, id, project, text, 'WhatsApp mesajı');

@@ -36,3 +36,5 @@ export * from './bonus.js';
 export * from './event-scope.js';
 export * from './outbound.js';
 export * from './contact-privacy.js';
+export * from './stale-reason.js';
+export * from './record-merge.js';

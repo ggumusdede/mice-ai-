@@ -10,6 +10,7 @@ import { deviceLabel } from '../lib/webauthn';
 import { Button, InlineError } from './ui';
 import { useToast } from './Toast';
 import { v6 } from '../i18n/v06ui';
+import { decisionSummary } from '../i18n/serverText';
 
 /** Cards that may be approved with one tap (outbound messages without a biometric gate). */
 export function isQuickCard(d: Decision): boolean {
@@ -67,7 +68,7 @@ export function OneTapStrip({ d, onDone }: { d: Decision; onDone: (id: string) =
       <span className="qa-strip__to muted small">
         {channelLabel(d)}{to ? ` · ${to}` : ''}{d.assignedToName ? ` · ${d.escalationLevel ? v6.qa.escalated : v6.qa.duty}` : ''}
       </span>
-      <Button size="sm" variant="secondary" icon="send" busy={busy} aria-label={v6.qa.oneTapAria(d.summary)} onClick={async () => {
+      <Button size="sm" variant="secondary" icon="send" busy={busy} aria-label={v6.qa.oneTapAria(decisionSummary(d))} onClick={async () => {
         setBusy(true);
         setError(null);
         try {

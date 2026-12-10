@@ -12,6 +12,7 @@ import { pushRoutes } from './push.js';
 import { inboundRoutes, inboundStaffRoutes } from './inbound.js';
 import { importRoutes } from './import.js';
 import { privacyRoutes } from './privacy.js';
+import { mergeRoutes } from './merge.js';
 import { integrationRoutes } from './integrations.js';
 import { teamRoutes } from './team.js';
 import { procurementRoutes } from './procurement.js';
@@ -46,6 +47,8 @@ export async function registerRoutes(app: FastifyInstance): Promise<void> {
   await app.register(importRoutes);
   // v0.6 K-1 contact data privacy: masked contact list, "Göster", list exports (admin / bulk grant)
   await app.register(privacyRoutes);
+  // v0.6 kayıt birleştirme: "Olası mükerrerler", birleştir / geri al (admin only)
+  await app.register(mergeRoutes);
   // v0.5-A ekip, iletişim ve kontrol (hızlı onay, nöbet, ekipler, devir-teslim, saha paketi, istisnalar)
   await app.register(teamRoutes);
   // v0.5-A para ve tedarik çekirdeği: settings (base currency), contract rates, allotments, supplier options

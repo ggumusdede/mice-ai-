@@ -269,7 +269,7 @@ export async function createQuickMessage(ctx: Ctx, projectId: string, req: Quick
   const urgent = tpl.key === 'crisis_notice' || tpl.key === 'delay_notice';
   return createDecision(ctx, {
     projectId, kind: 'outbound_message', badge: urgent ? 'critical' : 'suggestion', urgent,
-    summary: `${p.code}: ${tpl.label}`, detail: { draftId: draft.id, to, channel, template: tpl.label },
+    summary: `${p.code}: ${tpl.label}`, detail: { draftId: draft.id, to, channel, template: tpl.label }, titleKey: 'team.template', titleParams: { code: p.code, label: tpl.label },
     draft: { subject: draft.subject, body: draft.body }, requiredRole: urgent ? 'clerk_ops' : 'clerk_sales',
     entityType: 'message_draft', entityId: draft.id, primaryActionLabel: 'Onayla ve gönder',
   });
@@ -310,7 +310,7 @@ export async function runCollectionReminders(ctx: Ctx, now: Date): Promise<strin
       await ctx.db.query(`UPDATE message_drafts SET template_key = 'collection_reminder', recipient_type = 'customer' WHERE id = $1`, [draft.id]);
       await createDecision(ctx, {
         projectId: r.project_id, kind: 'outbound_message', badge: st.stage === 'admin' ? 'critical' : 'suggestion',
-        summary: `${r.code}: ${st.stage === 'admin' ? `ödeme ${st.days} gündür gecikmede — yönetici hatırlatması` : 'ödeme hatırlatması'} (${vars.amount}, vade ${vars.dueDate})`,
+        summary: `${r.code}: ${st.stage === 'admin' ? `ödeme ${st.days} gündür gecikmede — yönetici hatırlatması` : 'ödeme hatırlatması'} (${vars.amount}, vade ${vars.dueDate})`, titleKey: 'team.payment_reminder', titleParams: { code: String(r.code), stage: st.stage, days: Number(st.days ?? 0), amount: String(vars.amount), dueDate: String(vars.dueDate) },
         detail: { draftId: draft.id, to, channel: 'email', template: tpl.label, entryId: r.id, collectionStage: st.stage }, draft: { subject: draft.subject, body: draft.body },
         requiredRole: st.role, entityType: 'message_draft', entityId: draft.id, primaryActionLabel: 'Hatırlatmayı gönder',
       });

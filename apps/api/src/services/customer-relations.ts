@@ -48,7 +48,8 @@ export async function listRelationships(ctx: Ctx): Promise<CustomerRelationship[
   const requireBackup = (await ctx.rules()).requireBackupContact;
   const { rows } = await ctx.db.query(
     `SELECT c.id, c.name, c.relationship_owner_id, o.full_name AS owner_name, c.backup_owner_id, b.full_name AS backup_name
-       FROM customers c LEFT JOIN users o ON o.id = c.relationship_owner_id LEFT JOIN users b ON b.id = c.backup_owner_id ORDER BY c.name`);
+       FROM customers c LEFT JOIN users o ON o.id = c.relationship_owner_id LEFT JOIN users b ON b.id = c.backup_owner_id
+      WHERE c.merged_into IS NULL ORDER BY c.name`);
   return rows.map((r) => ({
     customerId: r.id, customerName: r.name, ownerId: r.relationship_owner_id ?? null, ownerName: r.owner_name ?? null,
     backupId: r.backup_owner_id ?? null, backupName: r.backup_name ?? null, missingBackup: requireBackup && !r.backup_owner_id,

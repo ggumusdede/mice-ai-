@@ -39,7 +39,7 @@ export async function requestBaseCurrencyChange(ctx: Ctx, input: { currency: str
   await expireDecisionsFor(ctx, 'tenant', ctx.tenantId, ['base_currency_change']);
   const d = await createDecision(ctx, {
     kind: 'base_currency_change', badge: 'critical',
-    summary: `Ana para birimi ${current} → ${cur} (yalnız yeni projeler)`,
+    summary: `Ana para birimi ${current} → ${cur} (yalnız yeni projeler)`, titleKey: 'settings.base_currency', titleParams: { from: String(current), to: String(cur) },
     detail: { currency: cur, from: current, reason: input.reason.trim(), requestedBy: u.fullName },
     aiNote: 'Mevcut projeler oluşturuldukları para biriminde kalır; raporlar yeni ana para birimine çevrilerek gösterilir.',
     requiredRole: 'admin', requiresBiometric: true, entityType: 'tenant', entityId: ctx.tenantId, primaryActionLabel: 'Face ID ile onayla',

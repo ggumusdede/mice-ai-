@@ -144,7 +144,7 @@ export async function releaseAllotment(ctx: Ctx, id: string, input: { rooms: num
     status: 'pending_approval', requiresApproval: true, fromUserId: ctx.user!.id, entityType: 'allotment_block', entityId: id,
   });
   await createDecision(ctx, {
-    projectId: r.project_id, kind: 'outbound_message', badge: 'suggestion', summary: `${ref}: ${s?.name ?? ''} release bildirimi (${rooms} oda)`,
+    projectId: r.project_id, kind: 'outbound_message', badge: 'suggestion', summary: `${ref}: ${s?.name ?? ''} release bildirimi (${rooms} oda)`, titleKey: 'proc.release_notice', titleParams: { ref: String(ref), supplier: s?.name ?? '', rooms: Number(rooms) },
     detail: { draftId: draft.id, allotmentId: id, rooms }, draft: { subject: draft.subject, body: draft.body },
     requiredRole: 'clerk_sales', entityType: 'message_draft', entityId: draft.id, primaryActionLabel: 'Bildirimi gönder',
   });
@@ -202,7 +202,7 @@ export async function requestOptionExtension(ctx: Ctx, id: string, input: { days
   }, { projectId: o.project_id, to: s?.email ?? null, status: 'pending_approval', requiresApproval: true, fromUserId: p.owner_id ?? ctx.user!.id, entityType: 'supplier_option', entityId: id });
   const d = await createDecision(ctx, {
     projectId: o.project_id, kind: 'outbound_message', badge: 'suggestion', urgent: true,
-    summary: `${p.code}: ${s?.name ?? ''} opsiyonu ${d10(o.option_until)} — uzatma talebi`,
+    summary: `${p.code}: ${s?.name ?? ''} opsiyonu ${d10(o.option_until)} — uzatma talebi`, titleKey: 'proc.option_extension', titleParams: { code: p.code, supplier: s?.name ?? '', date: d10(o.option_until) },
     detail: { draftId: draft.id, optionId: id, optionUntil: d10(o.option_until), to: s?.email ?? null }, draft: { subject: draft.subject, body: draft.body },
     requiredRole: 'clerk_sales', entityType: 'message_draft', entityId: draft.id, aiActionId: draft.ai_action_id, primaryActionLabel: 'Uzatma talebini gönder',
   });
@@ -249,7 +249,7 @@ export async function runProcurementJobs(ctx: Ctx, now: Date): Promise<string[]>
     const s = b.summary;
     await createDecision(ctx, {
       projectId: r.project_id, kind: 'allotment_release', badge: 'critical', urgent: s.daysToRelease != null && s.daysToRelease <= 2,
-      summary: `${r.code ?? 'Blok'}: ${r.supplier_name} release ${b.releaseDate} (T-${s.daysToRelease}) — satılmayan ${s.releasableRooms} oda; tutarsanız tahmini ceza ${s.penaltyIfHold} ${b.currency}`,
+      summary: `${r.code ?? 'Blok'}: ${r.supplier_name} release ${b.releaseDate} (T-${s.daysToRelease}) — satılmayan ${s.releasableRooms} oda; tutarsanız tahmini ceza ${s.penaltyIfHold} ${b.currency}`, titleKey: 'proc.release_due', titleParams: { code: r.code ?? '', supplier: String(r.supplier_name), date: String(b.releaseDate), days: s.daysToRelease ?? 0, rooms: s.releasableRooms, penalty: Number(s.penaltyIfHold), currency: String(b.currency) },
       detail: { allotmentId: r.id, releasableRooms: s.releasableRooms, penaltyIfHold: s.penaltyIfHold, penaltyIfRelease: s.penaltyIfRelease, pickupPct: s.pickupPct, currency: b.currency, releaseDate: b.releaseDate },
       aiNote: 'Release kararını siz verirsiniz: "Release et" odaları düşer ve tedarikçi bildirimi onayınıza taslak olarak gelir. "Reddet" = tut.',
       requiredRole: 'clerk_sales', entityType: 'allotment_block', entityId: r.id, primaryActionLabel: `${s.releasableRooms} odayı release et`,
@@ -265,7 +265,7 @@ export async function runProcurementJobs(ctx: Ctx, now: Date): Promise<string[]>
     await ctx.db.query('UPDATE supplier_options SET alerted_until = option_until WHERE id = $1', [r.id]);
     await createDecision(ctx, {
       projectId: r.project_id, kind: 'supplier_option_expiry', badge: 'critical', urgent: due.daysLeft <= 1,
-      summary: `${r.code}: ${r.supplier_name} ${Number(r.rank) === 2 ? '2.' : '1.'} opsiyon ${d10(r.option_until)} tarihinde bitiyor (T-${due.daysLeft}) — uzat / bırak / konfirme et`,
+      summary: `${r.code}: ${r.supplier_name} ${Number(r.rank) === 2 ? '2.' : '1.'} opsiyon ${d10(r.option_until)} tarihinde bitiyor (T-${due.daysLeft}) — uzat / bırak / konfirme et`, titleKey: 'proc.option_expiring', titleParams: { code: String(r.code), supplier: String(r.supplier_name), rank: Number(r.rank), date: d10(r.option_until), days: due.daysLeft },
       detail: { optionId: r.id, optionUntil: d10(r.option_until), rank: Number(r.rank) },
       aiNote: 'Onay: tedarikçiye uzatma talebi taslağı hazırlanır (gönderim yine onayınızla). Bırakmak / konfirme etmek için projedeki Opsiyonlar kartını kullanın.',
       requiredRole: 'clerk_sales', entityType: 'supplier_option', entityId: r.id, primaryActionLabel: 'Uzatma talebi hazırla',

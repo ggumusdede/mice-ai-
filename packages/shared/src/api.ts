@@ -83,7 +83,9 @@ export interface ServiceItemDetail extends ServiceItem {
   saleEur: number | null;
   priceClass: 'good' | 'normal' | 'unknown' | null;
 }
-export interface ProjectAlert { level: 'info' | 'warning' | 'critical'; code: string; message: string; entityId?: ID }
+/** `message` = Turkish text (unchanged); `params` (additive, v0.6 L-2) = plain values the web renders by `code` in the UI language:
+ *  CANDIDATE_SUPPLIER {name}; OFFER_NEEDS_REVIEW {item}; OPTION_EXPIRING {item, date}; DOCUMENT_STALE {docKind, staleKind, entity, fields (csv), from?, to?, part?}. */
+export interface ProjectAlert { level: 'info' | 'warning' | 'critical'; code: string; message: string; entityId?: ID; params?: Record<string, string | number> }
 export interface AskResponse { answer: string; sources: { type: string; id: ID; label: string }[]; confidence: number }
 export interface SimilarProject { projectId: ID; code: string; customerName: string | null; eventType: string | null; pax: number | null; outcome: string; totalSaleEur: number | null; margin: number | null; lostReason: string | null }
 
@@ -391,7 +393,8 @@ export interface GenerateDocumentRequest { kind: 'program' | 'rooming_list' | 'p
 export type ImportEntityName = 'suppliers' | 'customers' | 'projects' | 'service_lines' | 'price_points' | 'channel_prices' | 'finance_movements' | 'contacts';
 export type ImportRowStatusName = 'ok' | 'warning' | 'error';
 export type ImportReview = 'pending' | 'approved' | 'rejected';
-export interface ImportIssueView { code: string; severity: 'error' | 'warning' | 'info'; message: string; field?: string }
+/** `message` = Turkish text (unchanged); `params` (additive, v0.6 L-2) = plain values the web uses to render the issue in the UI language by `code`. */
+export interface ImportIssueView { code: string; severity: 'error' | 'warning' | 'info'; message: string; field?: string; params?: Record<string, string | number> }
 export interface ImportBatch {
   id: ID; label: string | null; status: 'open' | 'committed' | 'abandoned';
   summary: ImportSummary; createdBy: ID; createdAt: string; committedAt: string | null; committedBy: ID | null;

@@ -65,12 +65,17 @@ async function route(ctx: Ctx, id: string, email: NormalizedEmail, accepted: Ret
     await updateInbound(ctx, id, { kind: 'auto_reply', status: 'ignored', projectId: t?.projectId ?? null, linkMethod: t?.method ?? 'none', note: 'Otomatik yanıt / geri dönen ileti — işlenmedi' });
     return;
   }
-  const suppliers = (await ctx.db.query(`SELECT * FROM suppliers WHERE lower(email) = $1 ORDER BY status = 'passive', created_at`, [from])).rows;
+  // v0.6 kayıt birleştirme: a hit on a merged supplier resolves to the surviving supplier; the merged record's id stays an alias
+  // for RFQ matching (open projects that were not moved still point at it)
+  const hits = (await ctx.db.query(`SELECT id, merged_into FROM suppliers WHERE lower(email) = $1`, [from])).rows;
+  const aliasIds = [...new Set(hits.flatMap((h) => [h.id as string, ...(h.merged_into ? [h.merged_into as string] : [])]))];
+  const suppliers = (await ctx.db.query(
+    `SELECT * FROM suppliers WHERE id = ANY($1::uuid[]) AND merged_into IS NULL ORDER BY status = 'passive', created_at`, [aliasIds])).rows;
   let thread = await findThread(ctx, email, cfg);
   if (!thread && suppliers.length) {
     const open = (await ctx.db.query(
       `SELECT r.id, r.project_id FROM rfqs r JOIN projects p ON p.id = r.project_id
-        WHERE r.supplier_id = ANY($1) AND r.status IN ('sent','responded') AND p.outcome = 'open'`, [suppliers.map((s) => s.id)])).rows;
+        WHERE r.supplier_id = ANY($1) AND r.status IN ('sent','responded') AND p.outcome = 'open'`, [aliasIds])).rows;
     if (open.length === 1) thread = { projectId: open[0].project_id, method: 'open_rfq', rfqId: open[0].id };
   }
 
@@ -87,7 +92,7 @@ async function route(ctx: Ctx, id: string, email: NormalizedEmail, accepted: Ret
   await updateInbound(ctx, id, { projectId: project.id, linkMethod: thread.method, outboxId: thread.outbox?.id ?? null });
 
   // ---- supplier reply
-  const supplierIds = suppliers.map((s) => s.id);
+  const supplierIds = suppliers.length ? aliasIds : [];
   if (supplierIds.length) {
     const rfq = await rfqForReply(ctx, project.id, supplierIds, thread);
     const supplier = suppliers.find((s) => rfq && rfq !== 'ambiguous' && s.id === rfq.supplier_id) ?? suppliers[0];

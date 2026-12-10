@@ -133,7 +133,7 @@ export async function penaltyEstimate(ctx: Ctx, projectId: string, input: { type
   const what = input.type === 'cancellation' ? `müşteri iptali (${daysBefore ?? '?'} gün kala)` : `kişi sayısı ${oldPax} → ${newPax}`;
   const d = await createDecision(ctx, {
     projectId, kind: 'condition_risk', badge: 'critical', urgent: input.type === 'cancellation',
-    summary: `${p.code}: ${what} — tedarikçi cezası ${fmt(total, base)}. Müşteriye yansıtılacak tutarı siz yazın.`,
+    summary: `${p.code}: ${what} — tedarikçi cezası ${fmt(total, base)}. Müşteriye yansıtılacak tutarı siz yazın.`, titleKey: 'rules.penalty', titleParams: { code: p.code, type: input.type, days: daysBefore ?? 0, oldPax: Number(oldPax ?? 0), newPax: Number(newPax ?? 0), amount: Number(total), currency: String(base) },
     detail: { type: 'cancellation_penalty', impact: true, estimate: est, supplierPenaltyTotal: total, currency: base, chargeAmountRequired: true },
     aiNote: [
       est.customerHasNoCancellationClause ? 'Müşteri teklifinde iptal maddesi yok (müşteri kuralı) — ne yapılacağına siz karar verin.' : null,
@@ -210,7 +210,7 @@ async function runNegotiationGrantSuggestions(ctx: Ctx): Promise<string[]> {
   for (const r of rows) {
     await createDecision(ctx, {
       kind: 'condition_risk', badge: 'suggestion',
-      summary: `${r.full_name}: ${r.clean} pazarlık taslağı düzeltmesiz onaylandı — pazarlık mesajlarını kendisi onaylayabilsin mi?`,
+      summary: `${r.full_name}: ${r.clean} pazarlık taslağı düzeltmesiz onaylandı — pazarlık mesajlarını kendisi onaylayabilsin mi?`, titleKey: 'rules.negotiation_autonomy', titleParams: { name: r.full_name, clean: Number(r.clean) },
       detail: { type: 'negotiation_grant', impact: true, userId: r.user_id, cleanDrafts: r.clean },
       aiNote: 'Öneri: yetkiyi verirseniz kendi taslaklarını onaylar; proje markup\'ı hedefin altına inerse kart yine size gelir.',
       requiredRole: 'admin', entityType: 'user', entityId: r.user_id, primaryActionLabel: 'Yetkiyi ver',
@@ -249,7 +249,7 @@ export async function rfqReminderCard(ctx: Ctx, rfqId: string, now: Date): Promi
   await logAiAction(ctx, { actionType: 'supplier_rfq_reminder', projectId: r.project_id, entityType: 'rfq', entityId: r.id, result: { confidence: 1, model: 'template', data: { template: r.language, draftId: draft.id } } });
   await createDecision(ctx, {
     projectId: r.project_id, kind: 'outbound_message', badge: 'within_rules',
-    summary: `${r.code}: ${r.supplier_name} 24 saattir yanıt vermedi — hatırlatma`,
+    summary: `${r.code}: ${r.supplier_name} 24 saattir yanıt vermedi — hatırlatma`, titleKey: 'rfq.reminder', titleParams: { code: String(r.code), supplier: String(r.supplier_name) },
     detail: { draftId: draft.id, rfqId: r.id, to: r.email, template: 'rfq_reminder' }, draft: { subject: draft.subject, body: draft.body },
     requiredRole: 'clerk_sales', entityType: 'message_draft', entityId: draft.id, primaryActionLabel: 'Hatırlatmayı gönder',
   });
@@ -435,7 +435,7 @@ async function runFxRiskAlerts(ctx: Ctx, now: Date): Promise<string[]> {
     await ctx.db.query('UPDATE quotes SET fx_risk_alerted_move = $2 WHERE id = $1', [q.id, res.worstMove]);
     await createDecision(ctx, {
       projectId: q.project_id, kind: 'condition_risk', badge: 'critical', urgent: true,
-      summary: `${q.code}: kur ${res.pair} teklif kurundan ${pct(res.worstMove)} yukarıda — proje kârı ${fmt(res.plannedProfit, base)} → ${fmt(res.currentProfit, base)}`,
+      summary: `${q.code}: kur ${res.pair} teklif kurundan ${pct(res.worstMove)} yukarıda — proje kârı ${fmt(res.plannedProfit, base)} → ${fmt(res.currentProfit, base)}`, titleKey: 'fx.drift', titleParams: { code: String(q.code), pair: String(res.pair), move: Math.round(res.worstMove * 1000) / 10, planned: Number(res.plannedProfit), current: Number(res.currentProfit), currency: String(base) },
       detail: { type: 'fx_risk', impact: true, quoteId: q.id, ...res, threshold: rules.fxRiskAlertThreshold, rateSource: market.source, rateDate: market.date },
       aiNote: 'Kur riski acentada (müşteri sabit fiyatla ödüyor). Öneri: tedarikçi ödemesini öne çekmek / döviz almak — karar sizin.',
       requiredRole: 'admin', entityType: 'quote', entityId: q.id, primaryActionLabel: 'Gördüm',
@@ -460,7 +460,7 @@ async function runCustomerDocumentWarnings(ctx: Ctx, now: Date): Promise<string[
     await ctx.db.query('UPDATE customer_documents SET warned_stage = $2 WHERE id = $1', [d.id, stage]);
     await createDecision(ctx, {
       kind: 'condition_risk', badge: stage === 'expired' ? 'critical' : 'suggestion',
-      summary: `${d.customer_name}: "${d.title}" ${stage === 'expired' ? 'süresi doldu' : `${String(d.valid_until).slice(0, 10)} tarihinde doluyor`} — yenisini gönderin`,
+      summary: `${d.customer_name}: "${d.title}" ${stage === 'expired' ? 'süresi doldu' : `${String(d.valid_until).slice(0, 10)} tarihinde doluyor`} — yenisini gönderin`, titleKey: 'quote.validity', titleParams: { customer: String(d.customer_name), title: String(d.title), stage: stage, date: String(d.valid_until).slice(0, 10) },
       detail: { type: 'customer_document_expiry', impact: true, customerId: d.customer_id, documentId: d.id, validUntil: String(d.valid_until).slice(0, 10) },
       requiredRole: 'clerk_sales', entityType: 'customer_document', entityId: d.id, primaryActionLabel: 'Gördüm',
     });

@@ -386,7 +386,7 @@ export async function buildQuote(ctx: Ctx, projectId: string, req: BuildQuoteInp
     ];
     await aiGate(ctx, 'customer_quote', {
       projectId, kind: 'quote_approval', badge: notes.length || below.length ? 'critical' : 'within_rules', forceApproval: true,
-      summary: `${p.code} v${version}${req.revisesAcceptedQuoteId ? ' (kabul edilmiş teklifin revizyonu — müşteri yeniden onaylayacak)' : ''}: ${options.map((o) => `${o.title} ${money(o.totals.saleEur, baseCurrency)} (markup ${pct(o.markupStatus!.markup)} ${MARKUP_BAND_LABEL[o.markupStatus!.band]}${split ? `; ${choiceOf.get(o.optionNo)!.partCurrencies.join(' + ')}` : ''})`).join(' · ')}`,
+      summary: `${p.code} v${version}${req.revisesAcceptedQuoteId ? ' (kabul edilmiş teklifin revizyonu — müşteri yeniden onaylayacak)' : ''}: ${options.map((o) => `${o.title} ${money(o.totals.saleEur, baseCurrency)} (markup ${pct(o.markupStatus!.markup)} ${MARKUP_BAND_LABEL[o.markupStatus!.band]}${split ? `; ${choiceOf.get(o.optionNo)!.partCurrencies.join(' + ')}` : ''})`).join(' · ')}`, titleKey: 'quote.approval', titleParams: { code: p.code, version, revision: req.revisesAcceptedQuoteId ? 1 : 0, options: JSON.stringify(options.map((o) => ({ title: o.title, sale: o.totals.saleEur, markup: Math.round(o.markupStatus!.markup * 1000) / 10, band: o.markupStatus!.band, parts: split ? choiceOf.get(o.optionNo)!.partCurrencies.join(' + ') : '' }))), currency: String(baseCurrency) },
       detail: {
         quoteId: q.id, outOfRule: warnings, appliedCustomerRules: validation.appliedCustomerRules, optionUntil, createdBy: user.fullName,
         options: options.map((o) => {

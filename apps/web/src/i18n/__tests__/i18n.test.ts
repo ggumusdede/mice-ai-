@@ -5,6 +5,7 @@ import { v5tr, v5en } from '../v05a';
 import { v6tr, v6en } from '../v06ui';
 import { pvTr, pvEn } from '../v06privacy';
 import { impTr, impEn } from '../v06import';
+import { mgTr, mgEn } from '../v06merge';
 import { defineDict, getLang, resolveLang, setLang } from '../lang';
 
 /** Flattens a dictionary into `path → kind` (string / function / array / object) so key sets and value kinds can be compared. */
@@ -25,6 +26,7 @@ describe.each([
   ['v06ui dictionary', v6tr, v6en],
   ['v06privacy dictionary', pvTr, pvEn],
   ['v06import dictionary', impTr, impEn],
+  ['v06merge dictionary', mgTr, mgEn],
 ])('%s: tr and en match', (_n, a, b) => {
   it('has identical key sets and value kinds', () => {
     const sa = shape(a);

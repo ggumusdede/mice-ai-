@@ -11,6 +11,7 @@ import { useAuth } from '../../auth/AuthContext';
 import { useToast } from '../../components/Toast';
 import { Button, Callout, Card, Checkbox, ErrorBox, InlineError, Loading, Pill, Select, TextInput, type Tone } from '../../components/ui';
 import { imp } from '../../i18n/v06import';
+import { duplicateReasonText, importIssueText } from '../../i18n/importIssues';
 import { getLocale } from '../../i18n';
 import {
   ENTITY_LABEL, ENTITY_ORDER, STATUS_LABEL, approvedFromSummary, candidateLabel, groupByStatus, rowLabel, summaryReadiness,
@@ -225,7 +226,7 @@ function BatchView({ id, onChanged }: { id: string; onChanged: () => void }) {
                     <td className="small">
                       {r.issues.length ? (
                         <ul className="import-issues">
-                          {r.issues.map((i, n) => <li key={n} className={`import-issue import-issue--${i.severity}`}>{i.message}</li>)}
+                          {r.issues.map((i, n) => <li key={n} className={`import-issue import-issue--${i.severity}`}>{importIssueText(i)}</li>)}
                         </ul>
                       ) : <span className="muted">—</span>}
                       {open && r.duplicate?.decision && !r.duplicate.defaulted ? (
@@ -318,7 +319,7 @@ function DuplicatePanel({ rows, total, busy, onMergeExact, onDecide }: {
             {r.duplicate!.candidates.map((c, n) => (
               <div key={n} className="row-wrap import-dup__cand">
                 <Pill tone={c.confidence === 'exact' ? 'accent' : 'warning'}>{c.confidence === 'exact' ? imp.dupExact : imp.dupProbable}</Pill>
-                <span className="small">{candidateLabel(c)} <span className="muted">({c.reasonText})</span></span>
+                <span className="small">{candidateLabel(c)} <span className="muted">({duplicateReasonText(c)})</span></span>
                 <Button size="sm" variant="secondary" busy={busy === `dup-${r.id}`} onClick={() => onDecide(r.id, 'merge', c.target)}>{imp.merge}</Button>
               </div>
             ))}

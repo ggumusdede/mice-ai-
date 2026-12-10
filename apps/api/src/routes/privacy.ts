@@ -13,6 +13,8 @@ export async function privacyRoutes(app: FastifyInstance): Promise<void> {
       q: z.string().max(200).optional(), customerId: z.string().uuid().optional(), supplierId: z.string().uuid().optional(),
       status: z.enum(['active', 'passive', 'merged']).optional(),
       offset: z.coerce.number().int().min(0).optional(), limit: z.coerce.number().int().min(1).max(500).optional(),
+      // v0.6 kayıt birleştirme: "birleştirilmiş kayıtları göster"
+      includeMerged: z.enum(['0', '1', 'true', 'false']).optional().transform((v) => v === '1' || v === 'true'),
     }), req.query);
     return asUser(req, (ctx) => listContacts(ctx, f));
   });

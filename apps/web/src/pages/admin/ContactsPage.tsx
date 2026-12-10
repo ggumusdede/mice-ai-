@@ -10,6 +10,8 @@ import { ExportButtons, MaskedPill, RevealButton, usePrivacyStatus } from '../..
 import { Button, Card, ErrorBox, Loading, Pill } from '../../components/ui';
 import { pv } from '../../i18n/v06privacy';
 import { dateTime } from '../../lib/format';
+import { mergeApi } from '../../api/mergeClient';
+import { DuplicatesCard, MergedPill, ShowMergedToggle } from '../../components/RecordMerge';
 
 const PAGE = 100;
 
@@ -18,7 +20,9 @@ export function ContactsPage() {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(PAGE);
-  const res = useApi(() => privacyApi.contacts({ q: query || undefined, limit }), [query, limit]);
+  // v0.6 kayıt birleştirme: merged contacts are hidden unless "birleştirilmiş kayıtları göster"
+  const [showMerged, setShowMerged] = useState(false);
+  const res = useApi(() => mergeApi.contacts({ q: query || undefined, limit, includeMerged: showMerged }), [query, limit, showMerged]);
   const masking = !!privacy.data && !privacy.data.isAdmin;
   const kind = (c: BusinessContact) => (c.supplierId ? pv.contacts.kind.supplier : c.customerId ? pv.contacts.kind.customer : pv.contacts.kind.none);
 
@@ -34,9 +38,11 @@ export function ContactsPage() {
           </label>
           <Button type="submit" variant="secondary" icon="search">{pv.contacts.searchAria}</Button>
           <ExportButtons list="contacts" status={privacy.data} />
+          <ShowMergedToggle value={showMerged} onChange={setShowMerged} />
           {masking && privacy.data ? <span className="muted small">{pv.remaining(Math.max(0, privacy.data.revealDailyLimit - privacy.data.revealsUsedToday))}</span> : null}
         </form>
       </Card>
+      {privacy.data?.isAdmin ? <DuplicatesCard kind="contact" onChanged={() => void res.reload()} /> : null}
       {res.error && !res.data ? <ErrorBox error={res.error} onRetry={() => void res.reload()} /> : null}
       {!res.data && res.loading ? <Loading /> : null}
       {res.data ? (
@@ -58,7 +64,7 @@ export function ContactsPage() {
                   <tr><td colSpan={6} className="muted">{pv.contacts.empty}</td></tr>
                 ) : res.data.items.map((c) => (
                   <tr key={c.id} data-testid="contact-row">
-                    <td><strong>{c.fullName}</strong>{c.jobTitle ? <div className="muted small">{c.jobTitle}</div> : null}</td>
+                    <td><strong>{c.fullName}</strong>{c.mergedInto ? <> <MergedPill name={c.mergedIntoName} /></> : null}{c.jobTitle ? <div className="muted small">{c.jobTitle}</div> : null}</td>
                     <td>{c.organizationName ?? '—'}</td>
                     <td className="small">{c.email ?? '—'}</td>
                     <td className="small">{[c.phone, c.mobile].filter(Boolean).join(' · ') || '—'}</td>

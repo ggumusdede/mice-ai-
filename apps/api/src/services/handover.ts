@@ -25,7 +25,7 @@ export async function buildHandoverPackage(ctx: Ctx, fromUserId: string): Promis
   const customers = (await ctx.db.query(
     `SELECT c.id, c.name, CASE WHEN c.relationship_owner_id = $1 THEN 'owner' ELSE 'backup' END AS role, b.full_name AS backup_name
        FROM customers c LEFT JOIN users b ON b.id = c.backup_owner_id
-      WHERE c.relationship_owner_id = $1 OR c.backup_owner_id = $1 ORDER BY c.name`, [fromUserId])).rows;
+      WHERE (c.relationship_owner_id = $1 OR c.backup_owner_id = $1) AND c.merged_into IS NULL ORDER BY c.name`, [fromUserId])).rows;
   const decisions = (await ctx.db.query(
     `SELECT d.id, d.summary, d.kind, p.code FROM decisions d LEFT JOIN projects p ON p.id = d.project_id
       WHERE d.status = 'open' AND (d.project_id = ANY($1) OR d.assigned_to = $2 OR d.created_by = $2) ORDER BY d.created_at LIMIT 200`, [ids, fromUserId])).rows;

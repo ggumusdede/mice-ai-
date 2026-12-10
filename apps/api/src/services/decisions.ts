@@ -17,6 +17,9 @@ export interface DecisionSpec {
   kind: DecisionKind;
   badge: DecisionBadge;
   summary: string;
+  /** v0.6 L-2 (additive): template key + plain params the web translates (see apps/web/src/i18n/serverText.ts); `summary` stays Turkish */
+  titleKey?: string;
+  titleParams?: Record<string, string | number>;
   detail?: Record<string, unknown>;
   aiNote?: string | null;
   primaryActionLabel?: string;
@@ -61,13 +64,14 @@ export async function createDecision(ctx: Ctx, spec: DecisionSpec): Promise<Deci
   const { rows } = await ctx.db.query(
     `INSERT INTO decisions (tenant_id, project_id, kind, badge, summary, detail, ai_note, primary_action_label, required_role,
        requires_biometric, urgent, entity_type, entity_id, draft, ai_action_type, ai_action_id, created_by,
-       status, auto_executed, action, decided_at)
-     VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20) RETURNING *`,
+       status, auto_executed, action, decided_at, title_key, title_params)
+     VALUES (app_tenant_id(), $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
     [
       spec.projectId ?? null, spec.kind, spec.badge, spec.summary, JSON.stringify(spec.detail ?? {}), spec.aiNote ?? null,
       spec.primaryActionLabel ?? DEFAULT_LABELS[spec.kind] ?? 'Onayla', spec.requiredRole ?? 'admin', bio, spec.urgent ?? false,
       spec.entityType ?? null, spec.entityId ?? null, spec.draft ? JSON.stringify(spec.draft) : null, spec.aiActionType ?? null,
       spec.aiActionId ?? null, ctx.user?.id ?? null, auto ? 'approved' : 'open', auto, auto ? 'approve' : null, auto ? ctx.now() : null,
+      spec.titleKey ?? null, spec.titleKey && spec.titleParams ? JSON.stringify(spec.titleParams) : null,
     ],
   );
   if (spec.aiActionId) await ctx.db.query('UPDATE ai_actions SET decision_id = $2 WHERE id = $1', [spec.aiActionId, rows[0].id]);

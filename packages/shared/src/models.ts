@@ -100,6 +100,10 @@ export interface Supplier {
   beneficiaryName?: string | null;
   /** (additive, v0.6 K-1) true → email / phone / contactEmail / contactPhone are masked for this user ("Göster" reveals) */
   piiMasked?: boolean;
+  /** (additive, v0.6 kayıt birleştirme) set when this supplier was merged into another one (hidden from lists / pickers by default) */
+  mergedInto?: ID | null;
+  mergedIntoName?: string | null;
+  mergedAt?: ISODateTime | null;
 }
 
 export interface CustomerRules {
@@ -139,6 +143,10 @@ export interface Customer {
   website?: string | null;
   /** (additive, v0.6 K-1) true → e-mail / phone values (here and in `contacts`) are masked for this user; "Göster" reveals one record */
   piiMasked?: boolean;
+  /** (additive, v0.6 kayıt birleştirme) set when this customer was merged into another one (hidden from lists / pickers by default) */
+  mergedInto?: ID | null;
+  mergedIntoName?: string | null;
+  mergedAt?: ISODateTime | null;
 }
 
 export interface RequestExtraction {
@@ -516,6 +524,20 @@ export interface Contract {
   createdAt: ISODateTime;
 }
 
+/** Structured form of the DB staleness reason (v0.6 L-2, additive): the web renders it in the UI language. `staleReason` keeps the Turkish DB text. */
+export interface StaleReasonInfo {
+  /** `changed` = "<entity> değişti: f1, f2"; `new` = a new row ("yeni kayıt"); `option_extended` = supplier option extended; `program` = programme edit */
+  kind: 'changed' | 'new' | 'option_extended' | 'program';
+  /** source entity type: quote, project, service_item, supplier_offer, contract, finance_entry, guest, field_extra, customer, program */
+  entity: string;
+  /** changed column names (DB identifiers) */
+  fields: string[];
+  /** option_extended: previous → new option date; program: 'session' | 'person' */
+  from?: string;
+  to?: string;
+  part?: string;
+}
+
 export interface GeneratedDocument {
   id: ID;
   tenantId: ID;
@@ -524,6 +546,8 @@ export interface GeneratedDocument {
   version: number;
   status: DocumentStatus;
   staleReason: string | null;
+  /** structured staleReason (additive) */
+  staleInfo?: StaleReasonInfo | null;
   generatedAt: ISODateTime;
   /** structured content the document renders from */
   content: Record<string, unknown>;
@@ -551,6 +575,9 @@ export interface Decision {
   badge: DecisionBadge;
   /** tek satır özet */
   summary: string;
+  /** v0.6 L-2 (additive): set when `summary` is built from a server template — the web renders `titleKey` + `titleParams` in the UI language; absent = free text */
+  titleKey?: string;
+  titleParams?: Record<string, string | number>;
   /** alt panel detay */
   detail: Record<string, unknown>;
   /** yapay zekâ notu */

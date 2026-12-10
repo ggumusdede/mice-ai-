@@ -41,6 +41,8 @@ export const AI_ACTIONS = {
   /** v0.5 S-03 / K-01: release, opsiyon bırakma / uzatma kararı ve base para birimi değişikliği asla otomatik değil */
   allotment_release: { authority: 'forbidden', label: 'Allotment release / opsiyon bırakma (tedarikçiye bildirim)' },
   base_currency_change: { authority: 'forbidden', label: 'Ana para birimi değişikliği' },
+  /** v0.6 kayıt birleştirme: iki mevcut kaydı (kişi / müşteri / tedarikçi) birleştirmek yalnız insan yöneticinin işi (DB guard: 033) */
+  record_merge: { authority: 'forbidden', label: 'Kayıt birleştirme (mükerrer kayıtlar)' },
 } as const satisfies Record<string, { authority: AiAuthority; label: string }>;
 
 export type AiActionType = keyof typeof AI_ACTIONS;

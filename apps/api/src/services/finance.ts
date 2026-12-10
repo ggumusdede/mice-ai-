@@ -78,7 +78,7 @@ export async function recordSupplierInvoice(ctx: Ctx, input: InvoiceRequest): Pr
     data.issueDate ??= d.issueDate ?? undefined;
     data.dueDate ??= d.dueDate ?? undefined;
     if (!data.supplierId && d.supplierName) {
-      const s = (await ctx.db.query(`SELECT id FROM suppliers WHERE lower(name) = lower($1) LIMIT 1`, [d.supplierName])).rows[0];
+      const s = (await ctx.db.query(`SELECT COALESCE(merged_into, id) AS id FROM suppliers WHERE lower(name) = lower($1) ORDER BY merged_into IS NOT NULL LIMIT 1`, [d.supplierName])).rows[0];
       if (s) data.supplierId = s.id;
     }
     if (r.confidence < rules.aiConfidenceThreshold) alarms.push(`Fatura okuma güveni düşük (%${Math.round(r.confidence * 100)}) — alanları kontrol edin`);
@@ -239,7 +239,7 @@ export async function createPaymentRequest(ctx: Ctx, entryId: string, opts: { de
   const urgent = daysToDue != null && daysToDue <= 2;
   const d = await createDecision(ctx, {
     projectId: e.project_id, kind: 'payment_approval', badge: urgent || depositException ? 'critical' : 'within_rules', urgent,
-    summary: `${depositException ? 'KAPORA ÖNCE İSTİSNASI — ' : ''}${p?.code ?? ''}: ödeme onayı — ${supplier?.name ?? ''} ${Number(e.amount).toLocaleString('tr-TR')} ${e.currency}${e.due_date ? ` (vade ${e.due_date})` : ''}`,
+    summary: `${depositException ? 'KAPORA ÖNCE İSTİSNASI — ' : ''}${p?.code ?? ''}: ödeme onayı — ${supplier?.name ?? ''} ${Number(e.amount).toLocaleString('tr-TR')} ${e.currency}${e.due_date ? ` (vade ${e.due_date})` : ''}`, titleKey: 'finance.payment_approval', titleParams: { deposit: depositException ? 1 : 0, code: p?.code ?? '', supplier: supplier?.name ?? '', amount: Number(e.amount), currency: String(e.currency), ...(e.due_date ? { due: String(e.due_date) } : {}) },
     detail: { entryId: e.id, kind: e.kind, amount: Number(e.amount), currency: e.currency, amountEur: Number(e.amount_base ?? e.amount_eur), baseCurrency: e.base_currency ?? 'EUR', dueDate: e.due_date, invoiceNo: e.invoice_no, supplier: supplier?.name ?? null, requestedBy: user.fullName, part: e.meta?.part ?? null, depositFirstException: depositException },
     aiNote: depositException
       ? `${depositException.message} Gerekçe (${user.fullName}): ${depositException.reason}. Onay = Face ID ile istisna; ödeme yine bankada insan tarafından yapılır.`
@@ -403,7 +403,7 @@ export async function importBankStatement(ctx: Ctx, file: UploadedFile): Promise
       const entry = await getEntry(ctx, top.entryId);
       const gate = await aiGate(ctx, 'low_confidence_payment_match', {
         projectId: entry.project_id, kind: 'low_confidence_review', badge: 'suggestion',
-        summary: `Banka hareketi ${t.bookedAt} ${t.amount} ${t.currency} → ${entry.invoice_no ?? entry.reference ?? entry.kind} (güven %${Math.round(top.confidence * 100)})`,
+        summary: `Banka hareketi ${t.bookedAt} ${t.amount} ${t.currency} → ${entry.invoice_no ?? entry.reference ?? entry.kind} (güven %${Math.round(top.confidence * 100)})`, titleKey: 'finance.bank_match', titleParams: { date: String(t.bookedAt), amount: Number(t.amount), currency: String(t.currency), ref: String(entry.invoice_no ?? entry.reference ?? entry.kind), confidence: Math.round(top.confidence * 100) },
         detail: { type: 'payment_match', bankTransactionId: ins.id, entryId: top.entryId, confidence: top.confidence, reasons: top.reasons, alternatives: ranked.slice(1, 3) },
         aiNote: top.reasons.join(' · '), requiredRole: 'finance', entityType: 'bank_transaction', entityId: ins.id, aiActionId,
         draft: { entryId: top.entryId }, primaryActionLabel: 'Eşleştir',

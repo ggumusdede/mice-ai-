@@ -31,10 +31,11 @@ export async function applyUblInvoice(ctx: Ctx, file: UploadedFile, data: Partia
 
   if (!data.supplierId) {
     const taxNo = ubl.supplier.vkn ?? ubl.supplier.tckn;
-    let s = taxNo ? (await ctx.db.query(`SELECT id FROM suppliers WHERE regexp_replace(tax_number, '\\D', '', 'g') = $1 ORDER BY status = 'passive' LIMIT 1`, [taxNo])).rows[0] : null;
+    // v0.6 kayıt birleştirme: a merged supplier resolves to the surviving one
+    let s = taxNo ? (await ctx.db.query(`SELECT COALESCE(merged_into, id) AS id FROM suppliers WHERE regexp_replace(tax_number, '\\D', '', 'g') = $1 ORDER BY merged_into IS NOT NULL, status = 'passive' LIMIT 1`, [taxNo])).rows[0] : null;
     if (!s && ubl.supplier.name) {
       const key = slugTr(ubl.supplier.name);
-      const all = (await ctx.db.query('SELECT id, name FROM suppliers')).rows;
+      const all = (await ctx.db.query('SELECT id, name FROM suppliers WHERE merged_into IS NULL')).rows;
       s = all.find((x) => slugTr(x.name) === key) ?? all.find((x) => key.length >= 6 && (slugTr(x.name).startsWith(key) || key.startsWith(slugTr(x.name)))) ?? null;
       if (s && taxNo) alarms.push(`Tedarikçi VKN ${taxNo} kartta kayıtlı değil — ad ile eşleştirildi (${ubl.supplier.name})`);
     }

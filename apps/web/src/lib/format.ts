@@ -2,6 +2,8 @@
 // markup and margin always separate.
 import { getLocale, getLang } from '../i18n/lang';
 import { T } from '../i18n/live';
+import type { StaleReasonInfo } from '@mice/shared';
+import { parseStaleReason } from '@mice/domain';
 
 const moneyCache = new Map<string, Intl.NumberFormat>();
 function moneyFmt(currency: string, digits: number): Intl.NumberFormat {
@@ -176,10 +178,19 @@ export function humanizeKey(key: string): string {
 /** DB staleness reasons look like `quote değişti: accepted_option_no, status` (format used by the propagation trigger). */
 export function staleReason(reason: string | null | undefined): string {
   if (!reason) return '';
-  const m = /^(\w+) değişti: (.*)$/.exec(reason.trim());
-  if (!m) return reason;
-  const fields = m[2].split(/,\s*/).filter(Boolean).map((f) => T.stale.field[f] ?? f.replace(/_/g, ' '));
-  return T.stale.changed(T.stale.source[m[1]] ?? m[1].replace(/_/g, ' '), fields);
+  // fallback for payloads without `staleInfo`: the same parser the server uses (packages/domain parseStaleReason)
+  const info = parseStaleReason(reason);
+  return info ? staleInfoText(info) : reason;
+}
+
+/** v0.6 L-2: the structured staleness reason (`staleInfo` / alert params) rendered in the UI language. */
+export function staleInfoText(info: StaleReasonInfo): string {
+  const source = T.stale.source[info.entity] ?? info.entity.replace(/_/g, ' ');
+  if (info.kind === 'new') return T.stale.created(source);
+  if (info.kind === 'program') return T.stale.program(info.part ?? 'session');
+  if (info.kind === 'option_extended') return T.stale.optionExtended(source, info.from ?? '', info.to ?? '');
+  const fields = info.fields.map((f) => T.stale.field[f] ?? f.replace(/_/g, ' '));
+  return T.stale.changed(source, fields);
 }
 
 export { getLang };

@@ -24,11 +24,12 @@ const MIN_FIELD_LABELS: Record<string, string> = {
 
 async function matchCustomer(ctx: Ctx, customerId: string | undefined, name: string | null): Promise<{ id: string; name: string } | null> {
   if (customerId) {
-    const r = (await ctx.db.query('SELECT id, name FROM customers WHERE id = $1', [customerId])).rows[0];
+    // v0.6 kayıt birleştirme: a merged customer resolves to the surviving one
+    const r = (await ctx.db.query('SELECT s.id, s.name FROM customers c JOIN customers s ON s.id = COALESCE(c.merged_into, c.id) WHERE c.id = $1', [customerId])).rows[0];
     return r ?? null;
   }
   if (!name) return null;
-  const { rows } = await ctx.db.query('SELECT id, name, short_code FROM customers');
+  const { rows } = await ctx.db.query('SELECT id, name, short_code FROM customers WHERE merged_into IS NULL');
   const key = slugTr(name);
   if (!key) return null;
   const hit = rows.find((r) => {
@@ -59,7 +60,7 @@ export async function runIntake(ctx: Ctx, req: IntakeRequest, opts: IntakeOption
   )).rows[0];
 
   // 2) AI extraction (autonomous, logged with confidence)
-  const customers = (await ctx.db.query('SELECT name FROM customers')).rows.map((r) => r.name as string);
+  const customers = (await ctx.db.query('SELECT name FROM customers WHERE merged_into IS NULL')).rows.map((r) => r.name as string);
   const text = [req.subject, req.body].filter(Boolean).join('\n');
   const ai = await ctx.deps.ai.extractRequest(text, { channel: req.channel, today: isoDate(now), knownCustomers: customers });
   const extraction: RequestExtraction = markLowConfidence(ai.data, rules.aiConfidenceThreshold);
@@ -146,7 +147,7 @@ export async function runIntake(ctx: Ctx, req: IntakeRequest, opts: IntakeOption
     const assignAi = await logAiAction(ctx, { actionType: 'team_assignment', projectId: p.id, result: { confidence: 1, model: 'rules', data: suggestion } });
     await aiGate(ctx, 'team_assignment', {
       projectId: p.id, kind: 'assignment', badge: 'suggestion',
-      summary: `${code}: ${suggestion.fullName} atansın mı?`,
+      summary: `${code}: ${suggestion.fullName} atansın mı?`, titleKey: 'intake.assign', titleParams: { code, name: suggestion.fullName },
       detail: { userId: suggestion.userId, fullName: suggestion.fullName, reason: suggestion.reason, duplicates },
       aiNote: suggestion.reason, requiredRole: 'admin', entityType: 'project', entityId: p.id,
       draft: { userId: suggestion.userId }, aiActionId: assignAi,

@@ -218,7 +218,7 @@ export async function parseOffer(
   });
   let supplierId = input.supplierId;
   if (!supplierId && parsed.supplierName) {
-    const s = (await ctx.db.query('SELECT id FROM suppliers WHERE name ILIKE $1 LIMIT 1', [`%${parsed.supplierName}%`])).rows[0];
+    const s = (await ctx.db.query('SELECT COALESCE(merged_into, id) AS id FROM suppliers WHERE name ILIKE $1 ORDER BY merged_into IS NOT NULL LIMIT 1', [`%${parsed.supplierName}%`])).rows[0];
     supplierId = s?.id;
   }
   if (!supplierId) throw badRequest('Tedarikçi belirlenemedi; supplierId gönderin', undefined, 'SUPPLIER_REQUIRED');
@@ -242,7 +242,7 @@ export async function parseOffer(
     const s = (await ctx.db.query('SELECT name FROM suppliers WHERE id = $1', [supplierId])).rows[0];
     await createDecision(ctx, {
       projectId: item.project_id, kind: 'low_confidence_review', badge: 'suggestion', requiredRole: 'clerk_sales',
-      summary: `${s?.name ?? 'Tedarikçi'} teklifi düşük güvenle okundu (%${Math.round(result.confidence * 100)}) — doğrulayın`,
+      summary: `${s?.name ?? 'Tedarikçi'} teklifi düşük güvenle okundu (%${Math.round(result.confidence * 100)}) — doğrulayın`, titleKey: 'offer.low_confidence', titleParams: { supplier: s?.name ?? '', confidence: Math.round(result.confidence * 100) },
       detail: { offerId: row.id, itemId, confidence: result.confidence, lowFields, fieldConfidence },
       aiNote: lowFields.length ? `Emin olunmayan alanlar: ${lowFields.join(', ')}` : null,
       entityType: 'supplier_offer', entityId: row.id,
@@ -447,7 +447,7 @@ export async function negotiate(ctx: Ctx, offerId: string, args: NegotiationArgu
   )).rows[0];
   const gate = await aiGate(ctx, 'negotiation_message', {
     projectId: p.id, kind: 'negotiation_message', badge: violations.length ? 'critical' : 'within_rules',
-    summary: `${p.code}: ${supplier.name} — ${current + 1}. tur pazarlık mesajı`,
+    summary: `${p.code}: ${supplier.name} — ${current + 1}. tur pazarlık mesajı`, titleKey: 'offer.negotiation', titleParams: { code: p.code, supplier: supplier.name, round: current + 1 },
     detail: {
       offerId: o.id, roundId: round.id, round: current + 1, arguments: args, violations, draftId: draft.id, to: supplier.email,
       selfApproverId: violations.length ? null : routing.selfApproverId, projectedMarkup: routing.projectedMarkup, approvalRouting: routing.reason, volumeNote,

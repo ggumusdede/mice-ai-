@@ -172,7 +172,11 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
 
   // ---------------- suppliers
   app.get('/api/suppliers', auth, async (req) => {
-    const q = parse(z.object({ kind: z.string().optional(), city: z.string().optional(), status: z.string().optional(), q: z.string().optional() }), req.query);
+    const q = parse(z.object({
+      kind: z.string().optional(), city: z.string().optional(), status: z.string().optional(), q: z.string().optional(),
+      // v0.6 kayıt birleştirme: "birleştirilmiş kayıtları göster"
+      includeMerged: z.enum(['0', '1', 'true', 'false']).optional().transform((v) => v === '1' || v === 'true'),
+    }), req.query);
     return asUser(req, async (ctx) => list(await maskSuppliers(ctx, await listSuppliers(ctx, q))));
   });
   // v0.6 K-1: list export — admin, or a user with an admin-granted "toplu veri erişimi" (403 BULK_ACCESS_REQUIRED)
@@ -423,7 +427,7 @@ export async function coreRoutes(app: FastifyInstance): Promise<void> {
       const d = await getDraftRow(ctx, id);
       await ctx.db.query(`UPDATE message_drafts SET status = 'pending_approval', requires_approval = true WHERE id = $1 AND status = 'draft'`, [id]);
       return createDecision(ctx, {
-        projectId: d.project_id, kind: 'outbound_message', badge: 'suggestion', summary: `Mesaj onayı: ${d.subject ?? d.kind}`,
+        projectId: d.project_id, kind: 'outbound_message', badge: 'suggestion', summary: `Mesaj onayı: ${d.subject ?? d.kind}`, titleKey: 'message.approval', titleParams: { subject: String(d.subject ?? d.kind) },
         detail: { draftId: id, to: d.to_address }, draft: { subject: d.subject, body: d.body }, requiredRole: 'admin',
         entityType: 'message_draft', entityId: id,
       });

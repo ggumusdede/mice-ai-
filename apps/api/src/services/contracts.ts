@@ -213,7 +213,7 @@ export async function compareContract(ctx: Ctx, id: string): Promise<Contract> {
     }, { projectId: p.id, to: supplier?.email ?? null, status: 'pending_approval', requiresApproval: true, fromUserId: p.owner_id ?? ctx.user?.id ?? null, entityType: 'contract', entityId: id });
     await aiGate(ctx, 'revision_request', {
       projectId: p.id, kind: 'contract_diff', badge: diff.some((d) => d.severity === 'error') ? 'critical' : 'suggestion',
-      summary: `${p.code}: ${supplier?.name ?? ''} sözleşmesinde ${problems.length} fark — sözleşme temiz olana kadar imzaya geçilmez`,
+      summary: `${p.code}: ${supplier?.name ?? ''} sözleşmesinde ${problems.length} fark — sözleşme temiz olana kadar imzaya geçilmez`, titleKey: 'contract.diffs', titleParams: { code: p.code, supplier: supplier?.name ?? '', count: problems.length },
       detail: { contractId: id, diff, draftId: draft.id, extractionConfidence: c.extraction_confidence, lowConfidence },
       aiNote: problems.slice(0, 3).map((d) => d.message).join(' · ') || (lowConfidence ? 'Okuma güveni düşük — elle kontrol edin' : null),
       requiredRole: 'admin', entityType: 'contract', entityId: id, draft: { subject: draft.subject, body: draft.body }, aiActionId: draft.ai_action_id,
@@ -222,7 +222,7 @@ export async function compareContract(ctx: Ctx, id: string): Promise<Contract> {
   if (risk.riskEur > 0 && !riskAccepted) {
     await createDecision(ctx, {
       projectId: p.id, kind: 'condition_risk', badge: 'critical', urgent: true,
-      summary: `${p.code}: karşılıklı koşul riski ${Math.round(risk.riskEur).toLocaleString('tr-TR')} ${base}`,
+      summary: `${p.code}: karşılıklı koşul riski ${Math.round(risk.riskEur).toLocaleString('tr-TR')} ${base}`, titleKey: 'contract.condition_risk', titleParams: { code: p.code, amount: Math.round(risk.riskEur), currency: String(base) },
       detail: { contractId: id, riskEur: risk.riskEur, note: risk.note, supplierPrepaymentRate: fields.prepaymentRate ?? snap.prepaymentRate, customerDepositRate: customer?.rules.depositRate ?? 0 },
       aiNote: risk.note, requiredRole: 'admin', entityType: 'contract', entityId: id, primaryActionLabel: 'Riski kabul et',
     });
@@ -240,7 +240,7 @@ export async function requestContractApproval(ctx: Ctx, id: string): Promise<voi
   await ctx.db.query(`UPDATE contracts SET status = 'pending_approval' WHERE id = $1`, [id]);
   await createDecision(ctx, {
     projectId: p.id, kind: 'contract_approval', badge: (c.diff ?? []).length ? 'critical' : 'within_rules',
-    summary: `${p.code}: ${supplier?.name ?? ''} sözleşmesi temiz — imzaya onay`,
+    summary: `${p.code}: ${supplier?.name ?? ''} sözleşmesi temiz — imzaya onay`, titleKey: 'contract.approve', titleParams: { code: p.code, supplier: supplier?.name ?? '' },
     detail: { contractId: id, totalAmount: c.fields?.totalAmount, currency: c.fields?.currency, diffInfo: c.diff, conditionRiskEur: c.condition_risk_base ?? c.condition_risk_eur },
     requiredRole: 'admin', entityType: 'contract', entityId: id,
   });
@@ -379,7 +379,7 @@ export async function amendContract(ctx: Ctx, id: string, input: { changes: Part
   if (impact.belowTarget) {
     await createDecision(ctx, {
       projectId: p.id, kind: 'condition_risk', badge: 'critical', urgent: true,
-      summary: `${p.code}: ek protokol sonrası marj hedefin altına düştü (%${Math.round(impact.newMargin * 100)})`,
+      summary: `${p.code}: ek protokol sonrası marj hedefin altına düştü (%${Math.round(impact.newMargin * 100)})`, titleKey: 'contract.amendment_margin', titleParams: { code: p.code, margin: Math.round(impact.newMargin * 100) },
       detail: { contractId: row.id, amendmentOf: id, impact, reason: input.reason }, requiredRole: 'admin', entityType: 'contract', entityId: row.id,
       primaryActionLabel: 'Gördüm',
     });

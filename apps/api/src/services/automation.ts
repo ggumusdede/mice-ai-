@@ -80,7 +80,7 @@ export async function recordAutomationOutcome(
     await event(ctx, actionType, 'demoted', decisionId);
     await createDecision(ctx, {
       kind: 'automation_demotion', badge: 'critical', urgent: true,
-      summary: `Otomasyon geri alındı: ${actionType} yeniden onay moduna döndü`,
+      summary: `Otomasyon geri alındı: ${actionType} yeniden onay moduna döndü`, titleKey: 'automation.demoted', titleParams: { action: actionType },
       detail: { actionType, reason: outcome, sourceDecisionId: decisionId },
       primaryActionLabel: 'Anladım', requiredRole: 'admin',
     });
@@ -93,7 +93,7 @@ export async function recordAutomationOutcome(
     if (!open.rowCount) {
       await createDecision(ctx, {
         kind: 'automation_promotion', badge: 'suggestion',
-        summary: `"${actionType}" ${t.counter.consecutiveClean} kez düzeltmesiz onaylandı. Artık otomatik yapayım mı?`,
+        summary: `"${actionType}" ${t.counter.consecutiveClean} kez düzeltmesiz onaylandı. Artık otomatik yapayım mı?`, titleKey: 'automation.promote', titleParams: { action: actionType, count: t.counter.consecutiveClean },
         detail: { actionType, consecutiveClean: t.counter.consecutiveClean, threshold: t.counter.threshold, sampleRate: t.counter.sampleRate },
         aiNote: `Otomatiğe geçerse yaklaşık her ${Math.round(1 / (t.counter.sampleRate || 0.05))} işten biri örneklem denetimine gelir; hata görülürse otomatik geri dönülür.`
           + (OUTBOUND_ACTIONS.has(actionType) ? ' Dış mesaj: taslak otomatik hazırlanır, gönderim her zaman tek dokunuşla onaya gelir.' : ''),
@@ -165,7 +165,7 @@ export async function aiGate(ctx: Ctx, actionType: AiActionType, spec: DecisionS
   if (sampled) {
     await createDecision(ctx, {
       projectId: spec.projectId ?? null, kind: 'audit_sample', badge: 'suggestion',
-      summary: `Örneklem denetimi: ${spec.summary}`,
+      summary: `Örneklem denetimi: ${spec.summary}`, ...(spec.titleKey ? { titleKey: 'audit.sample', titleParams: { innerKey: spec.titleKey, ...(spec.titleParams ?? {}) } } : {}),
       detail: { sampledDecisionId: decision.id, kind: spec.kind, actionType, original: spec.detail ?? {} },
       aiNote: 'Otomatik yapılan bir iş rastgele seçildi. Doğruysa onaylayın; hatalıysa reddedin (iş türü onay moduna döner).',
       primaryActionLabel: 'Doğru', requiredRole: 'admin', aiActionType: actionType,

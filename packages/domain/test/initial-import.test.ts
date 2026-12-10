@@ -88,3 +88,15 @@ describe('finance_movements (Q5: historical movements with their actual rate)', 
     expect(c.issues.map((i) => i.code)).toEqual(expect.arrayContaining(['UNKNOWN_MOVEMENT_TYPE', 'FUTURE_DATE']));
   });
 });
+
+describe('v0.6 L-2: structured import issues (additive code + params next to the Turkish message)', () => {
+  it('keeps the Turkish message and adds params', () => {
+    const r = normalizeImportRow('suppliers', { name: 'Otel', capacity_pax: '-5' }, { today: '2026-06-01', windowMonths: 24 });
+    const neg = r.issues.find((i) => i.code === 'NEGATIVE')!;
+    expect(neg.message).toBe('Kapasite 0 veya üstü olmalı');
+    expect(neg.params).toEqual({ label: 'Kapasite', min: 0 });
+    const req = normalizeImportRow('customers', {}, { today: '2026-06-01', windowMonths: 24 }).issues.find((i) => i.code === 'REQUIRED')!;
+    expect(req.field).toBe('name');
+    expect(req.params).toEqual({ label: 'Müşteri adı' });
+  });
+});

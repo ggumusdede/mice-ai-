@@ -10,7 +10,7 @@ import {
   DuplicateIndex, IMPORT_COMMIT_ORDER, IMPORT_ENTITIES, IMPORT_TEMPLATES, cellText, companyKey, describeCandidate, headerKey, historicalProjectCode,
   importNaturalKey, importWindowStart, isDedupEntity, localDate, matchHeaders, matchSalesOwner, normalizeEmail, normalizeImportRow,
   normalizeName, normalizePhone, parseCsv, rowStatus, slugTr, supplierScore,
-  type DedupKind, type DedupRecord, type ImportCell, type ImportDedupEntity, type ImportEntity, type ImportIssue,
+  type DedupKind, type DedupRecord, type ImportCell, type ImportDedupEntity, type ImportEntity, type ImportIssue, type ImportIssueParams,
 } from '@mice/domain';
 import type {
   ImportBatch, ImportBatchDetail, ImportDuplicateCandidateView, ImportDuplicateRequest, ImportDuplicateTarget, ImportDuplicateView, ImportFile,
@@ -295,9 +295,10 @@ async function loadLookup(ctx: Ctx, windowStart: string): Promise<Lookup> {
   const hist = await q(`SELECT id, source_ref, outcome, start_date, pax, city, district FROM projects WHERE historical`);
   return {
     fx: await currentFx(ctx.db),
-    suppliers: await q('SELECT id, name, tax_number, city, district, kinds, status, segment, email, phone, contact_email, contact_phone FROM suppliers'),
+    // v0.6 kayıt birleştirme: merged records are not matched (their survivor is)
+    suppliers: await q('SELECT id, name, tax_number, city, district, kinds, status, segment, email, phone, contact_email, contact_phone FROM suppliers WHERE merged_into IS NULL'),
     // v0.6 K-1: customer / contact e-mail and phone are encrypted — duplicate detection reads only their blind index (pii_bidx)
-    customers: await q('SELECT id, name, tax_number, short_code, city, pii_bidx FROM customers'),
+    customers: await q('SELECT id, name, tax_number, short_code, city, pii_bidx FROM customers WHERE merged_into IS NULL'),
     contacts: await q(`SELECT id, full_name, pii_bidx, supplier_id, customer_id, organization_name, city FROM contacts WHERE status <> 'merged'`),
     histProjects: new Map(hist.map((h) => [h.source_ref, h])),
     users: await q('SELECT id, email, full_name, active FROM users'),
@@ -428,31 +429,31 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
     const entity = r.entity as ImportEntity;
     const { data, issues } = normalizeImportRow(entity, r.input ?? {}, { today, windowMonths });
     const resolved: Record<string, unknown> = {};
-    const err = (code: string, message: string, field?: string) => issues.push({ code, severity: 'error', message, field });
-    const warn = (code: string, message: string, field?: string) => issues.push({ code, severity: 'warning', message, field });
-    const info = (code: string, message: string, field?: string) => issues.push({ code, severity: 'info', message, field });
+    const err = (code: string, message: string, field?: string, params?: ImportIssueParams) => issues.push({ code, severity: 'error', message, field, ...(params ? { params } : {}) });
+    const warn = (code: string, message: string, field?: string, params?: ImportIssueParams) => issues.push({ code, severity: 'warning', message, field, ...(params ? { params } : {}) });
+    const info = (code: string, message: string, field?: string, params?: ImportIssueParams) => issues.push({ code, severity: 'info', message, field, ...(params ? { params } : {}) });
     const nk = importNaturalKey(entity, data);
     // v0.6: founding-load entities get a "birleştir / ayrı tut" proposal instead of the in-file duplicate error
     if (!isDedupEntity(entity)) {
       const firstRow = seenKeys.get(`${entity}:${nk}`);
-      if (firstRow != null) err('DUPLICATE_IN_FILE', `Dosyada mükerrer satır (satır ${firstRow} ile aynı)`);
+      if (firstRow != null) err('DUPLICATE_IN_FILE', `Dosyada mükerrer satır (satır ${firstRow} ile aynı)`, undefined, { row: firstRow });
       else seenKeys.set(`${entity}:${nk}`, r.row_no);
     }
     const currencyKnown = (cur: unknown) => {
-      if (cur && !L.fx.rates[String(cur)]) err('FX_MISSING', `${cur} için kur kaydı yok (EUR karşılığı hesaplanamaz)`, 'currency');
+      if (cur && !L.fx.rates[String(cur)]) err('FX_MISSING', `${cur} için kur kaydı yok (EUR karşılığı hesaplanamaz)`, 'currency', { currency: String(cur) });
     };
     const supplierRef = (required: boolean) => {
       const name = (data.supplier as string | null) ?? null;
       const vkn = (data.supplierVkn as string | null) ?? null;
       if (!name && !vkn) return null;
       const res = party.suppliers.resolve(vkn, name);
-      if (res.ambiguous) err('SUPPLIER_AMBIGUOUS', `Tedarikçi adı birden fazla kayıtla eşleşti: ${name} — VKN girin`, 'supplier');
+      if (res.ambiguous) err('SUPPLIER_AMBIGUOUS', `Tedarikçi adı birden fazla kayıtla eşleşti: ${name} — VKN girin`, 'supplier', { name: String(name) });
       else if (res.stagedUnusable) err('SUPPLIER_NOT_USABLE', 'Bağlı tedarikçi satırı hatalı veya reddedildi', 'supplier');
       else if (!res.ref) {
-        if (required || name || vkn) err('SUPPLIER_NOT_FOUND', `Tedarikçi bulunamadı: ${name ?? vkn} — tedarikçi dosyasına ekleyin veya adı düzeltin`, 'supplier');
+        if (required || name || vkn) err('SUPPLIER_NOT_FOUND', `Tedarikçi bulunamadı: ${name ?? vkn} — tedarikçi dosyasına ekleyin veya adı düzeltin`, 'supplier', { name: String(name ?? vkn) });
       } else {
         resolved.supplier = { ...res.ref, name: res.label };
-        if ('stagedRowId' in res.ref) info('SUPPLIER_IN_BATCH', `Tedarikçi bu aktarımdan: ${res.label}`, 'supplier');
+        if ('stagedRowId' in res.ref) info('SUPPLIER_IN_BATCH', `Tedarikçi bu aktarımdan: ${res.label}`, 'supplier', { name: String(res.label) });
       }
       return res.ref;
     };
@@ -467,15 +468,15 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
       const sup = type !== 'customer' ? party.suppliers.resolve(vkn, name) : null;
       const cus = type !== 'supplier' ? party.customers.resolve(vkn, name) : null;
       const hit = sup?.ref && cus?.ref ? null : sup?.ref ? { k: 'supplier', res: sup } : cus?.ref ? { k: 'customer', res: cus } : null;
-      if (sup?.ref && cus?.ref) warn('ORGANIZATION_AMBIGUOUS', `"${name}" hem tedarikçi hem müşteri olarak var — Firma türü yazın; kişi bağlantısız aktarılır`, 'organization_type');
-      else if (sup?.ambiguous || cus?.ambiguous) warn('ORGANIZATION_AMBIGUOUS', `Firma adı birden fazla kayıtla eşleşti: ${name} — Firma VKN yazın; kişi bağlantısız aktarılır`, 'organization');
+      if (sup?.ref && cus?.ref) warn('ORGANIZATION_AMBIGUOUS', `"${name}" hem tedarikçi hem müşteri olarak var — Firma türü yazın; kişi bağlantısız aktarılır`, 'organization_type', { name: String(name), variant: 'both' });
+      else if (sup?.ambiguous || cus?.ambiguous) warn('ORGANIZATION_AMBIGUOUS', `Firma adı birden fazla kayıtla eşleşti: ${name} — Firma VKN yazın; kişi bağlantısız aktarılır`, 'organization', { name: String(name), variant: 'ambiguous' });
       else if (sup?.stagedUnusable || cus?.stagedUnusable) warn('ORGANIZATION_NOT_USABLE', 'Bağlı firma satırı hatalı veya reddedildi — kişi bağlantısız aktarılır', 'organization');
-      else if (!hit) warn('ORGANIZATION_NOT_FOUND', `Firma bulunamadı: ${name ?? vkn} — kişi firma adıyla (bağlantısız) aktarılır`, 'organization');
+      else if (!hit) warn('ORGANIZATION_NOT_FOUND', `Firma bulunamadı: ${name ?? vkn} — kişi firma adıyla (bağlantısız) aktarılır`, 'organization', { name: String(name ?? vkn) });
       if (hit) {
         resolved[hit.k] = { ...hit.res.ref, name: hit.res.label };
         const ref = hit.res.ref!;
         orgKey = 'existingId' in ref ? ref.existingId : stagedSeen.get(ref.stagedRowId)?.existingId ?? ref.stagedRowId;
-        if ('stagedRowId' in ref) info('ORGANIZATION_IN_BATCH', `Firma bu aktarımdan: ${hit.res.label}`, 'organization');
+        if ('stagedRowId' in ref) info('ORGANIZATION_IN_BATCH', `Firma bu aktarımdan: ${hit.res.label}`, 'organization', { name: String(hit.res.label) });
       }
     }
 
@@ -516,24 +517,26 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
           resolved.existingId = hit.id;
           const via = views.find((v) => sameTarget(v.target, target));
           if (defaulted) {
-            warn('EXISTING_RECORD', `Mevcut kayıtla eşleşti (${via?.reasons.includes('tax_no') ? 'VKN' : via?.reasonText ?? 'ad'}): ${liveLabel(entity, hit)} — yeni kayıt açılmaz, bağlanır (boş alanlar dosyadan tamamlanır)`);
-          } else info('MERGE_EXISTING', `Mevcut kayıtla birleştirilecek: ${liveLabel(entity, hit)} (boş alanlar dosyadan tamamlanır)`);
+            warn('EXISTING_RECORD', `Mevcut kayıtla eşleşti (${via?.reasons.includes('tax_no') ? 'VKN' : via?.reasonText ?? 'ad'}): ${liveLabel(entity, hit)} — yeni kayıt açılmaz, bağlanır (boş alanlar dosyadan tamamlanır)`, undefined,
+              { label: liveLabel(entity, hit), reasons: via?.reasons.includes('tax_no') ? 'tax_no' : (via?.reasons ?? []).join(','), score: via?.score ?? 0, confidence: via?.confidence ?? 'exact' });
+          } else info('MERGE_EXISTING', `Mevcut kayıtla birleştirilecek: ${liveLabel(entity, hit)} (boş alanlar dosyadan tamamlanır)`, undefined, { label: liveLabel(entity, hit) });
           if (entity === 'suppliers' && data.accredit) warn('ACCREDIT_IGNORED', 'Mevcut tedarikçide akreditasyon karar kutusundan istenir; aktarım değiştirmez', 'accredit');
           if (entity !== 'contacts' && via?.reasons.includes('tax_no') && companyKey(hit.name) !== companyKey(data.name as string)) {
-            warn('NAME_DIFFERS', `VKN eşleşti ama ad farklı (sistemde: ${hit.name})`, 'name');
+            warn('NAME_DIFFERS', `VKN eşleşti ama ad farklı (sistemde: ${hit.name})`, 'name', { name: hit.name });
           }
         } else if (decision === 'merge' && target && 'stagedRowId' in target) {
           const st = stagedSeen.get(target.stagedRowId)!;
-          if (!st.usable) err('DUPLICATE_TARGET_NOT_USABLE', `Birleştirilecek satır ${st.rowNo} hatalı veya reddedildi — kararı değiştirin`);
+          if (!st.usable) err('DUPLICATE_TARGET_NOT_USABLE', `Birleştirilecek satır ${st.rowNo} hatalı veya reddedildi — kararı değiştirin`, undefined, { row: st.rowNo });
           else {
             resolved.mergeInto = { stagedRowId: target.stagedRowId };
-            info('MERGE_IN_FILE', `Satır ${st.rowNo} ile birleştirilecek (${st.label}); boş alanlar bu satırdan tamamlanır`);
+            info('MERGE_IN_FILE', `Satır ${st.rowNo} ile birleştirilecek (${st.label}); boş alanlar bu satırdan tamamlanır`, undefined, { row: st.rowNo, label: st.label });
           }
         } else if (decision === 'separate') {
           info('KEEP_SEPARATE', 'Ayrı kayıt olarak aktarılacak (mükerrer önerisi reddedildi)');
         } else if (views.length) {
           const v = views[0];
-          warn('DUPLICATE_DECISION_NEEDED', `${v.confidence === 'exact' ? 'Mükerrer' : 'Olası mükerrer'}: ${v.rowNo ? `satır ${v.rowNo} — ` : 'sistemde — '}${v.label} (${v.reasonText}) — Birleştir veya Ayrı tut`);
+          warn('DUPLICATE_DECISION_NEEDED', `${v.confidence === 'exact' ? 'Mükerrer' : 'Olası mükerrer'}: ${v.rowNo ? `satır ${v.rowNo} — ` : 'sistemde — '}${v.label} (${v.reasonText}) — Birleştir veya Ayrı tut`, undefined,
+            { confidence: v.confidence, ...(v.rowNo ? { row: v.rowNo } : {}), label: v.label, reasons: v.reasons.join(','), score: v.score });
         }
         break;
       }
@@ -545,13 +548,13 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
           const m = matchSalesOwner(String(data.salesOwner), L.users.map((u) => ({ id: u.id, email: u.email, fullName: u.full_name })));
           if (m.userId) resolved.ownerId = m.userId;
           else warn(m.reason === 'ambiguous' ? 'SALES_OWNER_AMBIGUOUS' : 'SALES_OWNER_NOT_FOUND',
-            m.reason === 'ambiguous' ? `Satış sorumlusu birden fazla kullanıcıyla eşleşti: ${data.salesOwner} — e-posta yazın` : `Satış sorumlusu kullanıcılarla eşleşmedi: ${data.salesOwner} — proje sahipsiz aktarılır (ekip performansına girmez)`, 'sales_owner');
+            m.reason === 'ambiguous' ? `Satış sorumlusu birden fazla kullanıcıyla eşleşti: ${data.salesOwner} — e-posta yazın` : `Satış sorumlusu kullanıcılarla eşleşmedi: ${data.salesOwner} — proje sahipsiz aktarılır (ekip performansına girmez)`, 'sales_owner', { name: String(data.salesOwner) });
         }
         if (data.customer || data.customerVkn) {
           const res = party.customers.resolve((data.customerVkn as string | null) ?? null, (data.customer as string | null) ?? null);
           if (res.ambiguous) err('CUSTOMER_AMBIGUOUS', 'Müşteri adı birden fazla kayıtla eşleşti — VKN girin', 'customer');
           else if (res.stagedUnusable) err('CUSTOMER_NOT_USABLE', 'Bağlı müşteri satırı hatalı veya reddedildi', 'customer');
-          else if (!res.ref) err('CUSTOMER_NOT_FOUND', `Müşteri bulunamadı: ${data.customer} — müşteri dosyasına ekleyin veya adı düzeltin`, 'customer');
+          else if (!res.ref) err('CUSTOMER_NOT_FOUND', `Müşteri bulunamadı: ${data.customer} — müşteri dosyasına ekleyin veya adı düzeltin`, 'customer', { name: String(data.customer) });
           else {
             resolved.customer = { ...res.ref, name: res.label };
             if ('existingId' in res.ref && data.startDate && L.liveProjectKeys.has(`${res.ref.existingId}|${data.startDate}`)) {
@@ -573,7 +576,7 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
           projectRef = { existingId: hp.id };
           if (L.histItemKeys.has(itemKey(hp.id, data.kind, data.description, data.dateFrom ?? hp.start_date, data.quantity))) err('ALREADY_IMPORTED', 'Bu kalem bu projeye daha önce aktarıldı');
           else info('PROJECT_EXISTING', 'Daha önce aktarılmış geçmiş projeye eklenir', 'project_code');
-        } else if (code) err('PROJECT_NOT_FOUND', `Proje bulunamadı: ${data.projectCode} — proje dosyasına ekleyin`, 'project_code');
+        } else if (code) err('PROJECT_NOT_FOUND', `Proje bulunamadı: ${data.projectCode} — proje dosyasına ekleyin`, 'project_code', { code: String(data.projectCode) });
         if (projectRef) resolved.project = projectRef;
         supplierRef(false);
         currencyKnown(data.currency);
@@ -588,7 +591,7 @@ export async function validateBatch(ctx: Ctx, batchId: string): Promise<ImportSu
         } else if (L.histProjects.has(code)) {
           resolved.project = { existingId: L.histProjects.get(code)!.id };
           info('PROJECT_EXISTING', 'Daha önce aktarılmış geçmiş projeye eklenir', 'project_code');
-        } else if (code) err('PROJECT_NOT_FOUND', `Proje bulunamadı: ${data.projectCode} — proje dosyasına ekleyin`, 'project_code');
+        } else if (code) err('PROJECT_NOT_FOUND', `Proje bulunamadı: ${data.projectCode} — proje dosyasına ekleyin`, 'project_code', { code: String(data.projectCode) });
         if (data.type === 'supplier_invoice' || data.type === 'payment') supplierRef(false);
         currencyKnown(data.currency);
         break;
@@ -1093,7 +1096,7 @@ export async function commitBatch(ctx: Ctx, batchId: string, opts: DetailOptions
   const effects: string[] = [];
   for (const s of accredit) {
     const dec = await createDecision(ctx, {
-      kind: 'supplier_accreditation', badge: 'suggestion', summary: `${s.name} akredite edilsin mi? (ilk veri yükü)`,
+      kind: 'supplier_accreditation', badge: 'suggestion', summary: `${s.name} akredite edilsin mi? (ilk veri yükü)`, titleKey: 'import.accredit', titleParams: { name: s.name },
       detail: { supplierId: s.id, name: s.name, importBatchId: batchId }, requiredRole: 'admin', entityType: 'supplier', entityId: s.id,
     });
     const res = await decide(ctx, dec.id, { action: 'approve', reason: 'İlk veri yükü doğrulama ekranında yönetici akredite etti' });

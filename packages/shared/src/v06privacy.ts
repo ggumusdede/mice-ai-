@@ -41,6 +41,9 @@ export interface BusinessContact {
   piiMasked: boolean;
   /** true → stored encrypted (customer or unlinked contact); false → supplier contact (plain, K-1) */
   encrypted: boolean;
+  /** (additive, v0.6 kayıt birleştirme) status 'merged' → the surviving contact */
+  mergedInto?: ID | null;
+  mergedIntoName?: string | null;
 }
 
 export interface BusinessContactPage { items: BusinessContact[]; total: number; offset: number; limit: number }

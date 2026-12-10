@@ -23,7 +23,10 @@ export const IMPORT_COMMIT_ORDER: readonly ImportEntity[] = IMPORT_ENTITIES;
 
 export type ImportCell = string | number | null;
 export type ImportSeverity = 'error' | 'warning' | 'info';
-export interface ImportIssue { code: string; severity: ImportSeverity; message: string; field?: string }
+/** `message` is the Turkish text (kept for compatibility, CSV export and e2e); `code` + `params` are the stable structured form the
+ *  web translates (v0.6 L-2). Params are plain values (labels, dates, counts) — never already-translated sentences. */
+export type ImportIssueParams = Record<string, string | number>;
+export interface ImportIssue { code: string; severity: ImportSeverity; message: string; field?: string; params?: ImportIssueParams }
 export type ImportRowStatus = 'ok' | 'warning' | 'error';
 
 export interface ImportColumn {
@@ -435,41 +438,41 @@ export function rowStatus(issues: ImportIssue[]): ImportRowStatus {
 export function normalizeImportRow(entity: ImportEntity, input: Record<string, ImportCell>, opts: ImportOptions): NormalizedImportRow {
   const issues: ImportIssue[] = [];
   const data: Record<string, unknown> = {};
-  const err = (code: string, message: string, field?: string) => issues.push({ code, severity: 'error', message, field });
-  const warn = (code: string, message: string, field?: string) => issues.push({ code, severity: 'warning', message, field });
-  const info = (code: string, message: string, field?: string) => issues.push({ code, severity: 'info', message, field });
+  const err = (code: string, message: string, field?: string, params?: ImportIssueParams) => issues.push({ code, severity: 'error', message, field, ...(params ? { params } : {}) });
+  const warn = (code: string, message: string, field?: string, params?: ImportIssueParams) => issues.push({ code, severity: 'warning', message, field, ...(params ? { params } : {}) });
+  const info = (code: string, message: string, field?: string, params?: ImportIssueParams) => issues.push({ code, severity: 'info', message, field, ...(params ? { params } : {}) });
   const tpl = IMPORT_TEMPLATES[entity];
-  for (const c of tpl.columns) if (c.required && cellText(input[c.key] ?? null) === '') err('REQUIRED', `${c.label} zorunlu`, c.key);
+  for (const c of tpl.columns) if (c.required && cellText(input[c.key] ?? null) === '') err('REQUIRED', `${c.label} zorunlu`, c.key, { label: c.label });
   const text = (k: string) => { const s = cellText(input[k] ?? null); return s || null; };
   const date = (k: string, label: string) => {
     const raw = input[k] ?? null;
     if (cellText(raw) === '') return null;
     const d = importDate(raw);
-    if (!d) err('INVALID_DATE', `${label}: tarih okunamadı (gg.aa.yyyy)`, k);
+    if (!d) err('INVALID_DATE', `${label}: tarih okunamadı (gg.aa.yyyy)`, k, { label });
     return d;
   };
   const num = (k: string, label: string, o: { int?: boolean; min?: number } = {}) => {
     const raw = input[k] ?? null;
     if (cellText(raw) === '') return null;
     const n = importNumber(raw);
-    if (n == null || !Number.isFinite(n)) { err('INVALID_NUMBER', `${label}: sayı okunamadı`, k); return null; }
-    if (o.min != null && n < o.min) { err('NEGATIVE', `${label} ${o.min} veya üstü olmalı`, k); return null; }
+    if (n == null || !Number.isFinite(n)) { err('INVALID_NUMBER', `${label}: sayı okunamadı`, k, { label }); return null; }
+    if (o.min != null && n < o.min) { err('NEGATIVE', `${label} ${o.min} veya üstü olmalı`, k, { label, min: o.min }); return null; }
     return o.int ? Math.round(n) : n;
   };
   const currency = () => {
     const c = cellText(input.currency ?? null).toUpperCase().replace('TL', 'TRY').replace('₺', 'TRY').replace('€', 'EUR');
     if (!c) return null;
-    if (!(CURRENCIES as readonly string[]).includes(c)) { err('UNKNOWN_CURRENCY', `Bilinmeyen para birimi: ${c}`, 'currency'); return null; }
+    if (!(CURRENCIES as readonly string[]).includes(c)) { err('UNKNOWN_CURRENCY', `Bilinmeyen para birimi: ${c}`, 'currency', { value: c }); return null; }
     return c;
   };
   const windowStart = importWindowStart(opts.today, opts.windowMonths);
   const inWindow = (d: string | null, field: string, label: string, futureIsError = true) => {
     if (!d) return;
     if (d > opts.today) {
-      if (futureIsError) err('NOT_CLOSED', `${label} ${d} gelecekte — yalnız kapanmış iş aktarılır`, field);
-      else warn('FUTURE_DATE', `${label} ${d} gelecekte`, field);
+      if (futureIsError) err('NOT_CLOSED', `${label} ${d} gelecekte — yalnız kapanmış iş aktarılır`, field, { label, date: d });
+      else warn('FUTURE_DATE', `${label} ${d} gelecekte`, field, { label, date: d });
     } else if (d < windowStart) {
-      err('OUT_OF_WINDOW', `${label} ${d} aktarım penceresinin dışında (son ${opts.windowMonths} ay: ${windowStart} sonrası; kural initialImportWindowMonths)`, field);
+      err('OUT_OF_WINDOW', `${label} ${d} aktarım penceresinin dışında (son ${opts.windowMonths} ay: ${windowStart} sonrası; kural initialImportWindowMonths)`, field, { label, date: d, months: opts.windowMonths, after: windowStart });
     }
   };
   const vkn = (k: string) => {
@@ -480,7 +483,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
   // v0.6: check digit is advisory (info) — old systems hold many hand-typed numbers; the human decides
   const taxChecksum = (k: string) => {
     const t = normalizeTaxNo(input[k] ?? null);
-    if (t.value && !t.checksumOk) info('TAX_NO_CHECKSUM', `${t.kind === 'tckn' ? 'TCKN' : 'VKN'} sağlama hanesi tutmuyor — kontrol edin`, k);
+    if (t.value && !t.checksumOk) info('TAX_NO_CHECKSUM', `${t.kind === 'tckn' ? 'TCKN' : 'VKN'} sağlama hanesi tutmuyor — kontrol edin`, k, { kind: t.kind === 'tckn' ? 'TCKN' : 'VKN' });
   };
 
   switch (entity) {
@@ -491,7 +494,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       data.district = text('district');
       const k = importKinds(input.kinds ?? null);
       data.kinds = k.kinds;
-      if (k.unknown.length) err('UNKNOWN_KIND', `Bilinmeyen hizmet türü: ${k.unknown.join(', ')}`, 'kinds');
+      if (k.unknown.length) err('UNKNOWN_KIND', `Bilinmeyen hizmet türü: ${k.unknown.join(', ')}`, 'kinds', { list: k.unknown.join(', ') });
       else if (!k.kinds.length && text('kinds')) err('UNKNOWN_KIND', 'Hizmet türü okunamadı', 'kinds');
       const st = text('status') ? importSupplierStatus(input.status ?? null) : 'candidate';
       if (!st) err('UNKNOWN_STATUS', 'Statü aday / akredite / pasif olmalı', 'status');
@@ -501,7 +504,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       else if (st === 'accredited') warn('ACCREDITATION_REVIEW', "Dosyada 'akredite' yazıyor; aday olarak aktarılır. Akredite etmek için satırda 'Akredite et'i işaretleyin (yalnız yönetici)", 'status');
       data.segment = text('segment');
       data.email = text('email');
-      if (data.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(data.email))) warn('INVALID_EMAIL', 'E-posta biçimi şüpheli', 'email');
+      if (data.email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(data.email))) warn('INVALID_EMAIL', 'E-posta biçimi şüpheli', 'email', { variant: 'suspicious' });
       data.phone = text('phone');
       data.contactName = text('contact_name');
       data.capacityPax = num('capacity_pax', 'Kapasite', { int: true, min: 0 });
@@ -518,7 +521,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       if (text('iban')) {
         const ib = validateIban(String(text('iban')));
         if (ib.ok) data.iban = ib.normalized;
-        else warn('INVALID_IBAN', `IBAN geçersiz (${ib.reason}) — boş aktarılır, ödeme talebinden önce düzeltin`, 'iban');
+        else warn('INVALID_IBAN', `IBAN geçersiz (${ib.reason}) — boş aktarılır, ödeme talebinden önce düzeltin`, 'iban', { reason: ib.reason ?? '' });
       }
 
       break;
@@ -528,7 +531,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       data.vkn = vkn('vkn');
       const sc = text('short_code');
       data.shortCode = sc ? slugTr(sc).slice(0, 20) || null : data.name ? shortCodeFromName(String(data.name)) : null;
-      if (!sc && data.name) info('SHORT_CODE_DERIVED', `Kısa kod addan üretildi: ${data.shortCode}`, 'short_code');
+      if (!sc && data.name) info('SHORT_CODE_DERIVED', `Kısa kod addan üretildi: ${data.shortCode}`, 'short_code', { code: String(data.shortCode) });
       data.taxOffice = text('tax_office');
       data.billingAddress = text('billing_address');
       data.contactName = text('contact_name');
@@ -561,7 +564,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       data.email = em.value;
       for (const [k, label] of [['phone', 'Telefon'], ['mobile', 'Cep telefonu']] as const) {
         const p = normalizePhone(input[k] ?? null);
-        if (p.invalid) warn('INVALID_PHONE', `${label} okunamadı — boş aktarılır`, k);
+        if (p.invalid) warn('INVALID_PHONE', `${label} okunamadı — boş aktarılır`, k, { label });
         data[k] = p.value;
       }
       if (!data.email && !data.phone && !data.mobile) warn('NO_CONTACT_INFO', 'E-posta veya telefon yok', 'email');
@@ -603,7 +606,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
     case 'service_lines': {
       data.projectCode = text('project_code');
       data.kind = text('kind') ? importKind(input.kind ?? null) : null;
-      if (text('kind') && !data.kind) err('UNKNOWN_KIND', `Bilinmeyen tür: ${text('kind')}`, 'kind');
+      if (text('kind') && !data.kind) err('UNKNOWN_KIND', `Bilinmeyen tür: ${text('kind')}`, 'kind', { value: String(text('kind')) });
       data.description = text('description');
       data.supplier = text('supplier');
       data.supplierVkn = vkn('supplier_vkn');
@@ -614,7 +617,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       if (data.quantity === 0) err('ZERO_QUANTITY', 'Miktar 0 olamaz', 'quantity');
       const u = importUnit(input.unit ?? null);
       data.unit = u.unit;
-      if (u.unit && !u.known) warn('UNKNOWN_UNIT', `Birim tanınmadı (${u.unit}); fiyat karşılaştırmasında eşleşmeyebilir`, 'unit');
+      if (u.unit && !u.known) warn('UNKNOWN_UNIT', `Birim tanınmadı (${u.unit}); fiyat karşılaştırmasında eşleşmeyebilir`, 'unit', { unit: u.unit });
       data.nights = num('nights', 'Gece', { int: true, min: 0 });
       data.currency = currency();
       data.unitCost = num('unit_cost', 'Birim alış', { min: 0 });
@@ -625,7 +628,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       const sale = data.unitSale as number | null;
       data.valueAdd = cost === 0;
       if (cost != null && sale != null) {
-        if (cost > sale) warn('COST_ABOVE_SALE', `Alış (${cost}) satıştan (${sale}) yüksek — zarar; kontrol edin`, 'unit_cost');
+        if (cost > sale) warn('COST_ABOVE_SALE', `Alış (${cost}) satıştan (${sale}) yüksek — zarar; kontrol edin`, 'unit_cost', { cost, sale });
         else if (cost === 0 && sale === 0) warn('ZERO_PRICES', 'Alış ve satış 0', 'unit_cost');
         else if (cost === 0) info('VALUE_ADD', 'Alış 0 — katma değer (ikram) kalemi; fiyat geçmişine yazılmaz', 'unit_cost');
         else if (sale > cost * 3) warn('MARKUP_SUSPICIOUS', 'Satış alışın 3 katından fazla — kontrol edin', 'unit_sale');
@@ -640,11 +643,11 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       data.date = date('date', 'Hizmet tarihi');
       inWindow(data.date as string | null, 'date', 'Hizmet tarihi');
       data.kind = text('kind') ? importKind(input.kind ?? null) : null;
-      if (text('kind') && !data.kind) err('UNKNOWN_KIND', `Bilinmeyen tür: ${text('kind')}`, 'kind');
+      if (text('kind') && !data.kind) err('UNKNOWN_KIND', `Bilinmeyen tür: ${text('kind')}`, 'kind', { value: String(text('kind')) });
       data.description = text('description');
       const u = importUnit(input.unit ?? null);
       data.unit = u.unit;
-      if (u.unit && !u.known) warn('UNKNOWN_UNIT', `Birim tanınmadı (${u.unit})`, 'unit');
+      if (u.unit && !u.known) warn('UNKNOWN_UNIT', `Birim tanınmadı (${u.unit})`, 'unit', { unit: u.unit });
       data.price = num('price', 'Fiyat', { min: 0 });
       if (data.price === 0) err('ZERO_PRICE', 'Fiyat 0 olamaz', 'price');
       data.currency = currency();
@@ -677,7 +680,7 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
       data.type = text('type') ? importMovementType(input.type ?? null) : null;
       if (text('type') && !data.type) err('UNKNOWN_MOVEMENT_TYPE', 'Hareket türü müşteri faturası / tedarikçi faturası / tahsilat / ödeme olmalı', 'type');
       data.date = date('date', 'Tarih');
-      if (data.date && String(data.date) > opts.today) err('FUTURE_DATE', `Tarih ${data.date} gelecekte — yalnız gerçekleşmiş hareket aktarılır`, 'date');
+      if (data.date && String(data.date) > opts.today) err('FUTURE_DATE', `Tarih ${data.date} gelecekte — yalnız gerçekleşmiş hareket aktarılır`, 'date', { date: String(data.date) });
       data.amount = num('amount', 'Tutar', { min: 0 });
       if (data.amount === 0) err('ZERO_AMOUNT', 'Tutar 0 olamaz', 'amount');
       data.currency = currency();
@@ -694,10 +697,10 @@ export function normalizeImportRow(entity: ImportEntity, input: Record<string, I
         const needTry = data.currency !== 'TRY' && r.eurTryRate == null;
         const needEur = data.currency !== 'EUR' && r.eurRate == null;
         if (needTry || needEur) {
-          warn('FX_EVIDENCE_MISSING', `Kur kanıtı yok — ${needEur ? 'EUR' : 'TL'} karşılığı tahmin edilmez; TCMB valör günü kuru varsa o kullanılır, yoksa kâr kısmi`, 'rate');
+          warn('FX_EVIDENCE_MISSING', `Kur kanıtı yok — ${needEur ? 'EUR' : 'TL'} karşılığı tahmin edilmez; TCMB valör günü kuru varsa o kullanılır, yoksa kâr kısmi`, 'rate', { missing: needEur ? 'EUR' : 'TL' });
         }
         if (rate != null && tryAmount != null && data.currency === 'EUR' && Math.abs(rate * (data.amount as number) - tryAmount) > Math.max(1, tryAmount * 0.005)) {
-          warn('RATE_TRY_MISMATCH', `Kur × tutar (${Math.round(rate * (data.amount as number) * 100) / 100}) TL karşılığıyla uyuşmuyor — kur esas alındı`, 'try_amount');
+          warn('RATE_TRY_MISMATCH', `Kur × tutar (${Math.round(rate * (data.amount as number) * 100) / 100}) TL karşılığıyla uyuşmuyor — kur esas alındı`, 'try_amount', { value: Math.round(rate * (data.amount as number) * 100) / 100 });
         }
       }
       if (data.settlesDocNo && (data.type === 'customer_invoice' || data.type === 'supplier_invoice')) {

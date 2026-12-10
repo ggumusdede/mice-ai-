@@ -98,7 +98,7 @@ export async function createRfqs(ctx: Ctx, itemId: string, req: CreateRfqsReques
 
   const gate = await aiGate(ctx, 'rfq_send', {
     projectId: p.id, kind: 'rfq_send', badge: req.overrideReason ? 'critical' : 'within_rules',
-    summary: `${p.code}: ${item.description} için ${suppliers.length} tedarikçiye RFQ`,
+    summary: `${p.code}: ${item.description} için ${suppliers.length} tedarikçiye RFQ`, titleKey: 'rfq.send', titleParams: { code: p.code, item: item.description, count: suppliers.length },
     detail: {
       rfqIds: created.map((r) => r.id), draftIds, itemId, suppliers: suppliers.map((s) => ({ id: s.id, name: s.name, status: s.status })),
       deadlineHours, overrideReason: req.overrideReason ?? null,

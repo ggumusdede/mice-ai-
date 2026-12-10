@@ -18,6 +18,7 @@ import { OneTapStrip, QuickBatchCard, isQuickCard } from '../components/QuickApp
 import { v5 } from '../i18n/v05a';
 import { validateCustomerPenaltyCharge } from '@mice/domain';
 import { v6 } from '../i18n/v06ui';
+import { decisionActionLabel, decisionSummary } from '../i18n/serverText';
 
 /** Decision effects come back as machine codes (`project_assigned:<uuid>`, `rfq_sent:<id>`); show them in the UI language. */
 export function effectLabel(code: string): string {
@@ -133,11 +134,12 @@ export function DecisionInboxPage() {
 
 /** The project code is already shown on the card / sheet: the "PRJ-…: " prefix the server puts in front of the summary is kept for
  *  screen readers and text search but not shown twice. */
-function PlainSummary({ d }: { d: Pick<Decision, 'summary' | 'projectCode'> }) {
-  // "PRJ-…: ödeme onayı" and "PRJ-… v1: Moda Sahil …" (quote cards)
-  const prefix = d.projectCode ? (d.summary.startsWith(`${d.projectCode}: `) ? `${d.projectCode}: ` : d.summary.startsWith(`${d.projectCode} `) ? `${d.projectCode} ` : '') : '';
-  if (!prefix) return <>{d.summary}</>;
-  return <><span className="sr-only">{prefix}</span>{d.summary.slice(prefix.length)}</>;
+function PlainSummary({ d }: { d: Pick<Decision, 'summary' | 'projectCode' | 'titleKey' | 'titleParams'> }) {
+  // "PRJ-…: ödeme onayı" and "PRJ-… v1: Moda Sahil …" (quote cards); v0.6 L-2: English text by titleKey (same prefix shape)
+  const summary = decisionSummary(d);
+  const prefix = d.projectCode ? (summary.startsWith(`${d.projectCode}: `) ? `${d.projectCode}: ` : summary.startsWith(`${d.projectCode} `) ? `${d.projectCode} ` : '') : '';
+  if (!prefix) return <>{summary}</>;
+  return <><span className="sr-only">{prefix}</span>{summary.slice(prefix.length)}</>;
 }
 
 function DecisionCard({ d, onOpen }: { d: Decision; onOpen: () => void }) {
@@ -249,7 +251,7 @@ export function DecisionSheet({ decision: d, onClose, onDecided }: { decision: D
     mode === 'view' ? (
       <div className="sheet-actions">
         <Button size="lg" className="btn--block" icon={d.requiresBiometric ? 'faceid' : 'check'} busy={busy} disabled={approveBlocked} onClick={() => void decide(approveInput({ action: 'approve' }), approveMode)}>
-          {d.primaryActionLabel || t.common.approve}
+          {decisionActionLabel(d.primaryActionLabel) || t.common.approve}
         </Button>
         {showDevFallback && approveMode === 'webauthn' ? (
           <Button variant="ghost" size="sm" icon="shield" disabled={busy || approveBlocked} onClick={() => void decide(approveInput({ action: 'approve' }), 'dev')}>

@@ -45,7 +45,11 @@ export async function referenceRoutes(app: FastifyInstance): Promise<void> {
   });
 
   // v0.6 K-1: e-mail / phone decrypted server-side, masked for non-admins outside their own projects
-  app.get('/api/customers', auth, async (req) => asUser(req, async (ctx) => list(await listCustomersFor(ctx))));
+  app.get('/api/customers', auth, async (req) => {
+    // v0.6 kayıt birleştirme: merged customers hidden unless "birleştirilmiş kayıtları göster"
+    const { includeMerged } = parse(z.object({ includeMerged: z.enum(['0', '1', 'true', 'false']).optional() }), req.query);
+    return asUser(req, async (ctx) => list(await listCustomersFor(ctx, { includeMerged: includeMerged === '1' || includeMerged === 'true' })));
+  });
   // v0.6 K-1: list export — admin, or a user with an admin-granted "toplu veri erişimi" (403 BULK_ACCESS_REQUIRED)
   app.get('/api/customers/export', auth, async (req, reply) => {
     const { format } = parse(z.object({ format: z.enum(['csv', 'xlsx']).default('xlsx') }), req.query);

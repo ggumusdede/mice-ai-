@@ -4,7 +4,7 @@ import type {
   GeneratedDocument, InboundMessage, MessageDraft, Project, Quote, QuoteLine, Rfq, ServiceItem, Supplier, SupplierOffer,
   Task, User, AiActionType,
 } from '@mice/shared';
-import { eventTimezone, supplierAccreditationGaps } from '@mice/domain';
+import { eventTimezone, parseStaleReason, supplierAccreditationGaps } from '@mice/domain';
 import { iso } from './dates.js';
 import { PENDING_PASSWORD_HASH } from './crypto.js';
 
@@ -48,6 +48,8 @@ export function mapSupplier(r: Row): Supplier {
     // (additive, v0.5-C §20.11) residence + foreign bank details
     country: r.country ?? 'TR', foreignTaxId: r.foreign_tax_id ?? null, swiftBic: r.swift_bic ?? null, bankAccountNumber: r.bank_account_no ?? null,
     bankName: r.bank_name ?? null, bankAddress: r.bank_address ?? null, beneficiaryName: r.beneficiary_name ?? null,
+    // (additive, v0.6 kayıt birleştirme) merge marker
+    mergedInto: r.merged_into ?? null, mergedIntoName: r.merged_into_name ?? null, mergedAt: iso(r.merged_at) ?? null,
   };
 }
 
@@ -58,6 +60,8 @@ export function mapCustomer(r: Row): Customer {
     // without them only the contact names are known (the e-mail / phone of customers are encrypted at rest)
     billingAddress: r.billing_address, contacts: r.contacts_full ?? r.contacts ?? [],
     city: r.city ?? null, email: r.email_dec ?? r.email ?? null, phone: r.phone_dec ?? r.phone ?? null, website: r.website ?? null,
+    // (additive, v0.6 kayıt birleştirme) merge marker
+    mergedInto: r.merged_into ?? null, mergedIntoName: r.merged_into_name ?? null, mergedAt: iso(r.merged_at) ?? null,
     rules: {
       firmApproval: 'signed_or_po', depositRate: 0, omitPaymentCancellationClauses: false, specialClauses: [],
       preferredLanguage: 'tr', preferredCurrency: 'EUR', ...(r.rules ?? {}),
@@ -160,7 +164,7 @@ export function mapContract(r: Row): Contract {
 export function mapDocument(r: Row): GeneratedDocument {
   return {
     id: r.id, tenantId: r.tenant_id, projectId: r.project_id, kind: r.kind, version: r.version, status: r.status,
-    staleReason: r.stale_reason, generatedAt: iso(r.generated_at)!, content: r.content ?? {},
+    staleReason: r.stale_reason, staleInfo: parseStaleReason(r.stale_reason), generatedAt: iso(r.generated_at)!, content: r.content ?? {},
     downloadUrl: r.file_data !== undefined || r.has_file ? `/api/documents/${r.id}/file` : undefined,
   };
 }
@@ -175,7 +179,7 @@ export function mapTask(r: Row): Task {
 export function mapDecision(r: Row): Decision {
   return {
     id: r.id, tenantId: r.tenant_id, projectId: r.project_id, projectCode: r.project_code ?? null, kind: r.kind, badge: r.badge,
-    summary: r.summary, detail: r.detail ?? {}, aiNote: r.ai_note, primaryActionLabel: r.primary_action_label,
+    summary: r.summary, ...(r.title_key ? { titleKey: r.title_key, titleParams: r.title_params ?? {} } : {}), detail: r.detail ?? {}, aiNote: r.ai_note, primaryActionLabel: r.primary_action_label,
     requiredRole: r.required_role, requiresBiometric: r.requires_biometric, urgent: r.urgent, entityType: r.entity_type,
     entityId: r.entity_id, draft: r.draft, status: r.status, decidedBy: r.decided_by, decidedAt: iso(r.decided_at),
     decidedDevice: r.decided_device, viaDelegation: r.via_delegation, createdAt: iso(r.created_at)!,

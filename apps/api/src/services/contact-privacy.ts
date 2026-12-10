@@ -140,7 +140,17 @@ export async function customersByContact(ctx: Ctx, v: { email?: string | null; p
   const k = contactKeys(ctx);
   const toks = blindTokens(k.bidx, { emails: [v.email], phones: [v.phone] }).filter((t) => !t.startsWith('d:'));
   if (!toks.length) return [];
-  return (await ctx.db.query('SELECT id FROM customers WHERE pii_bidx && $1::text[] ORDER BY created_at', [toks])).rows.map((r) => r.id);
+  // v0.6 kayıt birleştirme: a hit on a merged customer resolves to the surviving customer
+  return (await ctx.db.query(
+    `SELECT s.id FROM customers s WHERE s.id IN (SELECT COALESCE(c.merged_into, c.id) FROM customers c WHERE c.pii_bidx && $1::text[]) ORDER BY s.created_at`,
+    [toks])).rows.map((r) => r.id);
+}
+
+/** v0.6 kayıt birleştirme: the customers themselves plus the customers merged into them (open projects that were not moved still
+ *  point at the merged record — project lookups use both). */
+export async function customerAliasIds(ctx: Ctx, ids: string[]): Promise<string[]> {
+  if (!ids.length) return [];
+  return (await ctx.db.query('SELECT id FROM customers WHERE id = ANY($1::uuid[]) OR merged_into = ANY($1::uuid[])', [ids])).rows.map((r) => r.id);
 }
 
 // ------------------------------------------------------------------ business contacts (contacts table)
@@ -188,6 +198,30 @@ export async function mergeIntoContact(ctx: Ctx, id: string, d: ContactPiiIn & {
        pii_bidx = $13 WHERE id = $1`,
     [id, clean(d.jobTitle), clean(d.city), clean(d.organization), supplierId, customerId, plain, v.email, v.phone, v.mobile, v.notes, k.enc,
       contactBidx(ctx, v)]);
+}
+
+/**
+ * v0.6 kayıt birleştirme: overwrites a contact's organisation link and contact data (merge "hayatta kalan" values). Stored plain
+ * for a supplier contact, encrypted for a customer / unlinked contact (K-1), blind index refreshed.
+ */
+export async function writeContactPii(ctx: Ctx, id: string, d: ContactPiiIn & { supplierId: string | null; customerId: string | null }): Promise<void> {
+  const k = contactKeys(ctx);
+  const v = { email: clean(d.email), phone: clean(d.phone), mobile: clean(d.mobile), notes: clean(d.notes) };
+  const plain = !!d.supplierId;
+  await ctx.db.query(
+    `UPDATE contacts SET supplier_id = $2, customer_id = $3,
+       email = CASE WHEN $4 THEN $5 END, phone = CASE WHEN $4 THEN $6 END, mobile = CASE WHEN $4 THEN $7 END, notes = CASE WHEN $4 THEN $8 END,
+       email_enc = CASE WHEN $4 THEN NULL ELSE ${encSql('$5', '$9')} END, phone_enc = CASE WHEN $4 THEN NULL ELSE ${encSql('$6', '$9')} END,
+       mobile_enc = CASE WHEN $4 THEN NULL ELSE ${encSql('$7', '$9')} END, notes_enc = CASE WHEN $4 THEN NULL ELSE ${encSql('$8', '$9')} END,
+       pii_bidx = $10 WHERE id = $1`,
+    [id, d.supplierId, plain ? null : d.customerId, plain, v.email, v.phone, v.mobile, v.notes, k.enc, contactBidx(ctx, v)]);
+}
+
+/** Decrypted contact row (server-side: merge compare). */
+export async function contactRowDecrypted(ctx: Ctx, id: string): Promise<Row | null> {
+  return (await ctx.db.query(
+    `SELECT c.*, ${CONTACT_PII_COLS('c', '$2')}, COALESCE(c.notes, pgp_sym_decrypt(c.notes_enc, $2)) AS notes_dec FROM contacts c WHERE c.id = $1`,
+    [id, contactKeys(ctx).enc])).rows[0] ?? null;
 }
 
 // ------------------------------------------------------------------ who sees what
@@ -260,14 +294,19 @@ export function dropMaskedSupplierFields<T extends Record<string, unknown>>(inpu
 }
 
 // ------------------------------------------------------------------ customers list / single (decrypted, then masked)
-export async function listCustomersFor(ctx: Ctx): Promise<Customer[]> {
-  const rows = (await ctx.db.query(`SELECT c.*, ${CUSTOMER_PII_COLS('c', '$1')} FROM customers c ORDER BY c.name`, [contactKeys(ctx).enc])).rows;
+export async function listCustomersFor(ctx: Ctx, opts: { includeMerged?: boolean } = {}): Promise<Customer[]> {
+  // v0.6 kayıt birleştirme: merged customers are hidden by default ("birleştirilmiş kayıtları göster" → includeMerged)
+  const rows = (await ctx.db.query(
+    `SELECT c.*, ${CUSTOMER_PII_COLS('c', '$1')}, m.name AS merged_into_name FROM customers c LEFT JOIN customers m ON m.id = c.merged_into
+      ${opts.includeMerged ? '' : 'WHERE c.merged_into IS NULL'} ORDER BY c.name`, [contactKeys(ctx).enc])).rows;
   return maskCustomers(ctx, rows.map(mapCustomer));
 }
 
 /** Customer row with decrypted contact data (server-side use and mapCustomer). */
 export async function customerRowDecrypted(ctx: Ctx, id: string): Promise<Row | null> {
-  return (await ctx.db.query(`SELECT c.*, ${CUSTOMER_PII_COLS('c', '$2')} FROM customers c WHERE c.id = $1`, [id, contactKeys(ctx).enc])).rows[0] ?? null;
+  return (await ctx.db.query(
+    `SELECT c.*, ${CUSTOMER_PII_COLS('c', '$2')}, (SELECT m.name FROM customers m WHERE m.id = c.merged_into) AS merged_into_name FROM customers c WHERE c.id = $1`,
+    [id, contactKeys(ctx).enc])).rows[0] ?? null;
 }
 
 // ------------------------------------------------------------------ business contacts list
@@ -279,10 +318,12 @@ function mapContact(r: Row, viewer: ContactViewer): BusinessContact {
     email: m(r.email_dec, maskEmail), phone: m(r.phone_dec, maskPhone), mobile: m(r.mobile_dec, maskPhone),
     supplierId: r.supplier_id ?? null, customerId: r.customer_id ?? null, organizationName: r.organization_name ?? null, city: r.city ?? null,
     status: r.status, piiMasked: !clear, encrypted: !r.supplier_id,
+    // v0.6 kayıt birleştirme
+    mergedInto: r.merged_into ?? null, mergedIntoName: r.merged_into_name ?? null,
   };
 }
 
-export interface ContactFilter { q?: string; customerId?: string; supplierId?: string; status?: 'active' | 'passive' | 'merged'; offset?: number; limit?: number }
+export interface ContactFilter { q?: string; customerId?: string; supplierId?: string; status?: 'active' | 'passive' | 'merged'; offset?: number; limit?: number; includeMerged?: boolean }
 
 export async function listContacts(ctx: Ctx, f: ContactFilter): Promise<BusinessContactPage> {
   const k = contactKeys(ctx);
@@ -290,7 +331,7 @@ export async function listContacts(ctx: Ctx, f: ContactFilter): Promise<Business
   const where: string[] = [];
   const add = (sql: string, v: unknown) => { p.push(v); where.push(sql.split('?').join(`$${p.length}`)); };
   if (f.status) add('c.status = ?', f.status);
-  else where.push(`c.status <> 'merged'`);
+  else if (!f.includeMerged) where.push(`c.status <> 'merged'`);
   if (f.customerId) add('c.customer_id = ?', f.customerId);
   if (f.supplierId) add('c.supplier_id = ?', f.supplierId);
   const q = f.q?.trim();
@@ -306,7 +347,8 @@ export async function listContacts(ctx: Ctx, f: ContactFilter): Promise<Business
   // $1 (the key) is only used by the row query; typed here so the count shares the parameter list
   const total = Number((await ctx.db.query(`SELECT count(*)::int AS n FROM contacts c ${w ? `${w} AND` : 'WHERE'} $1::text IS NOT NULL`, p)).rows[0].n);
   const rows = (await ctx.db.query(
-    `SELECT c.*, ${CONTACT_PII_COLS('c', '$1')} FROM contacts c ${w} ORDER BY c.full_name, c.id LIMIT ${limit} OFFSET ${offset}`, p)).rows;
+    `SELECT c.*, ${CONTACT_PII_COLS('c', '$1')}, (SELECT m.full_name FROM contacts m WHERE m.id = c.merged_into) AS merged_into_name
+       FROM contacts c ${w} ORDER BY c.full_name, c.id LIMIT ${limit} OFFSET ${offset}`, p)).rows;
   const viewer = await contactViewer(ctx);
   return { items: rows.map((r) => mapContact(r, viewer)), total, offset, limit };
 }
@@ -400,13 +442,13 @@ export async function exportList(ctx: Ctx, entity: ExportEntity, format: 'csv' |
   let rows: unknown[][];
   if (entity === 'customers') {
     header = ['Ad', 'Kısa kod', 'VKN', 'Şehir', 'E-posta', 'Telefon', 'Web', 'Kişiler'];
-    rows = (await ctx.db.query(`SELECT c.*, ${CUSTOMER_PII_COLS('c', '$1')} FROM customers c ORDER BY c.name`, [k.enc])).rows.map((r) => [
+    rows = (await ctx.db.query(`SELECT c.*, ${CUSTOMER_PII_COLS('c', '$1')} FROM customers c WHERE c.merged_into IS NULL ORDER BY c.name`, [k.enc])).rows.map((r) => [
       r.name, r.short_code, r.tax_number, r.city, r.email_dec, r.phone_dec, r.website,
       normContacts(r.contacts_full).map((c) => [c.name, c.title, c.email, c.phone].filter(Boolean).join(' / ')).join('; '),
     ]);
   } else if (entity === 'suppliers') {
     header = ['Ad', 'Tür', 'Şehir', 'İlçe', 'Durum', 'Yetkili', 'E-posta', 'Telefon', 'Yetkili e-posta', 'Yetkili telefon', 'VKN'];
-    rows = (await ctx.db.query('SELECT * FROM suppliers ORDER BY name')).rows.map((r) => [
+    rows = (await ctx.db.query('SELECT * FROM suppliers WHERE merged_into IS NULL ORDER BY name')).rows.map((r) => [
       r.name, (r.kinds ?? []).join(', '), r.city, r.district, r.status, r.contact_name, r.email, r.phone, r.contact_email, r.contact_phone, r.tax_number,
     ]);
   } else {

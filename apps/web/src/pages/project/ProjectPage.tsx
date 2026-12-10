@@ -3,7 +3,10 @@ import { NavLink, useParams } from 'react-router-dom';
 import { api, errorMessage } from '../../api/client';
 import { useApi } from '../../api/hooks';
 import { useT } from '../../i18n';
-import { businessDuration, dateRange, setDisplayBase, staleReason } from '../../lib/format';
+import { businessDuration, dateRange, setDisplayBase, staleInfoText, staleReason } from '../../lib/format';
+import type { ProjectDetail } from '@mice/shared';
+import { getLang } from '../../i18n/lang';
+import { projectAlertEn, staleInfoFromParams } from '../../i18n/serverText';
 import { StepProgress } from '../../components/StepProgress';
 import { Icon } from '../../components/Icon';
 import { BottomSheet } from '../../components/BottomSheet';
@@ -93,7 +96,7 @@ export function ProjectPage() {
             alerts.map((a, i) => (
               <div key={`${a.code}-${i}`} className={`alert alert--${ALERT_TONE[a.level] ?? 'neutral'}`} role={a.level === 'critical' ? 'alert' : undefined}>
                 <Icon name={a.level === 'info' ? 'info' : 'alert'} size={16} />
-                <span>{a.code === 'DOCUMENT_STALE' ? alertStale(a.message, t.docKind as Record<string, string>) : a.message}</span>
+                <span>{alertText(a, t.docKind as Record<string, string>)}</span>
               </div>
             ))
           ) : (
@@ -187,6 +190,16 @@ export function ProjectNotFound() {
 }
 
 /** `pnl belgesi eski: quote değişti: accepted_option_no` → `Kâr-zarar tablosu eski — Müşteri teklifi değişti (kabul edilen seçenek)` */
+function alertText(a: ProjectDetail['alerts'][number], docKind: Record<string, string>): string {
+  // v0.6 L-2: structured params from the server (additive) → rendered in the UI language; older payloads fall back to the text
+  if (a.code === 'DOCUMENT_STALE') {
+    const info = staleInfoFromParams(a.params);
+    if (info && a.params?.docKind) return v6.projectPage.docStale(docKind[String(a.params.docKind)] ?? String(a.params.docKind), staleInfoText(info));
+    return alertStale(a.message, docKind);
+  }
+  return (getLang() === 'en' ? projectAlertEn(a) : null) ?? a.message;
+}
+
 function alertStale(message: string, docKind: Record<string, string>): string {
   const m = /^(\w+) belgesi eski: (.*)$/.exec(message);
   if (!m) return message;

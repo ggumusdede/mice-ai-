@@ -8,19 +8,21 @@ import { mapSupplier, type Row } from '../lib/mappers.js';
 import { createDecision } from './decisions.js';
 
 export async function getSupplierRow(ctx: Ctx, id: string): Promise<Row> {
-  const { rows } = await ctx.db.query('SELECT * FROM suppliers WHERE id = $1', [id]);
+  const { rows } = await ctx.db.query('SELECT s.*, (SELECT m.name FROM suppliers m WHERE m.id = s.merged_into) AS merged_into_name FROM suppliers s WHERE s.id = $1', [id]);
   if (!rows[0]) throw notFound('Tedarikçi');
   return rows[0];
 }
 
-export async function listSuppliers(ctx: Ctx, f: { kind?: string; city?: string; status?: string; q?: string }): Promise<Supplier[]> {
+export async function listSuppliers(ctx: Ctx, f: { kind?: string; city?: string; status?: string; q?: string; includeMerged?: boolean }): Promise<Supplier[]> {
   const params: unknown[] = [];
-  const where: string[] = [];
+  // v0.6 kayıt birleştirme: merged suppliers are hidden by default ("birleştirilmiş kayıtları göster" → includeMerged)
+  const where: string[] = f.includeMerged ? [] : ['merged_into IS NULL'];
   if (f.kind) { params.push(f.kind); where.push(`$${params.length} = ANY(kinds)`); }
   if (f.city) { params.push(f.city); where.push(`lower(city) = lower($${params.length})`); }
   if (f.status) { params.push(f.status); where.push(`status = $${params.length}`); }
   if (f.q) { params.push(`%${f.q}%`); where.push(`name ILIKE $${params.length}`); }
-  const { rows } = await ctx.db.query(`SELECT * FROM suppliers ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY name`, params);
+  const { rows } = await ctx.db.query(
+    `SELECT s.*, (SELECT m.name FROM suppliers m WHERE m.id = s.merged_into) AS merged_into_name FROM suppliers s ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY name`, params);
   return rows.map(mapSupplier);
 }
 
@@ -103,7 +105,7 @@ export async function patchSupplier(ctx: Ctx, id: string, input: Partial<Supplie
       const open = await ctx.db.query(`SELECT 1 FROM decisions WHERE kind = 'supplier_accreditation' AND status = 'open' AND entity_id = $1`, [id]);
       if (!open.rowCount) {
         await createDecision(ctx, {
-          kind: 'supplier_accreditation', badge: 'suggestion', summary: `${s.name} akredite edilsin mi?`,
+          kind: 'supplier_accreditation', badge: 'suggestion', summary: `${s.name} akredite edilsin mi?`, titleKey: 'supplier.accredit', titleParams: { name: s.name },
           detail: { supplierId: id, name: s.name, city: s.city, district: s.district, kinds: s.kinds, requestedBy: user.fullName, reason: input.reason ?? null },
           requiredRole: 'admin', entityType: 'supplier', entityId: id, primaryActionLabel: 'Akredite et',
         });
@@ -137,7 +139,7 @@ export async function requestAccreditation(ctx: Ctx, id: string, input: { reason
   if (input.projectId) projectCode = (await ctx.db.query('SELECT code FROM projects WHERE id = $1', [input.projectId])).rows[0]?.code ?? null;
   const reason = input.reason?.trim() || null;
   const d = await createDecision(ctx, {
-    kind: 'supplier_accreditation', badge: 'suggestion', summary: `${s.name} akredite edilsin mi?`,
+    kind: 'supplier_accreditation', badge: 'suggestion', summary: `${s.name} akredite edilsin mi?`, titleKey: 'supplier.accredit', titleParams: { name: s.name },
     detail: {
       supplierId: id, name: s.name, city: s.city, district: s.district, kinds: s.kinds, requestedBy: user.fullName, requestedById: user.id,
       reason, projectId: input.projectId ?? null, projectCode, source: 'quote_blocked',
@@ -168,7 +170,7 @@ async function historicalAdvantage(ctx: Ctx, kind: string, city: string | null):
 }
 
 export async function rankForProject(ctx: Ctx, p: Row, kind: ServiceKind, rooms?: number | null): Promise<SupplierRanking[]> {
-  const { rows } = await ctx.db.query(`SELECT * FROM suppliers WHERE status <> 'passive' AND $1 = ANY(kinds)`, [kind]);
+  const { rows } = await ctx.db.query(`SELECT * FROM suppliers WHERE status <> 'passive' AND merged_into IS NULL AND $1 = ANY(kinds)`, [kind]);
   const adv = await historicalAdvantage(ctx, kind, p.city);
   return rankSuppliers(rows.map(mapSupplier), {
     kind, city: p.city, district: p.district, pax: p.pax,

@@ -11,6 +11,9 @@ import { v5 } from '../../i18n/v05a';
 import { ComplianceRulesEditor, CustomerDocuments } from '../../components/CustomerCorporate';
 import { ExportButtons, MaskedPill, RevealButton, usePrivacyStatus } from '../../components/ContactPrivacy';
 import { pv } from '../../i18n/v06privacy';
+import { useAuth } from '../../auth/AuthContext';
+import { mergeApi } from '../../api/mergeClient';
+import { DuplicatesCard, MergedBanner, MergedPill, ShowMergedToggle } from '../../components/RecordMerge';
 
 /** §17.2 default for a new customer: signed approval or PO, no deposit. */
 const DEFAULT_CUSTOMER_RULES: CustomerRules = {
@@ -19,7 +22,10 @@ const DEFAULT_CUSTOMER_RULES: CustomerRules = {
 
 export function CustomersPage() {
   const t = useT();
-  const res = useApi(() => api.customers.list(), []);
+  const { isAdmin } = useAuth();
+  // v0.6 kayıt birleştirme: merged customers are hidden unless "birleştirilmiş kayıtları göster"
+  const [showMerged, setShowMerged] = useState(false);
+  const res = useApi(() => mergeApi.customers(showMerged), [showMerged]);
   const [editing, setEditing] = useState<Customer | 'new' | null>(null);
   const privacy = usePrivacyStatus();
   const masking = !!privacy.data && !privacy.data.isAdmin;
@@ -28,6 +34,7 @@ export function CustomersPage() {
   return (
     <div className="stack stack--lg">
       <div className="row-end">
+        <ShowMergedToggle value={showMerged} onChange={setShowMerged} />
         <ExportButtons list="customers" status={privacy.data} />
         <Button variant="secondary" icon="plus" onClick={() => setEditing('new')}>{t.admin.newCustomer}</Button>
       </div>
@@ -36,6 +43,7 @@ export function CustomersPage() {
         <CustomerEditor
           key={editing === 'new' ? 'new' : editing.id}
           customer={editing === 'new' ? null : editing}
+          onOpenSurvivor={(id) => setEditing(res.data?.find((x) => x.id === id) ?? null)}
           onClose={() => setEditing(null)}
           onSaved={(c) => {
             res.setData((p) => (p?.some((x) => x.id === c.id) ? p.map((x) => (x.id === c.id ? c : x)) : [c, ...(p ?? [])]));
@@ -43,6 +51,7 @@ export function CustomersPage() {
           }}
         />
       ) : null}
+      {isAdmin ? <DuplicatesCard kind="customer" onChanged={() => void res.reload()} /> : null}
       <CustomerRelations />
       <Card title={t.admin.customers} padded={false}>
         <div className={`table-wrap ${masking ? 'pii-list' : ''}`}>
@@ -60,7 +69,7 @@ export function CustomersPage() {
             <tbody>
               {res.data.map((c) => (
                 <tr key={c.id} className="is-clickable" onClick={() => setEditing(c)}>
-                  <td><button type="button" className="link-btn strong" onClick={(e) => { e.stopPropagation(); setEditing(c); }}>{c.name}</button></td>
+                  <td><button type="button" className="link-btn strong" onClick={(e) => { e.stopPropagation(); setEditing(c); }}>{c.name}</button>{c.mergedInto ? <> <MergedPill name={c.mergedIntoName} /></> : null}</td>
                   <td className="mono">{c.shortCode}</td>
                   <td className="small">
                     {[c.contacts[0]?.name, c.contacts[0]?.email ?? c.email, c.contacts[0]?.phone ?? c.phone].filter(Boolean).join(' · ') || '—'}
@@ -82,7 +91,7 @@ export function CustomersPage() {
   );
 }
 
-function CustomerEditor({ customer, onClose, onSaved }: { customer: Customer | null; onClose: () => void; onSaved: (c: Customer) => void }) {
+function CustomerEditor({ customer, onClose, onSaved, onOpenSurvivor }: { customer: Customer | null; onClose: () => void; onSaved: (c: Customer) => void; onOpenSurvivor?: (id: string) => void }) {
   const t = useT();
   const toast = useToast();
   const [c, setC] = useState<Partial<Customer>>(customer ?? { name: '', shortCode: '', contacts: [], rules: DEFAULT_CUSTOMER_RULES, taxOffice: null, taxNumber: null, billingAddress: null });
@@ -92,6 +101,7 @@ function CustomerEditor({ customer, onClose, onSaved }: { customer: Customer | n
   const [error, setError] = useState<string | null>(null);
   return (
     <Card title={customer ? customer.name : t.admin.newCustomer}>
+      {customer?.mergedInto ? <MergedBanner name={customer.mergedIntoName} onOpen={onOpenSurvivor ? () => onOpenSurvivor(customer.mergedInto!) : undefined} /> : null}
       <div className="form-grid">
         <TextInput label={t.common.name} value={c.name ?? ''} onChange={(e) => setC({ ...c, name: e.target.value })} required />
         <TextInput label={t.admin.shortCode} value={c.shortCode ?? ''} onChange={(e) => setC({ ...c, shortCode: e.target.value.toUpperCase() })} required maxLength={12} />

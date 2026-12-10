@@ -234,7 +234,7 @@ async function customerEmail(ctx: Ctx, customerId: string | null): Promise<strin
   return (c?.contacts ?? []).find((x: { email?: string }) => x.email)?.email ?? null;
 }
 
-async function outboundCard(ctx: Ctx, o: { projectId: string; code: string; to: string | null; subject: string; body: string; summary: string; templateKey: string; ownerId: string | null; label: string; entityId?: string }): Promise<{ draftId: string; decisionId: string }> {
+async function outboundCard(ctx: Ctx, o: { projectId: string; code: string; to: string | null; subject: string; body: string; summary: string; templateKey: string; ownerId: string | null; label: string; entityId?: string; titleParams?: Record<string, string | number> }): Promise<{ draftId: string; decisionId: string }> {
   const draft = await createDraft(ctx, {
     projectId: o.projectId, kind: 'quick_template', channel: 'email', to: o.to, subject: o.subject, body: o.body,
     status: 'pending_approval', requiresApproval: true, fromUserId: o.ownerId, entityType: 'project', entityId: o.entityId ?? o.projectId,
@@ -242,6 +242,7 @@ async function outboundCard(ctx: Ctx, o: { projectId: string; code: string; to: 
   await ctx.db.query(`UPDATE message_drafts SET template_key = $2, recipient_type = 'customer' WHERE id = $1`, [draft.id, o.templateKey]);
   const d = await createDecision(ctx, {
     projectId: o.projectId, kind: 'outbound_message', badge: 'suggestion', summary: o.summary,
+    titleKey: `post.${o.templateKey}`, titleParams: { code: o.code, ...(o.titleParams ?? {}) },
     detail: { draftId: draft.id, to: o.to, channel: 'email', template: o.templateKey }, draft: { subject: draft.subject, body: draft.body },
     requiredRole: 'clerk_sales', entityType: 'message_draft', entityId: draft.id, primaryActionLabel: o.label,
   });
@@ -292,7 +293,7 @@ export async function runPostEventJobs(ctx: Ctx, now: Date): Promise<string[]> {
        VALUES (app_tenant_id(), $1, $2, 'recurring_event', $3, $4, 'rule', $5, 'project', $1) ON CONFLICT (tenant_id, origin_key) DO NOTHING`,
       [p.id, p.owner_id, `${p.code}: tekrar eden etkinlik — ${r.nextStart} dönemi için müşteriyle görüşün`, now, `recurring:${p.id}:${r.nextStart}`]);
     await outboundCard(ctx, {
-      projectId: p.id, code: p.code, to: await customerEmail(ctx, p.customer_id), ownerId: p.owner_id, templateKey: 'recurring_event', label: 'Taslağı gönder',
+      projectId: p.id, code: p.code, to: await customerEmail(ctx, p.customer_id), ownerId: p.owner_id, templateKey: 'recurring_event', label: 'Taslağı gönder', titleParams: { date: String(r.nextStart) },
       subject: `${p.title ?? p.code} — bir sonraki etkinlik`, summary: `${p.code}: tekrar eden etkinlik (${r.nextStart}) — müşteriye ön görüşme taslağı`,
       body: `Merhaba,\n\nGeçen dönem birlikte yaptığımız ${p.title ?? p.code} etkinliğinin bir sonraki dönemi (${r.nextStart} civarı) için planlamaya erkenden başlamak isteriz. Tarih, kişi sayısı ve beklentilerinizi paylaşırsanız ilk önerimizi hazırlayalım.\n\nSaygılarımızla,\n${p.owner_name ?? agency}`,
     });

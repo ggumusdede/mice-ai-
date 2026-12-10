@@ -86,7 +86,7 @@ async function execute(ctx: Ctx, a: FollowupAction, now: Date): Promise<string> 
       // external message → human approval (no counter: not an auto-promotable send)
       await createDecision(ctx, {
         projectId: q.project_id, kind: 'outbound_message', badge: 'suggestion', urgent: a.reason === 'option_expiring',
-        summary: `${q.code}: teklif takibi (${a.reason === 'option_expiring' ? 'opsiyon bitiyor' : 'yanıt yok'})`,
+        summary: `${q.code}: teklif takibi (${a.reason === 'option_expiring' ? 'opsiyon bitiyor' : 'yanıt yok'})`, titleKey: 'followup.quote', titleParams: { code: String(q.code), reason: String(a.reason) },
         detail: { draftId: draft.id, quoteId: q.id, reason: a.reason, to }, draft: { subject: draft.subject, body: draft.body },
         requiredRole: 'clerk_sales', entityType: 'message_draft', entityId: draft.id, primaryActionLabel: 'Takip mesajını gönder',
       });
@@ -105,7 +105,7 @@ async function execute(ctx: Ctx, a: FollowupAction, now: Date): Promise<string> 
       }, { projectId: o.project_id, to: o.email, status: 'pending_approval', requiresApproval: true, fromUserId: o.owner_id, entityType: 'supplier_offer', entityId: o.id });
       await aiGate(ctx, 'option_extension_request', {
         projectId: o.project_id, kind: 'outbound_message', badge: 'critical', urgent: true,
-        summary: `${o.code}: ${o.supplier_name} opsiyonu ${a.optionUntil} — uzatma talebi`,
+        summary: `${o.code}: ${o.supplier_name} opsiyonu ${a.optionUntil} — uzatma talebi`, titleKey: 'proc.option_extension', titleParams: { code: String(o.code), supplier: String(o.supplier_name), date: String(a.optionUntil) },
         detail: { draftId: draft.id, offerId: o.id, optionUntil: a.optionUntil }, draft: { subject: draft.subject, body: draft.body },
         requiredRole: 'clerk_sales', entityType: 'message_draft', entityId: draft.id, aiActionId: draft.ai_action_id, primaryActionLabel: 'Uzatma talebini gönder',
       });
@@ -116,7 +116,7 @@ async function execute(ctx: Ctx, a: FollowupAction, now: Date): Promise<string> 
       const t = (await ctx.db.query('SELECT * FROM bank_transactions WHERE id = $1', [a.bankTransactionId])).rows[0];
       await createDecision(ctx, {
         kind: 'unbilled_payment_escalation', badge: 'critical', urgent: true,
-        summary: `Fatura edilmemiş ödeme 7 gündür açık: ${t.amount} ${t.currency} — ${t.description}`,
+        summary: `Fatura edilmemiş ödeme 7 gündür açık: ${t.amount} ${t.currency} — ${t.description}`, titleKey: 'finance.unbilled', titleParams: { amount: String(t.amount), currency: String(t.currency), description: String(t.description) },
         detail: { bankTransactionId: t.id }, requiredRole: 'admin', entityType: 'bank_transaction', entityId: t.id, primaryActionLabel: 'İncele',
       });
       return 'unbilled_payment_escalation';
@@ -130,7 +130,7 @@ async function execute(ctx: Ctx, a: FollowupAction, now: Date): Promise<string> 
       await ctx.db.query('UPDATE projects SET overdue_alerted_at = $2 WHERE id = $1', [a.projectId, now]);
       const p = (await ctx.db.query('SELECT code FROM projects WHERE id = $1', [a.projectId])).rows[0];
       await createDecision(ctx, {
-        projectId: a.projectId, kind: 'closing_overdue', badge: 'critical', summary: `${p.code}: etkinlik bitiminden 30 gün geçti, finansal kapanış yapılmadı`,
+        projectId: a.projectId, kind: 'closing_overdue', badge: 'critical', summary: `${p.code}: etkinlik bitiminden 30 gün geçti, finansal kapanış yapılmadı`, titleKey: 'closing.overdue', titleParams: { code: String(p.code) },
         requiredRole: 'admin', entityType: 'project', entityId: a.projectId, primaryActionLabel: 'Kapanışa git',
       });
       return 'closing_overdue';

@@ -208,7 +208,7 @@ async function updateSupplierScores(ctx: Ctx, p: Row): Promise<string[]> {
     if (score < rules.lowSupplierScore) {
       await createDecision(ctx, {
         projectId: p.id, kind: 'low_supplier_score', badge: 'critical',
-        summary: `${s.name}: performans skoru ${score} (eşik ${rules.lowSupplierScore}) — akreditasyon kararı sizde`,
+        summary: `${s.name}: performans skoru ${score} (eşik ${rules.lowSupplierScore}) — akreditasyon kararı sizde`, titleKey: 'closing.low_supplier_score', titleParams: { name: s.name, score: Number(score), threshold: Number(rules.lowSupplierScore) },
         detail: { supplierId: sid, score, avgResponseHours, contractErrors, fieldIssues, invoiceMismatches, projects },
         aiNote: 'Pasife almak için "Düzelt" ile {"status":"passive"} seçin; onay yalnızca uyarıyı kapatır.',
         requiredRole: 'admin', entityType: 'supplier', entityId: sid, primaryActionLabel: 'Gördüm',
@@ -230,7 +230,7 @@ async function lessonsToChecklist(ctx: Ctx, p: Row, lessons: string): Promise<st
       `INSERT INTO checklist_questions (tenant_id, event_type, question, field, status, source) VALUES (app_tenant_id(), $1, $2, $3, 'suggested', 'closing') RETURNING id`,
       [p.event_type, q.question, q.field])).rows[0];
     const gate = await aiGate(ctx, 'checklist_new_question', {
-      projectId: p.id, kind: 'checklist_question', badge: 'suggestion', summary: `Kontrol listesine yeni soru: "${q.question}"`,
+      projectId: p.id, kind: 'checklist_question', badge: 'suggestion', summary: `Kontrol listesine yeni soru: "${q.question}"`, titleKey: 'closing.checklist_question', titleParams: { question: q.question },
       detail: { checklistQuestionId: row.id, question: q.question, field: q.field, eventType: p.event_type, lessons },
       aiNote: `${p.code} kapanışında "neyi geç öğrendik?" cevabından önerildi.`, requiredRole: 'admin', entityType: 'checklist_question', entityId: row.id,
       draft: { question: q.question }, aiActionId,

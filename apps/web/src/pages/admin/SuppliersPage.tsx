@@ -14,6 +14,8 @@ import { SupplierBankingCard } from '../../components/SupplierBankingCard';
 import { v6 } from '../../i18n/v06ui';
 import { ExportButtons, MaskedPill, RevealButton, usePrivacyStatus } from '../../components/ContactPrivacy';
 import { pv } from '../../i18n/v06privacy';
+import { mergeApi } from '../../api/mergeClient';
+import { DuplicatesCard, MergedBanner, MergedPill, ShowMergedToggle } from '../../components/RecordMerge';
 
 const STATUS_TONE: Record<string, Tone> = { candidate: 'warning', accredited: 'success', passive: 'neutral' };
 
@@ -25,7 +27,9 @@ export function SuppliersPage() {
   const [kind, setKind] = useState('');
   const [status, setStatus] = useState('');
   const [city, setCity] = useState('');
-  const res = useApi(() => api.suppliers.list({ kind, status, city }), [kind, status, city]);
+  // v0.6 kayıt birleştirme: merged suppliers are hidden unless "birleştirilmiş kayıtları göster"
+  const [showMerged, setShowMerged] = useState(false);
+  const res = useApi(() => mergeApi.suppliers({ kind, status, city, includeMerged: showMerged }), [kind, status, city, showMerged]);
   const [adding, setAdding] = useState(false);
   const privacy = usePrivacyStatus();
 
@@ -52,8 +56,10 @@ export function SuppliersPage() {
         </label>
         <Button variant="secondary" icon="plus" onClick={() => setAdding((x) => !x)}>{t.items.newSupplier}</Button>
         <ExportButtons list="suppliers" status={privacy.data} />
+        <ShowMergedToggle value={showMerged} onChange={setShowMerged} />
       </div>
       {privacy.data && !privacy.data.isAdmin ? <p className="muted small">{pv.maskedHint} {pv.copyNote}</p> : null}
+      {isAdmin ? <DuplicatesCard kind="supplier" onChanged={() => void res.reload()} /> : null}
       {adding ? <NewSupplier onSaved={(s) => { res.setData((p) => [s, ...(p ?? [])]); setAdding(false); }} /> : null}
       {res.error ? <ErrorBox error={res.error} onRetry={() => void res.reload()} /> : null}
       {!res.data && res.loading ? <Loading /> : null}
@@ -75,7 +81,7 @@ export function SuppliersPage() {
               <tbody>
                 {res.data.map((s) => (
                   <tr key={s.id}>
-                    <td><strong>{s.name}</strong><div className="muted small">{[s.contactName, s.email, s.phone].filter(Boolean).join(' · ')}{s.piiMasked ? <> <MaskedPill /> <RevealButton kind="supplier" id={s.id} name={s.name} /></> : null}</div>
+                    <td><strong>{s.name}</strong>{s.mergedInto ? <> <MergedPill name={s.mergedIntoName} /></> : null}<div className="muted small">{[s.contactName, s.email, s.phone].filter(Boolean).join(' · ')}{s.piiMasked ? <> <MaskedPill /> <RevealButton kind="supplier" id={s.id} name={s.name} /></> : null}</div>
                       <button type="button" className="link-btn small" onClick={() => setSelected(s)}>{v5.supplier.accreditation}{s.accreditationWarnings?.length ? L(` (${s.accreditationWarnings.length} eksik)`, ` (${s.accreditationWarnings.length} missing)`) : ''}</button></td>
                     <td className="small">{s.kinds.map((k) => t.serviceKind[k]).join(', ')}</td>
                     <td>{s.city}{s.district ? ` / ${s.district}` : ''}</td>
@@ -111,6 +117,9 @@ export function SuppliersPage() {
             </table>
           </div>
         </Card>
+      ) : null}
+      {selected?.mergedInto ? (
+        <MergedBanner name={selected.mergedIntoName} onOpen={() => setSelected(res.data?.find((x) => x.id === selected.mergedInto) ?? null)} />
       ) : null}
       {selected ? <SupplierAccreditationCard key={selected.id} supplier={selected} onClose={() => setSelected(null)} onSaved={(n) => { res.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x))); setSelected(n); }} /> : null}
       {selected ? <SupplierBankingCard key={`bank-${selected.id}`} supplier={selected} onSaved={async () => { const n = await api.suppliers.patch(selected.id, {}); res.setData((p) => (p ?? []).map((x) => (x.id === n.id ? n : x))); setSelected(n); }} /> : null}

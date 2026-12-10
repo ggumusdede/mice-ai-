@@ -119,7 +119,7 @@ export async function createFieldExtra(ctx: Ctx, projectId: string, input: Field
   if (needsAdmin) {
     const d = await createDecision(ctx, {
       projectId, kind: 'field_extra', badge: 'critical', urgent: true,
-      summary: `${p.code}: saha ekstrası ${input.amountTry.toLocaleString('tr-TR')} TL — limit aşıldı (${input.description})`,
+      summary: `${p.code}: saha ekstrası ${input.amountTry.toLocaleString('tr-TR')} TL — limit aşıldı (${input.description})`, titleKey: 'ops.field_extra_limit', titleParams: { code: p.code, amount: input.amountTry, description: input.description },
       detail: { fieldExtraId: row.id, amountTry: input.amountTry, projectTotalBeforeTry: soFar, perItemLimitTry: rules.fieldExtraPerItemLimitTry, perProjectLimitTry: rules.fieldExtraPerProjectLimitTry, enteredBy: user.fullName,
         ...(warnings.length ? { complianceWarnings: warnings.map((w) => w.message) } : {}) },
       aiNote: `Kalem limiti ${rules.fieldExtraPerItemLimitTry.toLocaleString('tr-TR')} TL, proje limiti ${rules.fieldExtraPerProjectLimitTry.toLocaleString('tr-TR')} TL (§17.1). Müşteri onayı her durumda ayrıca kaydedilir.${warnings.length ? ` Müşteri uyum kuralı uyarısı: ${warnings.map((w) => w.message).join(' · ')}` : ''}`,
@@ -306,7 +306,7 @@ export async function itemChangeFlow(ctx: Ctx, itemId: string, before: Row): Pro
   if (notReflected.belowTarget) {
     await createDecision(ctx, {
       projectId: p.id, kind: 'condition_risk', badge: 'critical', urgent: true,
-      summary: `${p.code}: "${after.description}" değişikliği sonrası marj %${Math.round(notReflected.newMargin * 1000) / 10} — hedefin altında`,
+      summary: `${p.code}: "${after.description}" değişikliği sonrası marj %${Math.round(notReflected.newMargin * 1000) / 10} — hedefin altında`, titleKey: 'ops.margin_below', titleParams: { code: p.code, description: after.description, margin: Math.round(notReflected.newMargin * 1000) / 10 },
       detail: { itemId, impact: notReflected, before: { quantity: before.quantity, nights: before.nights }, after: { quantity: after.quantity, nights: after.nights, status: after.status }, impactIfNotReflected: notReflected, impactIfReflected: reflected, changeFlow: true },
       aiNote: `Müşteriye yansıtılırsa yeni marj %${Math.round(reflected.newMargin * 1000) / 10}.`,
       requiredRole: 'admin', entityType: 'service_item', entityId: itemId, primaryActionLabel: 'Gördüm',

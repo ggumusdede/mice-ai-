@@ -2,7 +2,7 @@
 import type {
   AskResponse, AuditEntry, Project, ProjectAlert, ProjectDetail, ProfitSummary, ServiceItemDetail, SimilarProject,
 } from '@mice/shared';
-import { businessMinutesBetween, businessMinutesPerDay, formatProjectCode, profitSummary } from '@mice/domain';
+import { businessMinutesBetween, businessMinutesPerDay, formatProjectCode, parseStaleReason, profitSummary } from '@mice/domain';
 import type { Ctx } from '../context.js';
 import { customerRowDecrypted, maskCustomers } from './contact-privacy.js';
 import { requireUser } from '../context.js';
@@ -196,17 +196,17 @@ export async function projectDetail(ctx: Ctx, id: string): Promise<ProjectDetail
       priceClass: selected?.priceClass ?? null,
     });
     if (selSupplier?.status === 'candidate') {
-      alerts.push({ level: 'critical', code: 'CANDIDATE_SUPPLIER', message: `${selSupplier.name} aday tedarikçi — müşteriye sunmak için akreditasyon gerekli`, entityId: selSupplier.id });
+      alerts.push({ level: 'critical', code: 'CANDIDATE_SUPPLIER', message: `${selSupplier.name} aday tedarikçi — müşteriye sunmak için akreditasyon gerekli`, entityId: selSupplier.id, params: { name: selSupplier.name } });
     }
     for (const o of ev.offers) {
       if (o.confidence != null && o.confidence < rules.aiConfidenceThreshold && !o.verifiedBy) {
-        alerts.push({ level: 'warning', code: 'OFFER_NEEDS_REVIEW', message: `${it.description}: düşük güvenli teklif okuması doğrulanmalı`, entityId: o.id });
+        alerts.push({ level: 'warning', code: 'OFFER_NEEDS_REVIEW', message: `${it.description}: düşük güvenli teklif okuması doğrulanmalı`, entityId: o.id, params: { item: it.description } });
       }
     }
     if (selectedOffer?.optionUntil) {
       const days = (Date.parse(selectedOffer.optionUntil) - Date.parse(isoDate(ctx.now()))) / 86_400_000;
       if (days <= rules.optionExpiryWarningDays) {
-        alerts.push({ level: days < 0 ? 'critical' : 'warning', code: 'OPTION_EXPIRING', message: `${it.description}: tedarikçi opsiyonu ${selectedOffer.optionUntil}`, entityId: selectedOffer.id });
+        alerts.push({ level: days < 0 ? 'critical' : 'warning', code: 'OPTION_EXPIRING', message: `${it.description}: tedarikçi opsiyonu ${selectedOffer.optionUntil}`, entityId: selectedOffer.id, params: { item: it.description, date: String(selectedOffer.optionUntil) } });
       }
     }
   }
@@ -214,7 +214,13 @@ export async function projectDetail(ctx: Ctx, id: string): Promise<ProjectDetail
     `SELECT id, tenant_id, project_id, kind, version, status, stale_reason, generated_at, content, (file_data IS NOT NULL) AS has_file
      FROM documents WHERE project_id = $1 AND superseded_by IS NULL ORDER BY kind, version DESC`, [id])).rows;
   for (const d of docRows) {
-    if (d.status === 'stale') alerts.push({ level: 'warning', code: 'DOCUMENT_STALE', message: `${d.kind} belgesi eski: ${d.stale_reason}`, entityId: d.id });
+    if (d.status === 'stale') {
+      const si = parseStaleReason(d.stale_reason);
+      alerts.push({
+        level: 'warning', code: 'DOCUMENT_STALE', message: `${d.kind} belgesi eski: ${d.stale_reason}`, entityId: d.id,
+        params: { docKind: d.kind, ...(si ? { staleKind: si.kind, entity: si.entity, fields: si.fields.join(','), ...(si.from != null ? { from: si.from } : {}), ...(si.to != null ? { to: si.to } : {}), ...(si.part ? { part: si.part } : {}) } : {}) },
+      });
+    }
   }
   const contracts = (await ctx.db.query('SELECT * FROM contracts WHERE project_id = $1 AND superseded_by IS NULL ORDER BY created_at', [id])).rows.map(mapContract);
   const tasks = (await ctx.db.query(`SELECT * FROM tasks WHERE project_id = $1 ORDER BY status, due_at NULLS LAST`, [id])).rows.map(mapTask);
