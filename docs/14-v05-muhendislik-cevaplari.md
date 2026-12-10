@@ -328,8 +328,47 @@ Yerel ölçüm (API testi): 20.000 kişi yükle + doğrula ≈ 11 sn, yükle →
 hukuki dayanak. Misafir PII şifrelemesi (`guests`) değişmedi. [Doğrulanmalı: avukat — iş bağlantısı kişi verisinin silme / anonimleştirme
 talebinde append-only denetim kaydındaki kopyalar; staging satırlarının saklama süresi.]
 
-**Açık:** canlı kayıtların kendi aralarında birleştirilmesi (ilişkilerin kazanana taşınması) ve kişi kartı ekranı ⛔ (yalnız aktarım
-sırasında birleştirme var); kişi listesi / arama API'si ⛔; yapay zekâ ile serbest metin ayrıştırma (§15) ⛔.
+**Açık:** ~~canlı kayıtların kendi aralarında birleştirilmesi~~ → aşağıdaki ek (v0.6) ile uygulandı; kişi kartı ekranı ⛔; kişi listesi / arama API'si ⛔; yapay zekâ ile serbest metin ayrıştırma (§15) ⛔.
+
+### 15a — ek: veritabanındaki iki kaydı birleştirme (v0.6, docs/12 "Kayıt birleştirme")
+
+İçe aktarımdaki birleştirmenin canlı kayıtlar için karşılığı. Kişi, müşteri ve tedarikçi kayıtları için; **yalnız yönetici (insan)**,
+yapay zekâ asla (`record_merge` AI yasak listesinde; DB tetikleyicisi `record_merge_guard` insan dışı aktörde `merged_into`
+değişikliğini MI006 ile reddeder). Migration `033_record_merge.sql`; sözleşme `packages/shared/src/v06merge.ts`; saf kurallar
+`packages/domain/src/record-merge.ts`; API `services/record-merge.ts`, `routes/merge.ts`; web `components/RecordMerge.tsx`, sözlük
+`i18n/v06merge.ts`.
+
+- **Olası mükerrerler** (`GET /api/merge/:kind/suggestions`): içe aktarımın `DuplicateIndex` / `scoreCompany` / `scorePerson`
+  kuralları canlı kayıtlar üzerinde (eski kayıt önce, kesin eşleşmeler önce; en çok 200 ikili, kayıt başına 5). Müşteri e-posta /
+  telefon eşleşmesi **yalnız kör indeksle** (`pii_bidx`) — toplu çözme yok; birleştirilmiş kayıtlar ve "Ayrı kayıtlar" denen ikililer
+  (`duplicate_dismissals`, güncellenmez) listede yok.
+- **Karşılaştırma** (`GET /api/merge/:kind/compare?a=&b=`): yan yana alanlar, açık / kapanmış proje ve bağlı kişi sayıları. Müşteri /
+  kişi karşılaştırması iki kaydı çözer ve `contact_access_log`'a `merge_compare` amacıyla yazılır (günlük sınırı tüketmez).
+- **Birleştir** (`POST /api/merge`): yönetici kalan kaydı ve alan alan değeri seçer. Varsayılan: kalan kaydın değeri; kalanda boş
+  alan diğerinden dolar. **Hassas alanlar** (IBAN / banka, vergi no / dairesi, fatura unvanı / adresi; müşteride vergi + fatura adresi)
+  kendiliğinden dolmaz: değerler farklıysa açık seçim gerekir (409 `SENSITIVE_CHOICE_REQUIRED`, `details.fields`). Liste alanlarında
+  (hizmet türleri, müşteri kişileri) "ikisi de" birleşimi. Birleşen kayıt **silinmez**: müşteri / tedarikçide `merged_into + merged_at +
+  merged_by` (CHECK ile birlikte zorunlu), kişide ayrıca `status = 'merged'`; zincir engelli; her birleştirme `record_merges`'te
+  (seçimler, değişen alanlar, taşınan bağlantılar) + denetim izi.
+- **Bağlantılar:** kişi birleştirmesinde ona birleşmiş eski kişiler kalan kişiye çevrilir. Müşteri / tedarikçide **geçmiş yeniden
+  yazılmaz** — kapanmış / geçmiş projeler, belgeler, teklifler, sözleşmeler, ödemeler, kontrat fiyatları, gelen kutusu geçmişi birleşen
+  kayıtta kalır. Bağlı kişiler varsayılan olarak kalan firmaya taşınır ("Bağlı kişileri kalan kayda taşı", kapatılabilir). **"Açık
+  projeleri de taşı"** (varsayılan kapalı): müşteride açık / kazanılmış, kapanmamış projelerin müşterisi (ad dahil) kalan kayda geçer ve
+  bu projelerin belgeleri mevcut eskitme tetikleyicisiyle `stale` olur (yeniden üretilmeden gönderilemez); tedarikçide yalnız
+  **gönderilmemiş** RFQ'lar (taslak / onay bekleyen) geçer, gönderilmiş talepler, teklifler, sözleşmeler değişmez.
+- **Görünürlük ve aramalar:** listeler, seçiciler, sıralama (tedarikçi önerisi), dışa aktarım ve içe aktarım eşleştirmesi birleşmiş
+  kayıtları göstermez (`includeMerged=1` / "Birleştirilmiş kayıtları göster" ile görünür, "Birleştirildi → X" etiketiyle). Birleşmiş
+  kaydın kartında "X kaydına birleştirildi" + "Kalan kaydı aç". Gelen e-posta (müşteri kör indeksi ve tedarikçi adresi), WhatsApp
+  numarası, e-fatura VKN eşleşmesi, talep alımında müşteri, teklif / finans ad eşleşmesi kalan kayda çözülür; açık RFQ eşleşmesi birleşen
+  tedarikçinin eski RFQ'larını da bulur.
+- **Geri alma** (`POST /api/merge/:id/undo`, "Son birleştirmeler"): yalnız hiçbir bağlantı taşınmadıysa (`repointed_total = 0`,
+  CHECK) — kayıt yeniden etkin olur, kişide önceki durum döner, denetim izi kalır; kalan kayda kopyalanan değerler geri alınmaz. Bağlantı
+  taşındıysa geri alma sunulmaz ve ekranda açıkça yazılır (409 `MERGE_UNDO_UNAVAILABLE`, `details.reason`: `repointed` / `undone` /
+  `survivor_merged`).
+- Yönetici dışı her kullanıcı tüm uçlarda 403 `ADMIN_ONLY`; kiracı izolasyonu FORCE RLS (yeni tablolar `apply_standard_policies`).
+- Hata kodları: `ADMIN_ONLY`, `MERGE_SAME_RECORD`, `MERGE_REQUIRED_FIELD`, `ALREADY_MERGED`, `INVALID_MERGE_CHOICE`,
+  `SENSITIVE_CHOICE_REQUIRED`, `MERGE_ALREADY_UNDONE`, `MERGE_UNDO_UNAVAILABLE` (EN metinleri `apps/web/src/i18n/errors.ts`).
+- Test: `packages/domain/test/record-merge.test.ts`, `apps/api/test/record-merge.test.ts` (RM-01…RM-10, docs/10), e2e 32.
 
 ## 16. Veri havuzu mimarisi (ileride — yalnız tasarım, kurallar B)
 

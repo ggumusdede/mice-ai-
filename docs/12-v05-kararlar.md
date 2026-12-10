@@ -196,3 +196,29 @@ gereği temizlenmedi; (b) `import_rows` hazırlık tablosu (yalnız yönetici) h
 saklama politikası [Ürün kararı]; (c) gelen e-posta metni talep analizi için modele gider (e-posta / telefon takma adlandırılır;
 unvansız bir kişi adı geçebilir) — K-1 öncesinden kalan yol; (d) Docker `migrate` konteynerinde uygulama sırları olmadığından
 geri doldurmayı worker açılışta yapar.
+
+## Uygulama — v0.6 "Kayıt birleştirme" (10.12.2026)
+
+Veritabanında zaten olan iki kişi / müşteri / tedarikçi kaydının yönetici tarafından birleştirilmesi. Teknik ayrıntı:
+[14 → §15a ek](14-v05-muhendislik-cevaplari.md); senaryolar RM-01…RM-10 (docs/10), e2e 32.
+
+**[Ürün kararı] (yorum, temkinli varsayılanla uygulandı — ürün sahibi değiştirebilir):**
+1. Birleştirme **yalnız yöneticinin** işidir, yapay zekâ yapamaz (yasak liste + DB guard); her seferinde karşılaştırma + onay ekranı.
+2. Müşteri ve tedarikçide "birleştirildi" bir **durum değeri değil** `merged_into` işaretidir (müşteride durum alanı yok; tedarikçinin
+   akreditasyon durumu değişmeden kalır, geri almada aynen döner). Kişide mevcut `status = 'merged'` kullanılır.
+3. Varsayılan değer kalan kaydınkidir; yalnız boş alanlar doldurulur. **Hassas alanlar** (banka / IBAN / SWIFT, vergi no / dairesi /
+   yabancı vergi no, fatura unvanı / adresi) kendiliğinden dolmaz, farklıysa açık seçim zorunlu.
+4. **"Açık projeleri de taşı" varsayılan kapalı.** Müşteride açık / kazanılmış, kapanmamış projeler taşınır ve belgeleri eskir;
+   tedarikçide "açık proje" yalnız **gönderilmemiş RFQ** olarak yorumlandı (gönderilmiş talep / teklif / sözleşme geçmiştir). Onay
+   bekleyen RFQ taslağının alıcı adresi eski kayıttaki gibi kalır — gönderen insan kontrol eder.
+5. **Bağlı kişiler varsayılan olarak taşınır** (kapatılabilir); taşıma bir bağlantı değişikliği sayıldığı için geri almayı kapatır.
+6. **Geri alma yalnız hiçbir bağlantı taşınmadıysa**; kalan kayda kopyalanan değerler geri alınmaz (yönetici elle düzeltir), denetim izi
+   kalır.
+7. Geçmiş (kapanmış projeler, belgeler, teklifler, sözleşmeler, ödemeler, kontrat fiyatları, müşteri belgeleri, gelen kutusu, KVKK
+   açıklamaları) birleşen kayıtta kalır — tek doğru kaynak (ana çatı 4) korunur.
+8. Müşteri kalan kaydında yapılan alan değişikliği, mevcut tetikleyici gereği o müşterinin belgelerini (geçmiş projeler dahil, eski
+   davranış) eskitebilir; birleştirme işaret sütunları eskitme tetiklemez.
+9. "Ayrı kayıtlar" (yanlış öneri) kalıcı kaydedilir ve öneri bir daha gösterilmez.
+
+**Bilinen sınırlar:** birleşmiş tedarikçi kimliğiyle API üzerinden yeni proje / RFQ açılması engellenmez (arayüz seçicilerde yok;
+talep alımı yalnız müşteriyi kalan kayda çözer); karşılaştırma ekranı müşteri ve kişide iki kaydı çözer (erişim kaydına yazılır).
