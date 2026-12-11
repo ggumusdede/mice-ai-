@@ -9,6 +9,9 @@ Etiketler: **[Ürün kararı]** sahibin kararı, **[Doğrulanmalı]** uzman / sa
 > Önemli: Bu rehber depoda **bugün olanı** anlatır. Pilot öncesi engeller (bölüm 9, K maddeleri) kapatıldı: gerçek acenta +
 > ilk yönetici açılış komutu (`bootstrap`, bölüm 5.3), kullanıcı daveti (bölüm 5.4), tüm `.env` değişkenlerinin konteynere
 > geçmesi + `TZ`, Docker içinden yedek (`scripts/backup-docker.sh`, bölüm 6.2), KVKK aydınlatma metni linki ve worker sağlık kontrolü.
+> Pilot sırası maddeleri de kapandı: sürekli WAL arşivi + zamana geri dönüş (pgBackRest, RPO ≤ 5 dk, bölüm 6.2.1) ve disk / yedek /
+> WAL / sertifika alarmları (`scripts/health-check.sh`, bölüm 6.4). Bunların **Docker'lı sunucuda** ilk denemesi kurulum günü
+> yapılır (bölüm 6.2.4 kontrol listesi).
 
 ---
 
@@ -321,7 +324,14 @@ docker compose ps
 docker compose logs migrate | tail -20       # migration'lar uygulandı, hata yok
 curl -s http://127.0.0.1:8080/api/ready      # 200 beklenir
 curl -s https://app.worldmiceclub.com/api/health
+scripts/pitr-backup.sh full                  # WAL arşivi deposunu açar + ilk temel yedek (bölüm 6.2.1)
+scripts/health-check.sh --print              # tüm kontroller OK mi (bölüm 6.4)
 ```
+
+`db` servisi artık depodaki `docker/db/Dockerfile` imajıdır (`postgres:16.16-alpine3.25` + pgBackRest 2.60.1); `--build` onu da
+derler. Var olan bir kurulumda ilk `up -d --build` `db` konteynerini **bir kez yeniden başlatır** (`archive_mode` yalnız yeniden
+başlatmayla açılır; birkaç saniyelik kesinti, veri volume'u aynen kalır) — bunu mesai dışında yapın ve hemen ardından
+`scripts/pitr-backup.sh full` çalıştırın: depo açılmadan WAL arşivlenemez ve `health-check.sh` `wal_archive` için alarm verir.
 
 `migrate` servisi ayrıca `mice_app` rolünün şifresini `APP_DB_PASSWORD` yapar. Elle yeniden çalıştırmak: `docker compose run --rm migrate`.
 
@@ -464,6 +474,138 @@ docker compose exec db psql -U postgres -c "DROP DATABASE mice_restore"
 Sonuç (süre, sayım) bir deftere yazılır. **Canlı veritabanının üzerine geri yüklemeyin.** Yedekler şifreli misafir kişisel verisi içerir:
 yalnız gerekli kişiler erişsin; saklama süresi dolunca silinsin. GPG özel anahtarının kaybı yedeklerin kaybıdır.
 
+#### 6.2.1 Sürekli WAL arşivi ve zamana geri dönüş (PITR, pgBackRest)
+
+Günlük döküm en kötü durumda **24 saatlik** veri kaybı demektir. Bunu kapatmak için `db` konteynerinde **pgBackRest** çalışır:
+PostgreSQL her WAL dosyasını (değişiklik günlüğü) yazıldığı anda depoya gönderir; haftalık **temel yedek** + o andan sonraki WAL ile
+veritabanı geçmişteki **herhangi bir saniyeye** geri kurulabilir.
+
+**Neden pgBackRest (WAL-G değil):** tek yapılandırmayla **iki depo aynı anda** (yerel disk + isteğe bağlı S3 uyumlu sunucu dışı
+kopya; WAL-G tek depo), depoya özel **istemci tarafı şifreleme** (AES-256, S3 kopyası için zorunlu tuttuk), **zamana dayalı
+saklama** (`repo-retention-full-type=time`), **eşzamansız arşiv + kuyruk sınırı** (S3 erişilemezse veritabanı diski dolmaz),
+yerleşik `check` (arşivin çalıştığını kanıtlar) ve `verify` (depo sağlama toplamları) komutları; Alpine'in imzalı paketi olarak
+dağıtılıyor. Bakım yükü: haftada bir cron satırı; geri kalanını PostgreSQL ve pgBackRest kendisi yapar.
+
+| Konu | Ayar |
+|---|---|
+| İmaj | `docker/db/Dockerfile`: `postgres:16.16-alpine3.25` (eski `postgres:16-alpine` ile aynı ana sürüm ve Alpine hattı; var olan `pgdata` aynen açılır) + Alpine 3.25 `pgbackrest-2.60.1` paketinden yalnız ikili dosya. Sürümler Dockerfile'da sabit; bilinçli olarak artırılır |
+| Arşiv | `PITR_ENABLED=1` (varsayılan) → giriş betiği `wal_level=replica`, `archive_mode=on`, `archive_command='pgbackrest --stanza=mice archive-push %p'`, `archive_timeout=PITR_ARCHIVE_TIMEOUT` (300 sn) ekler |
+| **RPO** | Yazma olan her 5 dakikada en az bir WAL dosyası arşivlenir → kayıp en çok **≈ 5 dk** (+ birkaç saniyelik gönderim). `docs/07` hedefi 15 dk |
+| Temel yedek | Haftalık tam yedek (`scripts/pitr-backup.sh full`, pazar 03:20). Her çalıştırma önce `stanza-create` (ilk seferde depoyu açar, sonra işlemsiz) ve `check` yapar |
+| Saklama | `PITR_RETENTION_DAYS=35`: 35 gün geriye **saniye hassasiyetinde** dönülebilir; daha eski tam yedekler ve WAL'ları pgBackRest kendisi siler. Mantıksal dökümlerin politikası **değişmedi** (35 gün günlük + 12 ay aylık, `backup-docker.sh`); 35 günden eski bir ana dönmek aylık dökümle olur |
+| Yerel depo | `PITR_REPO` boşsa `pgbackrest` adlı Docker volume; `PITR_REPO=/var/backups/mice-pitr` (tercihen **ayrı disk**) bir host dizini kullanır. Aynı disk = sunucu kaybına karşı koruma değil, yalnız hatalı işlem / bozulmaya karşı |
+| Sunucu dışı depo (isteğe bağlı) | `PITR_S3_BUCKET` + `PITR_S3_ENDPOINT` + `PITR_S3_KEY` / `PITR_S3_KEY_SECRET` + **`PITR_S3_CIPHER_PASS`** doluysa ikinci depo (repo2) olarak her WAL ve yedek oraya da şifreli gider. Anahtarlar **yalnız `.env`'de**; konteyner açılışında `/etc/pgbackrest/pgbackrest.conf` (0600) dosyasına yazılır, depoya / imaja girmez. Şifre parolası kaybolursa S3 kopyası okunamaz: GPG anahtarı gibi sunucu dışında saklayın |
+| S3 kesintisi | Arşiv eşzamansız; bir depo erişilemezse WAL `PITR_ARCHIVE_QUEUE_MAX` (4 GiB) dolana kadar kuyrukta bekler, sonra **atılır** (uyarı logu, PITR'da boşluk, veritabanı çalışmaya devam eder). `health-check.sh` arşiv hatasını 5 dk içinde bildirir |
+| Disk | Boşta beklenen ek yük küçüktür (zaman aşımıyla kapanan WAL dosyaları `zst` ile çok iyi sıkışır); yoğun yazmada WAL hacmi kadar. Bölüm 6.4 disk alarmı depo diskini de izler |
+
+`.env` (değerlerde `$` kullanmayın):
+
+```bash
+PITR_ENABLED=1
+PITR_ARCHIVE_TIMEOUT=300
+PITR_RETENTION_DAYS=35
+PITR_REPO=/var/backups/mice-pitr          # boş = Docker volume 'pgbackrest'
+# isteğe bağlı sunucu dışı kopya (farklı sağlayıcı; bucket'ta sürümleme açık olsun)
+PITR_S3_BUCKET=mice-wal
+PITR_S3_ENDPOINT=s3.eu-central-1.amazonaws.com
+PITR_S3_REGION=eu-central-1
+PITR_S3_KEY=…
+PITR_S3_KEY_SECRET=…
+PITR_S3_CIPHER_PASS=…                     # openssl rand -base64 48 — sunucu dışında da saklayın
+```
+
+```bash
+sudo mkdir -p /var/backups/mice-pitr               # PITR_REPO host dizini ise (sahibini konteyner ayarlar)
+docker compose up -d --build                       # db yeni imajla yeniden başlar (archive_mode=on)
+scripts/pitr-backup.sh full                        # depo + ilk tam yedek
+scripts/pitr-backup.sh --info                      # yedekler, WAL aralığı, depolar
+docker compose exec db psql -U postgres -c "SELECT archived_count, failed_count, last_archived_time FROM pg_stat_archiver"
+```
+
+**Cron (deploy kullanıcısı, `crontab -e`)** — mevcut gecelik döküm satırı aynen kalır:
+
+```cron
+15 2 * * *   cd /opt/mice && scripts/backup-docker.sh >> /var/log/mice-backup.log 2>&1
+20 3 * * 0   cd /opt/mice && scripts/pitr-backup.sh full >> /var/log/mice-pitr.log 2>&1
+40 4 * * 1   cd /opt/mice && scripts/backup-verify.sh >> /var/log/mice-backup-verify.log 2>&1
+*/5 * * * *  cd /opt/mice && scripts/health-check.sh >> /var/log/mice-health.log 2>&1
+```
+
+(`/var/log/mice-*.log` dosyalarını deploy kullanıcısı yazabilmeli: `sudo touch /var/log/mice-{backup,pitr,backup-verify,health}.log && sudo chown deploy /var/log/mice-*.log`.)
+`pitr-backup.sh` ve `backup-verify.sh` hata olursa `BACKUP_ON_FAILURE_CMD`'yi çalıştırır; ayrıca `health-check.sh` eski yedeği yakalar.
+
+#### 6.2.2 Zamana geri dönüş (restore tatbikatı ve gerçek kurtarma)
+
+`scripts/pitr-restore.sh` geri yüklemeyi **canlı veritabanının yanına**, ayrı bir konteynere (`pitr` servisi, profil `pitr`) ve
+**yeni bir volume'a** yapar; canlı `db` çalışmaya devam eder. Canlı `pgdata` / depo volume'unu hedef olarak, var olan bir volume'u,
+çalışan bir `pitr` konteynerini ve saat dilimi belirtilmemiş zamanı **reddeder**. Geri yüklenen kopya `archive_mode=off` ile açılır
+(depoya yazmaz, depo salt okunur bağlıdır), dışarıya port açmaz.
+
+**Tatbikat (ayda bir, aylık döküm testinin yanında; süreyi deftere yazın):**
+
+```bash
+cd /opt/mice
+scripts/pitr-restore.sh '2026-12-11 14:30:00+03' --volume mice_pitr_drill   # zaman: +03 (İstanbul) veya Z (UTC) ZORUNLU
+#   → geri yükleme + kurtarma + terfi; tablo sayıları "restored / live" ve audit_log'un en yeni kaydı yazılır
+docker compose --profile pitr exec pitr psql -U postgres -d mice -c "SELECT max(at) FROM audit_log"   # hedef ana yakın mı
+scripts/pitr-restore.sh latest --volume mice_pitr_drill2 --repo 2           # (S3 varsa) sunucu dışı kopyadan, en son hal
+scripts/pitr-restore.sh --cleanup --volume mice_pitr_drill                  # konteyneri durdur + volume'u sil
+```
+
+**Gerçek kurtarma** (ör. 14:32'de yanlış toplu işlem; 14:30'a dönülecek):
+
+1. `docker compose stop api worker` — yeni yazma olmasın (web "bakım" gösterir).
+2. `scripts/pitr-restore.sh '2026-12-11 14:30:00+03'` → sayıları ve `audit_log`'un en yeni kaydını kontrol edin.
+3. `scripts/pitr-restore.sh --export mice_pitr` → geri yüklenen veri canlı kümede **yeni** `mice_pitr` veritabanına kopyalanır
+   (canlı `mice`'ı ve dolu hedefi reddeder). Ardından `docker compose run --rm -e MIGRATION_DATABASE_URL="postgres://postgres:${POSTGRES_PASSWORD}@db:5432/mice_pitr" migrate`.
+4. Karar verildiyse adlar değiştirilir (hiçbir şey silinmez, eski veri `mice_hatali_<tarih>` olarak kalır):
+   `docker compose exec db psql -U postgres -c "ALTER DATABASE mice RENAME TO mice_hatali_20261211" -c "ALTER DATABASE mice_pitr RENAME TO mice"`
+5. `docker compose --profile worker up -d`, `/api/ready` 200, örnek kayıtlar; `scripts/pitr-backup.sh full` (yeni temel yedek);
+   `scripts/pitr-restore.sh --cleanup`.
+
+Sunucunun tamamen kaybında: yeni sunucuda aynı `.env` (S3 değişkenleri + `PITR_S3_CIPHER_PASS`) ile `PITR_ENABLED=0` başlatın,
+`scripts/pitr-restore.sh latest --repo 2` + `--export` + 4. adım; sonra yeni küme için **yeni** `PITR_S3_PATH` (ör. `/mice-2027`)
+ile `PITR_ENABLED=1` + `scripts/pitr-backup.sh full`. Bu akış ikinci sunucuda tatbik edilmedi [Doğrulanmalı] (bölüm 9 madde 13).
+
+#### 6.2.3 Haftalık otomatik yedek doğrulaması
+
+`scripts/backup-verify.sh` (pazartesi 04:40, cron yukarıda) canlı veriye dokunmadan şunları yapar:
+
+1. **Mantıksal döküm:** en yeni `mice-*.dump.gz[.gpg]` için SHA-256 kontrolü. Dosya şifresizse veya GPG **özel** anahtarı bu
+   makinedeyse → `restore-docker.sh` ile geçici `mice_verify` veritabanına geri yükler, sayar, siler. Önerilen düzende özel anahtar
+   sunucuda **yoktur**: o zaman yalnız sağlama toplamı doğrulanır, tam geri yükleme aylık elle yapılan testtir (bölüm 6.2).
+2. **PITR:** `pgbackrest verify` (depo bütünlüğü) → `pitr-restore.sh latest` ile geçici `mice_pitr_verify` volume'una en son hal →
+   sayım → temizlik.
+3. **Sağlık kuralları:** `tenants`, `users`, `projects`, `audit_log`, `schema_migrations` tabloları var; en az bir acenta ve
+   migration; hiçbir tabloda geri yüklenen satır sayısı canlıdan **fazla değil** (kayıtlar silinmediği için — değişmez kural 3 —
+   yedek ancak daha az satır içerebilir; fazlası yanlış veritabanı demektir).
+
+Başarıda `$BACKUP_DIR/.verify-last-ok` yazılır; `health-check.sh` bu dosya 8 günden eskiyse uyarır. Hata: çıkış kodu ≠ 0 +
+`BACKUP_ON_FAILURE_CMD`. Geçici kopya için sunucuda veritabanı boyutu kadar boş disk gerekir.
+
+#### 6.2.4 Ne burada doğrulandı, ne kurulum günü sunucuda doğrulanmalı
+
+Geliştirme ortamında Docker daemon yok. **Burada doğrulandı** (`scripts/test/pitr-local.sh`, vitest `pitr-local.test.ts` ve
+`ops-monitoring.test.ts`): gerçek pgBackRest (Ubuntu paketi 2.50) + yerel PostgreSQL 16 geçici kümeleri üzerinde, **imajın gerçek
+giriş betiği ve yapılandırma üreticisiyle** ve yalnız `docker compose` taklit edilerek: arşiv ayarlarının uygulanması, gerçek
+migration'larla veritabanı, `pitr-backup.sh full` (stanza-create + check + tam yedek), iki parti veri arasındaki bir saniyeye
+`pitr-restore.sh` ile geri dönüş (yalnız ilk parti geldi; kopya `archive_mode=off`; canlı değişmedi), `--export`, `--cleanup`,
+reddetme durumları, `backup-docker.sh` + `backup-verify.sh` (mantıksal geri yükleme + PITR en son hal + sayım), `health-check.sh`'in
+arşiv bozulunca `wal_archive` CRIT verip düzelince OK'a dönmesi; `docker compose config -q` örnek `.env` ile (S3'lü ve S3'süz).
+S3 deposu burada **denenmedi** (yalnız yapılandırma üretimi test edildi).
+
+**Kurulum günü kontrol listesi (sunucuda, sırayla; sonucu deftere yazın):**
+
+- [ ] `docker compose build db` başarılı; `docker compose run --rm --no-deps db pgbackrest version` → `pgBackRest 2.60.1`
+- [ ] `docker compose up -d` sonrası `docker compose exec db psql -U postgres -c "SHOW archive_mode"` → `on`; `SHOW archive_timeout` → `5min`
+- [ ] `scripts/pitr-backup.sh full` başarılı; `scripts/pitr-backup.sh --info` → `status: ok`, tam yedek var
+- [ ] (S3 kullanılıyorsa) `--info` çıktısında `repo2` ve `cipher: aes-256-cbc`; bucket'ta dosyalar şifreli (okunamaz) görünüyor
+- [ ] `pg_stat_archiver`: `failed_count` artmıyor, `last_archived_time` son 5–10 dk içinde (birkaç kayıt girildikten sonra)
+- [ ] Tatbikat: `scripts/pitr-restore.sh '<5 dk önce>+03' --volume mice_pitr_drill` → sayılar ve `max(at)` beklenen; süre not edildi; `--cleanup`
+- [ ] `scripts/backup-verify.sh` başarılı; `$BACKUP_DIR/.verify-last-ok` oluştu
+- [ ] `scripts/health-check.sh --print` → tüm satırlar OK (TLS dahil); ardından `ALERT_CMD` testi (bölüm 6.4) — yönetici bildirimi aldı
+- [ ] Dört cron satırı `crontab -l` içinde; ertesi gün log dosyaları dolu
+
 ### 6.3 Log
 
 ```bash
@@ -484,10 +626,52 @@ Loglar JSON'dur; parola, token, e-posta, telefon alanları `[redacted]` yazılı
 | `GET /api/ready` | Hazırlık: DB yanıtlıyor + migration'lar tam; değilse 503. `worker` alanı bilgi verir (hazırlığı etkilemez) |
 | `GET /api/health/worker` | Worker son turu `WORKER_STALE_SECONDS` içinde mi; değilse **503** (dış izleme için) |
 
-**Çalışma süresi izleme önerisi:** UptimeRobot, Better Stack veya benzeri bir ücretsiz hizmet; `https://app.worldmiceclub.com/api/ready`
-ve `https://app.worldmiceclub.com/api/health/worker` adreslerini 1–5 dakikada bir sorgulasın; hata olunca sysadmin'e e-posta / SMS.
-Yedek hatası için `BACKUP_ON_FAILURE_CMD` (bölüm 6.2). Ayrıca disk doluluğu için: `df -h /` ve haftalık `docker system df`.
-(Depoda tam izleme / alarm altyapısı yok, bölüm 9 madde 7.)
+**Sunucu içi izleme ve alarm: `scripts/health-check.sh`** (cron, 5 dakikada bir — satır bölüm 6.2.1). Ek servis / ajan yok;
+`curl`, `df`, `openssl` ve `docker compose exec` kullanır. Kontroller:
+
+| Ad | Ne bakar | Seviye |
+|---|---|---|
+| `api_ready` | `GET http://127.0.0.1:8080/api/ready` (`HEALTH_BASE_URL`) 200 mü | değilse CRIT |
+| `worker` | `GET /api/health/worker` (503 = son tur `WORKER_STALE_SECONDS` içinde yok). Worker profili yoksa `HEALTH_CHECK_WORKER=0` | CRIT |
+| `disk_pgdata` | veritabanı volume'unun boş yüzdesi (`db` konteynerinde `df`) | `< HEALTH_DISK_WARN_PCT` (20) WARN, `< HEALTH_DISK_CRIT_PCT` (10) CRIT |
+| `disk:<yol>` | `HEALTH_DISK_PATHS` (varsayılan `/`, `/var/lib/docker`, `BACKUP_DIR`) içindeki her var olan yol | aynı eşikler |
+| `backup_age` | en yeni mantıksal döküm `HEALTH_BACKUP_MAX_AGE_HOURS` (26) saatten eski / hiç yok | CRIT |
+| `wal_archive` | `pg_stat_archiver`: son deneme başarısız; `pg_wal/archive_status` içinde `HEALTH_WAL_MAX_LAG_MIN` (15) dakikadan uzun bekleyen WAL; `archive_mode` kapalı | CRIT |
+| `pitr_backup` | en yeni pgBackRest temel yedeği `HEALTH_PITR_MAX_AGE_DAYS` (8) günden eski / hiç yok | CRIT |
+| `backup_verify` | son başarılı `backup-verify.sh` `HEALTH_VERIFY_MAX_AGE_DAYS` (8) günden eski (`0` = kapalı) | WARN |
+| `tls` | `PUBLIC_BASE_URL` https ise (veya `HEALTH_TLS_HOST`) sertifikanın bitişi: `< 14` gün WARN, `< 7` gün CRIT; erişilemezse SKIP | WARN / CRIT |
+
+Elle bakmak: `scripts/health-check.sh --print` (alarm göndermez). Çıkış kodu 0 / 1 (WARN) / 2 (CRIT).
+
+**Alarm tekrarını önleme:** durum dosyası (`HEALTH_STATE_FILE`, varsayılan `~/.local/state/mice/health.state`) son gönderilen
+"başarısız kontroller kümesini" (ad + seviye) tutar. Küme değişirse (yeni sorun, WARN→CRIT, düzelme) hemen bildirim; aynı sorun
+sürerse **yalnız günde bir hatırlatma** (`HEALTH_REMIND_HOURS=24`); her şey düzelince bir "resolved" iletisi. Yalnız mesaj metni
+değişirse (disk %18 → %17) yeni ileti gitmez. `ALERT_CMD` başarısız olursa durum ilerlemez, sonraki turda yeniden denenir.
+
+**Bildirim kanalı (`ALERT_CMD`, `BACKUP_ON_FAILURE_CMD` ile aynı düzen):** komut `ALERT_LEVEL`, `ALERT_KIND`
+(`alert` / `reminder` / `resolved`), `ALERT_SUBJECT`, `ALERT_BODY` ortam değişkenleriyle ve gövde stdin'de çalışır. Hazır
+gönderici `scripts/alert-send.sh` (sırlar curl'e komut satırından değil stdin'den verilir):
+
+```bash
+# .env — birini seçin (değerlerde '$' kullanmayın)
+ALERT_CMD=scripts/alert-send.sh mail          # API'nin SMTP_* ayarlarıyla; alıcı ALERT_MAIL_TO
+ALERT_MAIL_TO=sysadmin@worldmiceclub.com,yonetici@worldmiceclub.com
+ALERT_CMD=scripts/alert-send.sh ntfy          # telefona anlık bildirim (ntfy uygulaması)
+ALERT_NTFY_URL=https://ntfy.sh/<tahmin-edilemez-konu>
+ALERT_CMD=scripts/alert-send.sh telegram      # ALERT_TELEGRAM_BOT_TOKEN + ALERT_TELEGRAM_CHAT_ID (yöneticinin sohbeti)
+ALERT_CMD=scripts/alert-send.sh slack         # ALERT_SLACK_WEBHOOK_URL (acentanın kendi kanalı)
+ALERT_CMD=scripts/alert-send.sh webhook       # ALERT_WEBHOOK_URL: JSON {level,kind,subject,body,host}
+# deneme:  scripts/alert-send.sh mail    (konu "[MICE] test alert")
+```
+
+> **Yalnız operasyon alarmı.** Bu ileti yalnız **acentanın kendi** sistem yöneticisine / operatörüne gider (`ALERT_MAIL_TO`,
+> acentanın kendi kanalı); müşteriye, tedarikçiye veya misafire **asla** gitmez ve uygulamanın mesaj akışından (karar kutusu,
+> outbox) geçmez. Değişmez kural 6'nın izin verdiği "acentanın kendi yöneticisine sistem bildirimi" kapsamındadır; içerikte kişisel
+> veri yoktur (yalnız kontrol adları, yüzdeler, zaman). `ALERT_MAIL_TO`'ya acenta dışı adres yazmayın.
+
+**Dış çalışma süresi izleme (önerilir, tamamlayıcı):** sunucu tamamen kapanırsa `health-check.sh` de çalışmaz. UptimeRobot,
+Better Stack vb. ücretsiz bir hizmet `https://app.worldmiceclub.com/api/ready` ve `/api/health/worker` adreslerini 1–5 dakikada
+bir sorgulasın. İstenirse `ALERT_CMD` yerine / yanında healthchecks.io benzeri bir "ölü adam" ping'i de kullanılabilir.
 
 ### 6.5 Güncelleme
 
@@ -550,7 +734,8 @@ Kritik hata (para, sözleşme, KVKK) aynı gün sysadmin'e telefonla bildirilir.
 2. Veri bozulduysa: uygulamayı durdurun (`docker compose stop api worker web`), son sağlam yedeği **yanına** geri yükleyin (bölüm 6.2), doğrulayın, `DATABASE_URL`'i yeni veritabanına çevirin.
 3. Pilot tamamen durdurulursa: ekip eski yöntemine (Excel / e-posta) döner; bu pilot süresince eski yöntem **paralel** sürdürülmelidir.
    Sistemdeki veriler silinmez, salt okunur saklanır.
-4. Hedef: veri kaybı en çok 24 saat (günlük yedek). `docs/07` hedefi RPO 15 dk için WAL arşivi gerekir; pilotta kurulu değil [EKSİK].
+4. Hedef: veri kaybı en çok **≈ 5 dakika** (sürekli WAL arşivi, `archive_timeout=300`; bölüm 6.2.1). Belirli bir ana dönmek için
+   `scripts/pitr-restore.sh '<zaman>+03'` + bölüm 6.2.2 adımları. WAL arşivi çalışmıyorsa (alarm) son çare günlük döküm (≤ 24 saat).
 
 ---
 
@@ -572,8 +757,9 @@ Kritik hata (para, sözleşme, KVKK) aynı gün sysadmin'e telefonla bildirilir.
 - [ ] E-posta: SPF, DKIM, DMARC kayıtları yayında; test iletisi spam'e düşmüyor
 - [ ] KVKK: aydınlatma metni ve açık rıza metni avukatça onaylı; link: `https://worldmiceclub.com/<AYDINLATMA-METNI-LINKI>` (yer tutucu, yayından önce doldurulacak); yurt dışı aktarım (AI sağlayıcı, AB barındırma, e-posta) için dayanak [Doğrulanmalı]. link Kurallar → "KVKK aydınlatma metni linki" alanına girildi (rooming formu, teklif sayfası, tedarikçi portalı, anket altında görünür)
 - [ ] Otomatik güvenlik güncellemeleri açık; `docker compose` imajları ayda bir yeniden derleniyor
-- [ ] İzleme: `/api/ready` ve `/api/health/worker` için dış çalışma süresi izleme kurulu; `docker compose ps` worker `healthy`
+- [ ] İzleme: `scripts/health-check.sh` cron'da (5 dk), `ALERT_CMD` deneme iletisi yöneticiye ulaştı; dış çalışma süresi izleme kurulu; `docker compose ps` worker `healthy`
 - [ ] Yedek: `scripts/backup-docker.sh` cron'da, GPG şifreli, sunucu dışı kopya hook'u çalışıyor, ilk geri yükleme testi yapıldı
+- [ ] WAL / PITR: `archive_mode=on`, `scripts/pitr-backup.sh full` haftalık cron'da, `pitr-restore.sh` tatbikatı ve `backup-verify.sh` yapıldı (bölüm 6.2.4); S3 kullanılıyorsa `PITR_S3_CIPHER_PASS` sunucu dışında da saklı
 - [ ] Açılışta `docker compose logs api | grep WARNING` boş (AI_PROVIDER=mock / anahtarsız uyarısı yok)
 
 ---
@@ -589,8 +775,8 @@ Rehberi hazırlarken depoda bulunamayan veya teyit gerektiren noktalar. Öncelik
 | 3 | ~~K~~ **Kapandı** | ~~Compose birçok değişkeni konteynere geçirmiyor~~ | api ve worker `env_file: .env` ile **tüm** değişkenleri alır; `x-app-env` yalnız Docker'a özgü değerleri (DB adresi, `NODE_ENV`, `TZ`, `JWT_TTL`, `LOGIN_RATE_LIMIT` …) ezer; owner şifresi api / worker'da boşaltılır |
 | 4 | ~~K~~ **Kapandı** | ~~Saat dilimi (`TZ`)~~ | `TZ=Europe/Istanbul` `.env.example` ve compose'ta. Kodda doğrulandı: 08:30 / 18:00 özet yuvaları (`nextDigestSlot`), 15:45 TCMB (`fxAutoImportAfter`), sessiz saatler, 18:00 günlük özet acenta saat dilimiyle (`Intl`, `businessHours.timezone`) hesaplanır; günlük özetin "bugün" sınırı DB oturum saatinden acenta saatine düzeltildi |
 | 5 | ~~K~~ **Kapandı** | ~~Yedek betiği Docker içindeki veritabanına bağlanamıyor~~ | `scripts/backup-docker.sh` (`docker compose exec -T db pg_dump` → gzip → GPG → SHA-256 → saklama → sunucu dışı hook) + `scripts/restore-docker.sh`; cron satırı bölüm 6.2 |
-| 6 | O (kısmen) | ~~Aylık yedek 12 ay saklama, sunucu dışı kopya~~ kapandı (`BACKUP_MONTHLY_MONTHS`, `BACKUP_OFFSITE_CMD`). **WAL / PITR (RPO 15 dk)** için araç hâlâ yok (`docs/07` §14) | Pilotta RPO ≈ 24 saat. Pilot sonrası WAL arşivi veya yönetilen PostgreSQL |
-| 7 | O (kısmen) | Worker sağlık kontrolü **açıldı** (kalp atışı dosyası + compose healthcheck, `GET /api/health/worker`, `/api/ready → worker`); yedek hatası için `BACKUP_ON_FAILURE_CMD`. Disk doluluğu alarmı ve merkezi izleme hâlâ yok | Dış çalışma süresi izleme (`/api/ready`, `/api/health/worker`) kurun |
+| 6 | ~~O~~ **Kapandı** | ~~WAL / PITR (RPO 15 dk) için araç yok~~ | `db` imajında pgBackRest 2.60.1 (`docker/db/`): sürekli WAL arşivi, `archive_timeout=300` → **RPO ≤ 5 dk**; haftalık tam yedek `scripts/pitr-backup.sh`; yerel depo + isteğe bağlı şifreli S3 kopyası (`PITR_S3_*`, sırlar yalnız `.env`); PITR saklama 35 gün (döküm politikası aynen: 35 gün + 12 ay); `scripts/pitr-restore.sh` canlının **yanına** ayrı konteyner + volume (canlıyı reddeder), `--export`; haftalık `scripts/backup-verify.sh`. Bölüm 6.2.1–6.2.4. Sunucuda ilk deneme: madde 16 |
+| 7 | ~~O~~ **Kapandı** | ~~Disk doluluğu alarmı ve merkezi izleme yok~~ | `scripts/health-check.sh` (cron 5 dk): `/api/ready`, `/api/health/worker`, disk (veri volume'u + host yolları, eşikler `.env`), döküm yaşı, WAL arşiv hatası / gecikmesi, pgBackRest yedek yaşı, doğrulama yaşı, TLS bitişi; `ALERT_CMD` (`scripts/alert-send.sh` mail / ntfy / Telegram / Slack / webhook); durum dosyasıyla tekrar önleme (değişince + günde bir hatırlatma + düzelme). Yalnız acentanın kendi yöneticisine (kural 6). Bölüm 6.4. Dış çalışma süresi izleme yine önerilir |
 | 8 | ~~O~~ **Kapandı** | ~~`.env.example` varsayılanı `AI_PROVIDER=mock`~~ | Varsayılan `claude` ("mock yalnız geliştirme/test" notuyla); üretimde `mock` veya boş anahtar → API açılışta `WARNING` logu |
 | 9 | ~~O~~ **Kapandı** | ~~KVKK aydınlatma metni linki ayarı yok~~ | Kural `kvkkNoticeUrl` (Kurallar ekranı, yalnız yönetici, `https://` doğrulaması); rooming formu, müşteri teklif sayfası, tedarikçi portalı ve anket sayfası altında; boşsa "Aydınlatma metni talep üzerine iletilir". Metnin kendisi avukatla [Doğrulanmalı] |
 | 10 | O | `npm run vapid:generate` ve `fx:tcmb` betikleri API imajında `npm` ile çalışıyor mu (imajda yalnız API çalışma dosyaları var) | Çalışmazsa betikleri `docker compose run --rm api <komut>` biçiminde sarmak gerekir |
@@ -598,4 +784,5 @@ Rehberi hazırlarken depoda bulunamayan veya teyit gerektiren noktalar. Öncelik
 | 12 | D | Sunucu boyutu (CPU / RAM / disk) ölçüme dayanmıyor; sağlayıcı, bölge ve fiyat seçilmedi; AB / TR barındırma ve yurt dışı aktarım hukuki dayanağı | [Doğrulanmalı] — avukat (S-05, D-04) |
 | 13 | D | Tek sunucu = tek hata noktası; RTO ≤ 4 saat hedefi için ikinci sunucuda hazır kurulum betiği yok | Rehber bu belge + yedekten kurulum olarak kullanılabilir; kurtarma tatbikatı yapılmalı |
 | 14 | D | Apple Team ID ve Play SHA-256 parmak izi gerçek değil (yer tutucu); mağaza uygulaması pilot dışı | `docs/13` |
-| 15 | D | Docker log döndürme ayarı, imaj güncelleme politikası (taban imaj yamaları) ve sırların düzenli döndürülmesi tanımlı değil | Sysadmin runbook'una eklenmeli |
+| 15 | D | Docker log döndürme ayarı, imaj güncelleme politikası (taban imaj yamaları) ve sırların düzenli döndürülmesi tanımlı değil | Sysadmin runbook'una eklenmeli. `db` imajı artık sabit sürümlü (`16.16-alpine3.25`, pgBackRest 2.60.1): PostgreSQL küçük sürüm yamaları Dockerfile'da elle artırılır |
+| 16 | K (kurulum günü) | WAL / PITR ve alarmlar Docker'lı sunucuda **henüz çalıştırılmadı** (geliştirme ortamında Docker daemon yok; mantık yerel PostgreSQL 16 + gerçek pgBackRest ile doğrulandı, S3 deposu hiç denenmedi) | Bölüm 6.2.4 kontrol listesi: imaj derlemesi + pgBackRest sürümü, `archive_mode=on`, ilk tam yedek, S3 + şifreleme, `pitr-restore.sh` tatbikatı, `backup-verify.sh`, `ALERT_CMD` denemesi [Doğrulanmalı] |

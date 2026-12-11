@@ -69,6 +69,15 @@ Adres: `https://app.worldmiceclub.com`. Komutlar sunucuda, `deploy` kullanıcıs
    docker compose exec db psql -U postgres -d mice_restore -c "SELECT count(*) FROM projects"
    docker compose exec db psql -U postgres -c "DROP DATABASE mice_restore"
    ```
+9a. [ ] **WAL arşivi / zamana geri dönüş** (15 → 6.2.1–6.2.4; `.env`'e `PITR_*`, S3 kullanılıyorsa `PITR_S3_*` + `PITR_S3_CIPHER_PASS`)
+   ```bash
+   docker compose exec db psql -U postgres -c "SHOW archive_mode"      # on
+   scripts/pitr-backup.sh full && scripts/pitr-backup.sh --info        # status: ok (S3 varsa repo2 + cipher)
+   scripts/pitr-restore.sh '<5 dk önce, ör. 2026-12-11 14:30:00+03>' --volume mice_pitr_drill   # sayılar + süre deftere
+   scripts/pitr-restore.sh --cleanup --volume mice_pitr_drill
+   scripts/backup-verify.sh                                            # .verify-last-ok oluştu
+   ```
+   Kontrol listesinin tamamı: 15 → 6.2.4.
 10. [ ] Sağlık kontrolleri
     ```bash
     curl -s http://127.0.0.1:8080/api/ready          # 200
@@ -78,7 +87,16 @@ Adres: `https://app.worldmiceclub.com`. Komutlar sunucuda, `deploy` kullanıcıs
     docker compose ps worker                         # healthy
     docker compose logs api | grep WARNING           # boş olmalı
     ```
-11. [ ] Dış izleme (UptimeRobot vb.): `/api/ready` ve `/api/health/worker` her 1–5 dakikada (15 → 6.4)
+11. [ ] Alarm: `.env`'e `ALERT_CMD` (ör. `scripts/alert-send.sh mail` + `ALERT_MAIL_TO` = acentanın kendi yöneticisi) (15 → 6.4)
+    ```bash
+    scripts/alert-send.sh mail                    # deneme iletisi yöneticiye ulaştı mı
+    scripts/health-check.sh --print               # tüm satırlar OK
+    crontab -e     # ekle (bölüm 8'deki yedek satırının yanına):
+    # 20 3 * * 0   cd /opt/mice && scripts/pitr-backup.sh full >> /var/log/mice-pitr.log 2>&1
+    # 40 4 * * 1   cd /opt/mice && scripts/backup-verify.sh >> /var/log/mice-backup-verify.log 2>&1
+    # */5 * * * *  cd /opt/mice && scripts/health-check.sh >> /var/log/mice-health.log 2>&1
+    ```
+12. [ ] Dış izleme (UptimeRobot vb.): `/api/ready` ve `/api/health/worker` her 1–5 dakikada (15 → 6.4) — sunucu tamamen kapanırsa `health-check.sh` de çalışmaz
 
 ## C. İlk gün doğrulaması
 
@@ -92,6 +110,7 @@ Adres: `https://app.worldmiceclub.com`. Komutlar sunucuda, `deploy` kullanıcıs
 - [ ] Bir deneme talebi → proje açıldı → karar kutusunda kart göründü; onaylanınca kayıt oluştu
 - [ ] TCMB kuru geldi (Kurlar ekranı); gelmediyse elle girildi
 - [ ] İlk yedek `/var/backups/mice` altında (`.dump.gz.gpg` + `.sha256`) ve sunucu dışına kopyalandı
+- [ ] İlk pgBackRest tam yedeği var, `pg_stat_archiver.failed_count` artmıyor, PITR tatbikatı yapıldı; `crontab -l` dört satır
 - [ ] Ekibe [17 — İlk gün kullanıcı rehberi](17-ilk-gun-kullanici-rehberi.md) ve `docs/ornek-veri/` dosyaları verildi
 - [ ] Sürüm etiketi (`git rev-parse --short HEAD`) ve tüm sırların yeri deftere yazıldı
 
@@ -106,4 +125,4 @@ Adres: `https://app.worldmiceclub.com`. Komutlar sunucuda, `deploy` kullanıcıs
    Migration'lar yalnız ileri gider; şema değiştiyse kod tek başına geri alınmaz, yedekten geri yükleme gerekir.
 2. **Veri bozuldu:** `docker compose stop api worker web`; son sağlam yedeği **yanına** geri yükle (`scripts/restore-docker.sh … mice_restore`), doğrula, `DATABASE_URL`'i yeni veritabanına çevir. Canlı veritabanının üzerine yazma.
 3. **Pilot durdu:** ekip Excel / e-postaya döner; sistemdeki veri silinmez, salt okunur kalır.
-4. Beklenen veri kaybı en çok 24 saat (günlük yedek).
+4. Beklenen veri kaybı en çok ≈ 5 dakika (sürekli WAL arşivi); belirli bir ana dönmek: `scripts/pitr-restore.sh '<zaman>+03'` → `--export mice_pitr` → ad değiştirme (15 → 6.2.2). WAL arşivi çalışmıyorsa son çare günlük döküm (≤ 24 saat).

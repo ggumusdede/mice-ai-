@@ -27,7 +27,7 @@ dc() { (cd "$COMPOSE_DIR" && $COMPOSE "$@"); }
 if [ -f "$FILE.sha256" ]; then (cd "$(dirname "$FILE")" && sha256sum -c "$(basename "$FILE").sha256"); else echo "[restore] WARNING: no checksum file" >&2; fi
 
 TMP=""
-cleanup() { [ -n "$TMP" ] && rm -f "$TMP"; }
+cleanup() { [ -z "$TMP" ] || rm -f "$TMP"; }   # (no `[ -n ] &&`: a false last command would make the EXIT status 1)
 trap cleanup EXIT
 SRC="$FILE"
 if [[ "$FILE" == *.gpg ]]; then

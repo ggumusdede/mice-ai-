@@ -248,7 +248,8 @@ e-postayla Google / Microsoft girişi; bağlantı tek kullanımlık, 72 saat, ya
 
 | Servis | İmaj | Not |
 |---|---|---|
-| `db` | `postgres:16-alpine` | `pgdata` volume; dışarı açılmaz |
+| `db` | `docker/db/Dockerfile` → `postgres:16.16-alpine3.25` + pgBackRest 2.60.1 | `pgdata` volume; dışarı açılmaz; `PITR_ENABLED=1` → sürekli WAL arşivi (`archive_timeout=300`, RPO ≤ 5 dk), depo `pgbackrest` volume'u veya `PITR_REPO` |
+| `pitr` | aynı imaj, profil `pitr` | yalnız `scripts/pitr-restore.sh` / `backup-verify.sh`: zamana geri yüklenen kopya, ayrı volume (`PITR_RESTORE_VOLUME`), `archive_mode=off`, depo salt okunur, port yok |
 | `migrate` | `apps/api/Dockerfile` → `migrate` | **owner** bağlantısı (`MIGRATION_DATABASE_URL`), migration'lar + `ALTER ROLE mice_app PASSWORD` (`APP_DB_PASSWORD`) |
 | `api` | `apps/api/Dockerfile` → `serve` | Node 22 slim, `tsx`, root olmayan `node` kullanıcısı, salt okunur dosya sistemi, `HEALTHCHECK` → `/api/ready`, tini (sinyaller) |
 | `worker` | aynı imaj → `worker` | profil `worker`; SIGTERM'de mevcut turu bitirir; healthcheck `worker-health` (kalp atışı dosyası, `WORKER_STALE_SECONDS`) |
@@ -342,6 +343,26 @@ cd /opt/mice && scripts/backup-docker.sh [--dry-run | --list-expired]
 # cron: 15 2 * * * cd /opt/mice && scripts/backup-docker.sh >> /var/log/mice-backup.log 2>&1
 scripts/restore-docker.sh /var/backups/mice/mice-<UTC>.dump.gz.gpg mice_restore     # canlı 'mice' hedefini reddeder
 ```
+
+Sürekli WAL arşivi / zamana geri dönüş (pgBackRest, `db` imajında; ayrıntı: `docs/15` §6.2.1–6.2.4):
+
+```bash
+scripts/pitr-backup.sh full                    # ilk seferde depoyu açar (stanza-create) + check + tam yedek; --info, --dry-run
+scripts/pitr-restore.sh '2026-12-11 14:30:00+03' [--volume mice_pitr_restore] [--repo 2]   # veya: latest
+#  → canlının YANINA ayrı `pitr` konteyneri + yeni volume; canlı pgdata / depo volume'unu, offset'siz zamanı reddeder
+scripts/pitr-restore.sh --export mice_pitr     # geri yüklenen veriyi canlı kümede YENİ veritabanına kopyala
+scripts/pitr-restore.sh --cleanup              # pitr konteyneri + volume'u kaldır
+scripts/backup-verify.sh                       # haftalık: son döküm + PITR en son hal geçici kopyaya, satır sayıları
+scripts/health-check.sh [--print]              # 5 dk'da bir: ready, worker, disk, yedek yaşı, WAL arşivi, TLS → ALERT_CMD
+# cron:
+# 20 3 * * 0   cd /opt/mice && scripts/pitr-backup.sh full >> /var/log/mice-pitr.log 2>&1
+# 40 4 * * 1   cd /opt/mice && scripts/backup-verify.sh >> /var/log/mice-backup-verify.log 2>&1
+# */5 * * * *  cd /opt/mice && scripts/health-check.sh >> /var/log/mice-health.log 2>&1
+```
+
+Alarm (`ALERT_CMD=scripts/alert-send.sh mail|ntfy|telegram|slack|webhook`) yalnız acentanın kendi sistem yöneticisine gider
+(müşteri / tedarikçiye asla — değişmez kural 6); aynı sorun için günde bir hatırlatma, düzelince tek ileti. Yerel deneme (Docker
+gerekmez, `pgbackrest` paketi gerekir): `bash scripts/test/pitr-local.sh` (port 5544/5545).
 
 Docker dışı (yönetilen PostgreSQL / host'ta pg_dump):
 

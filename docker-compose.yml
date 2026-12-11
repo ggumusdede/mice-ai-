@@ -5,6 +5,8 @@
 #   docker compose run --rm migrate                  # re-run migrations manually
 #   docker compose run --rm bootstrap --agency "…" --admin-email … --admin-name "…"   # production: one agency + first admin
 #   docker compose run --rm api seed --reset         # demo data (NOT in production)
+#   scripts/pitr-backup.sh full                      # pgBackRest base backup (WAL archive / PITR, docs/15 §6.2)
+#   scripts/pitr-restore.sh '2026-12-11 14:30:00+03' # point-in-time copy in the `pitr` service NEXT TO the live db
 #
 # Runtime variables: api + worker read EVERY variable of .env (env_file) — OAuth / SSO / WhatsApp / SMS / IMAP / Web Push /
 # native push / rate limits / JWT_TTL / TZ … reach the containers without listing them here. The block below only overrides
@@ -70,16 +72,42 @@ x-app-env: &app-env
   WORKER_INTERVAL_MS: ${WORKER_INTERVAL_MS:-300000}
   WORKER_STALE_SECONDS: ${WORKER_STALE_SECONDS:-900}
 
+# pgBackRest (WAL archive / point-in-time recovery, docs/15 §6.2) — shared by `db` and the restore service `pitr`.
+# Off-site repository (repo2) only when PITR_S3_BUCKET is set; its credentials + cipher passphrase live ONLY in .env.
+x-pitr-env: &pitr-env
+  PITR_ENABLED: ${PITR_ENABLED:-1}
+  PITR_STANZA: mice
+  PITR_ARCHIVE_TIMEOUT: ${PITR_ARCHIVE_TIMEOUT:-300}
+  PITR_RETENTION_DAYS: ${PITR_RETENTION_DAYS:-35}
+  PITR_ARCHIVE_QUEUE_MAX: ${PITR_ARCHIVE_QUEUE_MAX:-4GiB}
+  PITR_S3_BUCKET: ${PITR_S3_BUCKET:-}
+  PITR_S3_ENDPOINT: ${PITR_S3_ENDPOINT:-}
+  PITR_S3_REGION: ${PITR_S3_REGION:-}
+  PITR_S3_PATH: ${PITR_S3_PATH:-/mice}
+  PITR_S3_URI_STYLE: ${PITR_S3_URI_STYLE:-host}
+  PITR_S3_PORT: ${PITR_S3_PORT:-}
+  PITR_S3_KEY: ${PITR_S3_KEY:-}
+  PITR_S3_KEY_SECRET: ${PITR_S3_KEY_SECRET:-}
+  PITR_S3_CIPHER_PASS: ${PITR_S3_CIPHER_PASS:-}
+
 services:
   db:
-    image: postgres:16-alpine
+    # postgres:16.16-alpine3.25 + pgBackRest 2.60.1 (docker/db/Dockerfile). With PITR_ENABLED=1 the entrypoint adds
+    # archive_mode=on, archive_command=pgbackrest archive-push, archive_timeout=PITR_ARCHIVE_TIMEOUT (300 s → RPO ≤ 5 min).
+    build: { context: docker/db }
+    image: mice-db:${IMAGE_TAG:-local}
     restart: unless-stopped
     environment:
+      <<: *pitr-env
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: mice
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # pgBackRest repository (base backups + WAL). Default: the named volume `pgbackrest`; PITR_REPO=/var/backups/mice-pitr
+      # puts it on a host path instead (another disk is better). Must NOT be inside the pgdata volume.
+      - ${PITR_REPO:-pgbackrest}:/var/lib/pgbackrest
+    stop_grace_period: 60s
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U postgres -d mice"]
       interval: 5s
@@ -176,5 +204,30 @@ services:
       api: { condition: service_healthy }
     security_opt: ["no-new-privileges:true"]
 
+  # point-in-time restore target (profile pitr, docs/15 §6.2) — driven by scripts/pitr-restore.sh / backup-verify.sh:
+  #   run --rm pitr pitr-restore '<YYYY-mm-dd HH:MM:SS+03>|latest'  → pgBackRest restore into the EMPTY volume
+  #   up -d pitr                                                     → starts that copy (archive_mode=off, recovery → promote)
+  # Its own volume (PITR_RESTORE_VOLUME, default mice_pitr_restore), the repository read-only, no published port; the live
+  # `db` service and its pgdata volume are never touched.
+  pitr:
+    image: mice-db:${IMAGE_TAG:-local}
+    profiles: [pitr]
+    restart: "no"
+    environment:
+      <<: *pitr-env
+      MICE_DB_MODE: restore
+    volumes:
+      - pitr_data:/var/lib/postgresql/data
+      - ${PITR_REPO:-pgbackrest}:/var/lib/pgbackrest:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 3s
+      retries: 360
+    stop_grace_period: 60s
+
 volumes:
   pgdata:
+  pgbackrest:
+  pitr_data:
+    name: ${PITR_RESTORE_VOLUME:-mice_pitr_restore}
