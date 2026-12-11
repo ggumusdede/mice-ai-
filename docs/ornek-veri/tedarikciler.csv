@@ -1,0 +1,16 @@
+﻿Tedarikçi adı;VKN;Şehir;Semt;Hizmet türleri;Statü;Segment;E-posta;Telefon;Yetkili;Kapasite (kişi);Oda sayısı;Ödeme koşulu
+Lale Park Otel;1000000001;İstanbul;Kadıköy;konaklama, salon;aday;4*;satis@lalepark.example.com;0216 555 01 01;Satış Müdürü;200;110;%30 ön ödeme
+Boğaz Manzara Otel;1000000002;İstanbul;Beşiktaş;konaklama, salon, yiyecek-içecek;aday;5*;grup@bogazmanzara.example.com;0212 555 01 02;Grup Satış;400;220;%25 ön ödeme
+Kızılırmak Kongre Merkezi;1000000003;Ankara;Çankaya;salon, teknik;aday;;info@kizilirmakkongre.example.com;0312 555 01 03;Etkinlik Koordinatörü;900;;
+Ege Mavi Resort;1000000004;İzmir;Çeşme;konaklama, aktivite;aday;5*;rezervasyon@egemavi.example.com;0232 555 01 04;Rezervasyon;600;300;%40 ön ödeme
+Akdeniz Güneş Otel;1000000005;Antalya;Lara;konaklama, yiyecek-içecek;aday;5*;satis@akdenizgunes.example.com;0242 555 01 05;Satış Müdürü;500;280;%30 ön ödeme
+Kapadokya Taş Konak;1000000006;Nevşehir;Ürgüp;konaklama;aday;Butik;konak@kapadokyatas.example.com;0384 555 01 06;Sahibi;60;24;Girişte ödeme
+Şehir Turizm Transfer;1000000007;İstanbul;Şişli;transfer;aday;;operasyon@sehirtransfer.example.com;0212 555 01 07;Operasyon;;;Fatura + 30 gün
+Ses ve Işık Teknik;1000000008;İstanbul;Ataşehir;teknik;aday;;teklif@sesisik.example.com;0216 555 01 08;Proje Müdürü;;;%50 ön ödeme
+Lezzet Durağı Catering;1000000009;İstanbul;Sarıyer;yiyecek-içecek;aday;;siparis@lezzetduragi.example.com;0212 555 01 09;Satış;;;Fatura + 15 gün
+Marmara Gezi Aktivite;1000000010;İstanbul;Üsküdar;aktivite, transfer;aday;;info@marmaragezi.example.com;0216 555 01 10;Rehber Koordinatörü;;;%30 ön ödeme
+Bursa Termal Otel;1000000011;Bursa;Osmangazi;konaklama, salon;aday;4*;satis@bursatermal.example.com;0224 555 01 11;Satış;350;170;%30 ön ödeme
+Trabzon Yayla Otel;1000000012;Trabzon;Ortahisar;konaklama;aday;3*;info@trabzonyayla.example.com;0462 555 01 12;Müdür;120;60;Girişte ödeme
+Lale Park Otel;1000000001;İstanbul;Kadıköy;konaklama, salon;aday;4*;satis@lalepark.example.com;0216 555 01 01;Satış Müdürü;200;110;%30 ön ödeme
+Boğaz Manzarası Otel A.Ş.;;İstanbul;Beşiktaş;konaklama;aday;5*;grup@bogazmanzara.example.com;0212 555 01 02;Grup Satış;;;
+Hatalı Örnek Tesis;;;;;aday;;hata@example.com;0212 555 01 99;;;;
