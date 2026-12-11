@@ -653,7 +653,11 @@ değişirse (disk %18 → %17) yeni ileti gitmez. `ALERT_CMD` başarısız olurs
 gönderici `scripts/alert-send.sh` (sırlar curl'e komut satırından değil stdin'den verilir):
 
 ```bash
-# .env — birini seçin (değerlerde '$' kullanmayın)
+# .env — ÜRÜN SAHİBİ KARARI (OPS-1, 11.12.2026): e-posta + WhatsApp, ikisi de denenir
+ALERT_CMD="scripts/alert-send.sh mail,whatsapp"
+ALERT_MAIL_TO=yonetici@worldmiceclub.com
+ALERT_WHATSAPP_TO=+90XXXXXXXXXX               # yöneticinin kendi numarası; WHATSAPP_PHONE_NUMBER_ID/TOKEN + critical_alert şablonu
+# diğer seçenekler (değerlerde '$' kullanmayın)
 ALERT_CMD=scripts/alert-send.sh mail          # API'nin SMTP_* ayarlarıyla; alıcı ALERT_MAIL_TO
 ALERT_MAIL_TO=sysadmin@worldmiceclub.com,yonetici@worldmiceclub.com
 ALERT_CMD=scripts/alert-send.sh ntfy          # telefona anlık bildirim (ntfy uygulaması)

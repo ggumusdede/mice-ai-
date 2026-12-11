@@ -222,3 +222,9 @@ Veritabanında zaten olan iki kişi / müşteri / tedarikçi kaydının yönetic
 
 **Bilinen sınırlar:** birleşmiş tedarikçi kimliğiyle API üzerinden yeni proje / RFQ açılması engellenmez (arayüz seçicilerde yok;
 talep alımı yalnız müşteriyi kalan kayda çözer); karşılaştırma ekranı müşteri ve kişide iki kaydı çözer (erişim kaydına yazılır).
+
+## Ürün sahibi kararı — sunucu uyarı kanalı (11.12.2026)
+
+| Kod | Konu | Karar |
+|---|---|---|
+| OPS-1 | Sunucu sorun uyarıları (sistem durdu, disk doldu, yedek alınamadı) | **E-posta + WhatsApp**, yalnız acentanın kendi yöneticisine (`ALERT_MAIL_TO`, `ALERT_WHATSAPP_TO`); müşteri/tedarikçiye asla gitmez, kişisel veri içermez. `ALERT_CMD="scripts/alert-send.sh mail,whatsapp"`: iki kanal da denenir, biri başarılıysa uyarı iletilmiş sayılır. WhatsApp, kritik bildirim yedeğiyle aynı Meta onaylı `critical_alert` şablonunu kullanır (ana çatı 6 sistem bildirimi istisnası, 05.12.2026). Meta hesabı açılana kadar yalnız e-posta gider. |

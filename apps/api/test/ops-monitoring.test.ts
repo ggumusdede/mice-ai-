@@ -215,6 +215,20 @@ describe('alert-send.sh (dry run)', () => {
     expect(body).toMatchObject({ level: 'CRIT', kind: 'alert', subject: '[MICE pilot] CRIT: disk_pgdata=CRIT' });
     expect(sh('scripts/alert-send.sh', ['sms'], env).status).toBe(2);
   });
+
+  it('whatsapp: critical_alert template to the admin number only, no personal data; mail,whatsapp succeeds if one channel works', () => {
+    const wa = { ...env, ALERT_WHATSAPP_TO: '+905321112233', WHATSAPP_PHONE_NUMBER_ID: '123', WHATSAPP_TOKEN: 'tok', ALERT_SUBJECT: '[MICE] CRIT disk 95%' };
+    const r = sh('scripts/alert-send.sh', ['whatsapp'], wa);
+    expect(r.status).toBe(0);
+    expect(r.stdout).toContain('graph.facebook.com/v21.0/123/messages');
+    const body = JSON.parse(r.stdout.split('\n').find((l) => l.startsWith('ARG {'))!.slice(4));
+    expect(body).toMatchObject({ to: '905321112233', type: 'template', template: { name: 'critical_alert' } });
+    expect(body.template.components[0].parameters[1].text).toBe('[MICE] CRIT disk 95%');
+    expect(sh('scripts/alert-send.sh', ['whatsapp'], { ...env, WHATSAPP_PHONE_NUMBER_ID: '1', WHATSAPP_TOKEN: 't' }).status).toBe(2); // no ALERT_WHATSAPP_TO
+    // mail not configured, WhatsApp configured → still delivered (exit 0); neither configured → exit 2
+    expect(sh('scripts/alert-send.sh', ['mail,whatsapp'], wa).status).toBe(0);
+    expect(sh('scripts/alert-send.sh', ['mail,whatsapp'], env).status).toBe(2);
+  });
 });
 
 describe('db image: pgBackRest config generator + entrypoint', () => {

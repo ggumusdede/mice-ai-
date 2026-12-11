@@ -9,6 +9,12 @@
 #   ALERT_CMD=scripts/alert-send.sh slack       Slack incoming webhook ALERT_SLACK_WEBHOOK_URL
 #   ALERT_CMD=scripts/alert-send.sh telegram    bot ALERT_TELEGRAM_BOT_TOKEN → chat ALERT_TELEGRAM_CHAT_ID (the admin's chat)
 #   ALERT_CMD=scripts/alert-send.sh webhook     JSON {level,kind,subject,body,host} to ALERT_WEBHOOK_URL (any monitor)
+#   ALERT_CMD=scripts/alert-send.sh whatsapp    WhatsApp Cloud API template WHATSAPP_TEMPLATE_CRITICAL_ALERT (the same Meta-approved
+#                                               template as the critical-notice fallback, owner decision 05.12.2026) from
+#                                               WHATSAPP_PHONE_NUMBER_ID / WHATSAPP_TOKEN to ALERT_WHATSAPP_TO (the admin's own
+#                                               number(s), E.164, comma-separated)
+#   ALERT_CMD="scripts/alert-send.sh mail,whatsapp"   several channels; every one is tried, exit 0 if at least one succeeded
+#                                               (owner decision 11.12.2026: ops alerts by e-mail + WhatsApp)
 #
 # Reads ALERT_SUBJECT / ALERT_BODY / ALERT_LEVEL / ALERT_KIND (set by health-check.sh; defaults for a manual test:
 #   scripts/alert-send.sh mail   → "[MICE] test alert"). Secrets (SMTP password, bot token, webhook URL) are handed to curl
@@ -17,9 +23,18 @@
 set -euo pipefail
 # shellcheck source=scripts/lib/ops-common.sh
 . "$(dirname "$0")/lib/ops-common.sh"
-ops_load_env 'ALERT_[A-Z_]+|SMTP_HOST|SMTP_PORT|SMTP_SECURE|SMTP_USER|SMTP_PASS|SMTP_ENVELOPE_FROM'
+ops_load_env 'ALERT_[A-Z_]+|WHATSAPP_PHONE_NUMBER_ID|WHATSAPP_TOKEN|WHATSAPP_API_VERSION|WHATSAPP_TEMPLATE_CRITICAL_ALERT|WHATSAPP_TEMPLATE_CRITICAL_ALERT_LANGUAGE|WHATSAPP_TEMPLATE_LANGUAGE|PUBLIC_BASE_URL|SMTP_HOST|SMTP_PORT|SMTP_SECURE|SMTP_USER|SMTP_PASS|SMTP_ENVELOPE_FROM'
 
 CHANNEL="${1:-}"
+# several channels: run each, succeed if any succeeded (a dead SMTP must not swallow the WhatsApp alert and vice versa)
+if [[ "$CHANNEL" == *,* ]]; then
+  ok=0; IFS=',' read -r -a chans <<<"$CHANNEL"
+  for c in "${chans[@]}"; do c="${c// /}"; [ -n "$c" ] || continue
+    if "$0" "$c"; then ok=1; else echo "alert-send: channel $c failed" >&2; fi
+  done
+  [ "$ok" = 1 ] || exit 2
+  exit 0
+fi
 SUBJECT="${ALERT_SUBJECT:-[MICE] test alert}"
 BODY="${ALERT_BODY:-Test message from scripts/alert-send.sh ($(hostname 2>/dev/null || echo server)).}"
 LEVEL="${ALERT_LEVEL:-WARN}"
@@ -85,5 +100,20 @@ case "$CHANNEL" in
     [ -n "${ALERT_WEBHOOK_URL:-}" ] || die "ALERT_WEBHOOK_URL is required"
     send "url = $(kq "$ALERT_WEBHOOK_URL")" -H 'Content-Type: application/json' --data-binary \
       "{\"level\":$(json_str "$LEVEL"),\"kind\":$(json_str "$KIND"),\"subject\":$(json_str "$SUBJECT"),\"body\":$(json_str "$BODY"),\"host\":$(json_str "$(hostname 2>/dev/null || echo server)")}" ;;
-  *) die "usage: alert-send.sh mail|ntfy|slack|telegram|webhook" ;;
+  whatsapp)
+    [ -n "${ALERT_WHATSAPP_TO:-}" ] || die "ALERT_WHATSAPP_TO is required (the agency admin's own number, E.164)"
+    if [ -z "${WHATSAPP_PHONE_NUMBER_ID:-}" ] || [ -z "${WHATSAPP_TOKEN:-}" ]; then die "WHATSAPP_PHONE_NUMBER_ID and WHATSAPP_TOKEN are required"; fi
+    tpl="${WHATSAPP_TEMPLATE_CRITICAL_ALERT:-critical_alert}"
+    lang="${WHATSAPP_TEMPLATE_CRITICAL_ALERT_LANGUAGE:-${WHATSAPP_TEMPLATE_LANGUAGE:-tr}}"
+    # template critical_alert: {{1}} count, {{2}} title, {{3}} link — no personal data, only the server status line
+    title="${SUBJECT:0:60}"
+    link="${PUBLIC_BASE_URL:-https://app.worldmiceclub.com}/"
+    rc=0; IFS=',' read -r -a nums <<<"$ALERT_WHATSAPP_TO"
+    for n in "${nums[@]}"; do n="${n// /}"; n="${n#+}"; [ -n "$n" ] || continue
+      payload="{\"messaging_product\":\"whatsapp\",\"to\":$(json_str "$n"),\"type\":\"template\",\"template\":{\"name\":$(json_str "$tpl"),\"language\":{\"code\":$(json_str "$lang")},\"components\":[{\"type\":\"body\",\"parameters\":[{\"type\":\"text\",\"text\":\"1\"},{\"type\":\"text\",\"text\":$(json_str "$title")},{\"type\":\"text\",\"text\":$(json_str "$link")}]}]}}"
+      send "url = $(kq "https://graph.facebook.com/${WHATSAPP_API_VERSION:-v21.0}/${WHATSAPP_PHONE_NUMBER_ID}/messages")"$'\n'"header = $(kq "Authorization: Bearer ${WHATSAPP_TOKEN}")" \
+        -H 'Content-Type: application/json' --data-binary "$payload" || rc=$?
+    done
+    [ "$rc" = 0 ] || exit "$rc" ;;
+  *) die "usage: alert-send.sh mail|whatsapp|ntfy|slack|telegram|webhook (or a comma list, e.g. mail,whatsapp)" ;;
 esac
