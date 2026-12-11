@@ -5,7 +5,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import pg from 'pg';
 import { aiAuthorityOf } from '@mice/shared';
-import { APP_URL, REQUEST_TEXT, appSql, client, clock, closeApp, login, makeApp, newTenant, ownerSql, resetClock, type Client, type TestApp } from './helpers.js';
+import { APP_URL, REQUEST_TEXT, appSql, quotableProject, client, clock, closeApp, login, makeApp, newTenant, ownerSql, resetClock, type Client, type TestApp } from './helpers.js';
 import { signWebhook } from '../src/services/inbound/normalize.js';
 import { CONTACT_PGP_OPTS, blindTokens, customerDataKeys } from '../src/lib/crypto.js';
 
@@ -183,6 +183,18 @@ describe('supplier merge: sensitive fields, marker, lists, undo', () => {
     const again = await admin.post('/api/merge', { kind: 'supplier', survivorId: b, mergedId: a, choices: { iban: 'survivor' } });
     expect(again.status).toBe(409);
     expect(again.body.error.code).toBe('ALREADY_MERGED');
+  });
+
+  it('a merged supplier cannot be used for new work even through the API / DB (MI007 → 409 RECORD_MERGED)', async () => {
+    const q = await quotableProject(admin, t);
+    const si = await ownerSql(`SELECT id FROM service_items WHERE tenant_id = $1 AND project_id = $2 LIMIT 1`, [t.tenantId, q.projectId]);
+    expect(si).toHaveLength(1);
+    await expect(appSql(t.tenantId, 'INSERT INTO rfqs (tenant_id, project_id, service_item_id, supplier_id) VALUES (app_tenant_id(), $1, $2, $3)', [q.projectId, si[0].id, b]))
+      .rejects.toThrow(/birleştirilmiş/);
+    const viaApi = await admin.post(`/api/items/${si[0].id}/rfqs`, { supplierIds: [b] });
+    expect(viaApi.status).toBeGreaterThanOrEqual(400);
+    // an active supplier still works
+    await appSql(t.tenantId, 'INSERT INTO rfqs (tenant_id, project_id, service_item_id, supplier_id) VALUES (app_tenant_id(), $1, $2, $3)', [q.projectId, si[0].id, a]);
   });
 
   it('undo (nothing repointed): back to active, the audit stays, second undo refused', async () => {

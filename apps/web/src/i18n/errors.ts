@@ -276,6 +276,7 @@ export const EN_ERROR_MESSAGES: Record<string, string> = {
   WEBAUTHN_UNKNOWN_CREDENTIAL: 'This device is not registered.',
   // record merge (v0.6 K-2) — added by the L-2 coverage guard
   ALREADY_MERGED: 'This record has already been merged.',
+  RECORD_MERGED: 'This record has been merged into another one; please choose the remaining record.',
   INVALID_MERGE_CHOICE: 'Invalid merge choice.',
   MERGE_ALREADY_UNDONE: 'This merge has already been undone.',
   MERGE_REQUIRED_FIELD: 'A required field is missing for the merge.',

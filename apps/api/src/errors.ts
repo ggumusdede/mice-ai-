@@ -24,6 +24,7 @@ const PG_ERRORS: Record<string, { status: number; code: string; message?: string
   MI004: { status: 409, code: 'OFFER_IMMUTABLE' },
   MI005: { status: 409, code: 'QUOTE_NOT_APPROVED' },
   MI006: { status: 403, code: 'FORBIDDEN_FOR_ACTOR' },
+  MI007: { status: 409, code: 'RECORD_MERGED' },
   // v0.5 §20.13: write attempted inside the accountant's READ ONLY transaction
   '25006': { status: 403, code: 'ACCOUNTANT_READ_ONLY', message: 'Mali müşavir rolü salt okumadır; değişiklik yapamaz' },
   '42501': { status: 403, code: 'DB_PERMISSION_DENIED', message: 'Bu kayıt için yetkiniz yok' },
