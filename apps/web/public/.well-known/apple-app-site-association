@@ -1,0 +1,22 @@
+{
+  "applinks": {
+    "details": [
+      {
+        "appIDs": ["TEAMID1234.com.worldmiceclub.app"],
+        "components": [
+          { "/": "/q/*", "comment": "müşteri teklif linki" },
+          { "/": "/s/rfq/*", "comment": "tedarikçi RFQ linki" },
+          { "/": "/r/*", "comment": "rooming linki" },
+          { "/": "/e/*", "comment": "saha ekstrası onay linki" },
+          { "/": "/survey/*", "comment": "anket linki" },
+          { "/": "/projeler/*" },
+          { "/": "/devir/*" },
+          { "/": "/api/*", "exclude": true }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": ["TEAMID1234.com.worldmiceclub.app"]
+  }
+}

@@ -1,0 +1,70 @@
+apply plugin: 'com.android.application'
+
+// M-1 (docs/13-mobil-uygulama.md): version + app-link host + release signing come from Gradle properties / env, never the repo.
+def prop = { String k, String dflt -> (project.findProperty(k) ?: System.getenv(k) ?: dflt).toString() }
+
+android {
+    namespace = "com.worldmiceclub.app"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "com.worldmiceclub.app"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode prop('MICE_VERSION_CODE', '1').toInteger()
+        versionName prop('MICE_VERSION_NAME', '0.5.0')
+        // Android App Links host (assetlinks.json is served by apps/web from /.well-known/) — [Ürün kararı] final domain
+        manifestPlaceholders = [appLinkHost: prop('MICE_APP_LINK_HOST', 'app.worldmiceclub.com')]
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    signingConfigs {
+        release {
+            if (prop('MICE_KEYSTORE_PATH', '')) {
+                storeFile file(prop('MICE_KEYSTORE_PATH', ''))
+                storePassword prop('MICE_KEYSTORE_PASSWORD', '')
+                keyAlias prop('MICE_KEY_ALIAS', 'upload')
+                keyPassword prop('MICE_KEY_PASSWORD', '')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (prop('MICE_KEYSTORE_PATH', '')) signingConfig signingConfigs.release
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
