@@ -20,6 +20,8 @@ export default defineConfig(({ mode }) => {
       },
     },
     preview: {
+      // Codespaces / review hosts (VITE_ALLOWED_HOSTS=".app.github.dev,…"); unset = Vite's default (localhost only)
+      ...(process.env.VITE_ALLOWED_HOSTS ? { allowedHosts: process.env.VITE_ALLOWED_HOSTS.split(',').map((h) => h.trim()).filter(Boolean) } : {}),
       proxy: {
         '/api': { target: API, changeOrigin: true },
       },

@@ -14,6 +14,21 @@ insan onayından (karar kutusu, gerektiğinde Face ID) geçer.
 > append-only audit, no deletes, and automatic staleness of documents when their data changes. Monorepo: shared contract +
 > pure domain rules + AI service + Fastify API + React/Vite PWA. Quick start below; demo logins `admin@demo.test` … / `demo1234`.
 
+
+## Canlı demo — GitHub Codespaces (tarayıcıdan, kurulum yok)
+
+[![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/ggumusdede/mice-ai-?ref=claude/ultracode-software-dev-zji961)
+
+1. Yukarıdaki düğmeye tıklayın (GitHub hesabınızla) → **Create codespace**.
+2. İlk açılış ~5–8 dk sürer (paket kurulumu, veritabanı, demo verisi, web derlemesi; `.devcontainer/setup.sh`). Sonraki açılışlar ~1 dk.
+3. Hazır olunca 4173 numaralı port tarayıcıda kendiliğinden açılır (açılmazsa alttaki **Ports** sekmesi → 4173 → 🌐).
+   Adres `https://<codespace-adı>-4173.app.github.dev` biçimindedir ve **yalnız sizin GitHub hesabınızla** açılır (özel).
+4. Giriş: `admin@demo.test` / `demo1234` (diğerleri: `clerk@`, `ops@`, `field@`, `finance@demo.test`, aynı şifre).
+
+Yalnız inceleme içindir: yapay zekâ taklit (mock), sabit demo anahtarları, demo verisi. Kullanmadığınızda codespace'i
+durdurun (GitHub → Codespaces → Stop); ücretsiz kota kişisel hesaplarda aylık sınırlıdır. Kayıtlar `.devcontainer/logs/`.
+Veriyi sıfırlamak: terminalde `bash .devcontainer/setup.sh && bash .devcontainer/start.sh`.
+
 ## İçindekiler
 
 - [Sistem özeti (PRD v0.4)](#sistem-özeti-prd-v04)

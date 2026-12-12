@@ -31,3 +31,4 @@ apps/mobile/android/.idea/
 *.mobileprovision
 google-services.json
 GoogleService-Info.plist
+.devcontainer/logs/
