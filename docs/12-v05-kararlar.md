@@ -236,3 +236,12 @@ talep alımı yalnız müşteriyi kalan kayda çözer); karşılaştırma ekran�
 | T-1 (Ç-1) | Yolcuya giden durum mesajları | **Bağlantıda görsün**: yolcu durumu kendi seyahat bağlantısında canlı görür (gönderme yok); tek bildirim acentanın "Kes ve yolcuya gönder" onayına dahil. Ana çatı 6 değişmez |
 | T-2 (Ç-2) | Politika içi bilet kesimi | **Her bilet tek dokunuş + Face ID**; birden fazla bilet toplu kartla. Otomatik kesim yok. Ana çatı 5 değişmez |
 | T-3 (Ç-3) | Müşteri tarafı kullanıcı | **Hafif "müşteri onaycısı" rolü**: yalnız kendi şirketinin seyahat taleplerini görür/onaylar; acentanın kiracısı içinde, RLS ile (eklemeli) |
+
+## Ürün sahibi kararları — çalışma düzeni ve altyapı (27.12.2026)
+
+| Kod | Konu | Karar |
+|---|---|---|
+| W-1 | Ana kod | **Başka bir depo var** (Railway test ortamı ve imzalı iOS uygulaması oradan; roadmap 19–20). Bu depo (`ggumusdede/mice-ai-`) ile ayrışma riski var → tek depoda birleştirme planı gerekir [Doğrulanmalı: depo adı, hangisi esas] |
+| W-2 | Kalıcı hosting (roadmap 33) | **Kendi sunucumuz**: tek VPS + Docker Compose (`docs/15`, `docs/16`; pgBackRest + sağlık kontrolü doğrudan çalışır) |
+| W-3 | AI model seçimi (roadmap 24) | **Denge**: günlük işlerde (taslak, talep çıkarma) hızlı/ucuz model, teklif okuma ve karar özetlerinde güçlü model; görev başına `rules` tablosundan ayarlanır |
+| W-4 | Ekip düzeni | **Ayrı dallar + Pull Request**: her geliştirici kendi dalında; ana dala birleştirme PR + otomatik testlerle |

@@ -37,6 +37,12 @@ Testler (son tam çalıştırma): domain 379, ai 113, web 84, api 382 (+12 ops),
 | Mevcut koddaki teknik adlar | `@mice/*` paket adları, `mice_app` DB rolü, `WEBAUTHN_RP_NAME` varsayılanı ("MICE AI Operations OS") **kodda** duruyor; dokümanlar WMC'ye güncellendi. Kod içi ad değişikliği ayrı iş (karar: yapılsın mı?) |
 | `[Ürün kararı]` / `[Doğrulanmalı]` işaretli maddeler | `docs/12`, `docs/14`, `docs/09` içinde; avukat / mali müşavir teyidi bekleyenler |
 
+## 3a. Çalışma düzeni kararları (27.12.2026, `docs/12` W-1…W-4)
+- **W-1:** Railway ve imzalı iOS **başka bir depoda**; bu depoyla birleştirme planı gerekiyor (depo adı ve hangisinin esas olduğu bekleniyor).
+- **W-2:** Kalıcı hosting kendi VPS'imiz + Docker Compose.
+- **W-3:** AI modeli "denge": görev başına hızlı/güçlü model, `rules` tablosundan.
+- **W-4:** Ayrı dallar + PR; ana dala doğrudan gönderim yok.
+
 ## 4. Bilinen eksik veriler / dış bağımlılıklar
 - **Kalıcı hosting + DNS** (`app.worldmiceclub.com`): yok. Pilotun tek engeli. Kurulum `docs/16` ile ~1 gün.
 - **Anthropic API anahtarı**: yok; her yerde `AI_PROVIDER=mock` çalışıyor.
