@@ -2,7 +2,7 @@
 
 > Gerçek bir yazışmadan anonimleştirildi. Kişi, şirket ve marka adları, telefon ve adresler çıkarıldı; roller ve süreler korundu.
 > Amaç: aynı işi **insan emeğini sıfıra yakın** indirerek yapan akışı tasarlamak ve ana çatıyla (CLAUDE.md) nerede çeliştiğini
-> ürün sahibine sormak. Durum: **tasarım + karar bekliyor** (kod yazılmadı).
+> ürün sahibine sormak. Durum: **tasarım onaylandı** (Ç-1 A, Ç-2 A, Ç-3 A — docs/12 T-1…T-3); Faz A kodu henüz yazılmadı.
 
 ## 1. Ne oldu? (zaman çizelgesi)
 

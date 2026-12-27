@@ -228,3 +228,11 @@ talep alımı yalnız müşteriyi kalan kayda çözer); karşılaştırma ekran�
 | Kod | Konu | Karar |
 |---|---|---|
 | OPS-1 | Sunucu sorun uyarıları (sistem durdu, disk doldu, yedek alınamadı) | **E-posta + WhatsApp**, yalnız acentanın kendi yöneticisine (`ALERT_MAIL_TO`, `ALERT_WHATSAPP_TO`); müşteri/tedarikçiye asla gitmez, kişisel veri içermez. `ALERT_CMD="scripts/alert-send.sh mail,whatsapp"`: iki kanal da denenir, biri başarılıysa uyarı iletilmiş sayılır. WhatsApp, kritik bildirim yedeğiyle aynı Meta onaylı `critical_alert` şablonunu kullanır (ana çatı 6 sistem bildirimi istisnası, 05.12.2026). Meta hesabı açılana kadar yalnız e-posta gider. |
+
+## Ürün sahibi kararları — kurumsal bilet talebi akışı (vaka: docs/18)
+
+| Kod | Konu | Karar |
+|---|---|---|
+| T-1 (Ç-1) | Yolcuya giden durum mesajları | **Bağlantıda görsün**: yolcu durumu kendi seyahat bağlantısında canlı görür (gönderme yok); tek bildirim acentanın "Kes ve yolcuya gönder" onayına dahil. Ana çatı 6 değişmez |
+| T-2 (Ç-2) | Politika içi bilet kesimi | **Her bilet tek dokunuş + Face ID**; birden fazla bilet toplu kartla. Otomatik kesim yok. Ana çatı 5 değişmez |
+| T-3 (Ç-3) | Müşteri tarafı kullanıcı | **Hafif "müşteri onaycısı" rolü**: yalnız kendi şirketinin seyahat taleplerini görür/onaylar; acentanın kiracısı içinde, RLS ile (eklemeli) |
