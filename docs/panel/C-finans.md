@@ -1,6 +1,6 @@
 # Komite C — Finans: müzakere tutanağı ve kararlar
 
-> Kapsam: MICE AI Operations OS, PRD v0.4 (özellikle §7 Adım 7–8, §17 md. 3, 4, 8) ve BRIEF.md'deki "bugün olanlar / olmayanlar".
+> Kapsam: World MICE Club (WMC), PRD v0.4 (özellikle §7 Adım 7–8, §17 md. 3, 4, 8) ve BRIEF.md'deki "bugün olanlar / olmayanlar".
 > Odak hedefler: **10** (hesap hatası, kârlılık, gelir-gider kontrolü), **2** (hata azaltma), **6** (kontrol kişide değil sistemde), **7** (kurum hafızası).
 > Not: Vergi/hukuk ifadeleri komite üyelerinin saha deneyimine dayanır; mevzuat sık değiştiği için `[Doğrulanmalı]` işaretli her madde,
 > ürüne kural olarak girmeden önce bir SMMM/YMM ve gerekirse özelge ile teyit edilmelidir. Tüm örnek kurlar (ör. 1 EUR = 45,00 TL) **temsilîdir**.

@@ -1,4 +1,4 @@
-# @mice/api — MICE AI Operations OS backend
+# @mice/api — World MICE Club (WMC) backend
 
 Fastify 5 + PostgreSQL 16 (`pg`), zod, JWT, WebAuthn (Face ID step-up), pdfkit, exceljs.
 AI is always obtained through `createAiService()` from `@mice/ai` (mock without `ANTHROPIC_API_KEY` or with `AI_PROVIDER=mock`).

@@ -1,6 +1,6 @@
 # 11 — Uzman paneli: genel kurul, kararlar ve v0.5 kapsam önerisi
 
-> Konu: MICE AI Operations OS (PRD v0.4 uygulaması) — altı uzman komitesinin (Ticari, Tedarik, Finans, Operasyon,
+> Konu: World MICE Club (WMC) (PRD v0.4 uygulaması) — altı uzman komitesinin (Ticari, Tedarik, Finans, Operasyon,
 > Yönetim–İnsan, Ürün–SaaS) raporlarının genel kurulda birleştirilmesi; ürün sahibinin 10 hedefine ve **tüm acentalara
 > satılabilirliğe** göre önceliklendirme; PRD v0.5 için gerçekçi kapsam.
 > Kaynaklar: [ortak brifing](panel/BRIEF.md), altı komite raporu ([Ek](#ek-komite-raporları)), `CLAUDE.md` ana çatı (1–9),

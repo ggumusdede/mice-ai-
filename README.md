@@ -1,4 +1,4 @@
-# MICE AI Operations OS
+# World MICE Club (WMC)
 
 Kurumsal toplantı, kongre, teşvik gezisi ve etkinlik (MICE) organize eden butik seyahat acentaları için **yapay zekâ destekli
 operasyon sistemi** — PRD v0.4'ün çalışan uygulaması. Talep gelir → hizmet kalemleri belirlenir → tedarikçi teklifleri toplanır
@@ -6,7 +6,7 @@ operasyon sistemi** — PRD v0.4'ün çalışan uygulaması. Talep gelir → hiz
 kaydına** bağlıdır; belgeler veriden üretilir, yapay zekâ taslak hazırlar, para / taahhüt / dış iletişim içeren her adım
 insan onayından (karar kutusu, gerektiğinde Face ID) geçer.
 
-> **English summary.** MICE AI Operations OS is an AI-assisted operations system for MICE travel agencies (PRD v0.4).
+> **English summary.** World MICE Club (WMC) is an AI-assisted operations system for MICE travel agencies (PRD v0.4).
 > One project record carries a request from intake through supplier RFQs, offer comparison, a validated customer quote,
 > contracts, on-site operations, finance (invoices, payment approvals, bank matching, Mikro export) and closing/learning.
 > AI (Claude, or a deterministic mock) only drafts and suggests; every money, contract or outbound step is a human decision

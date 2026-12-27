@@ -1,6 +1,6 @@
 # Komite E — Yönetim, İnsan ve Kültür
 
-> MICE AI Operations OS, PRD v0.4 değerlendirmesi ve v0.5 önerileri.
+> World MICE Club (WMC), PRD v0.4 değerlendirmesi ve v0.5 önerileri.
 > Kaynak: panel/BRIEF.md, PRD v0.4 §4, §15, §16 (ve §17.1, §17.10). Kod okunmadı.
 > Odak hedefler: **6** (kontrol kişilere değil sisteme bağlı olsun), **7** (çalışan ayrılınca kurum hafızası kalsın), **1** (takip kolay olsun), **2** (hata en aza insin). Bunlara ek olarak işin insan tarafı.
 

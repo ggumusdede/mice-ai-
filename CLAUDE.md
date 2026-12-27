@@ -1,6 +1,6 @@
-# MICE AI Operations OS — çalışma kuralları (Claude / geliştirici ajanlar için)
+# World MICE Club (WMC) — çalışma kuralları (Claude / geliştirici ajanlar için)
 
-Bu repo, ürün sahibinin PRD'sine (World MICE Club / MICE_AI_Operations_OS, şu an **v0.5** — `docs/prd/PRD-v0.5.md`) göre geliştirilir.
+Bu repo, ürün sahibinin PRD'sine (ürün adı **World MICE Club**, kısa adı **WMC**; eski çalışma adı "MICE AI Operations OS" kullanılmaz; PRD şu an **v0.5** — `docs/prd/PRD-v0.5.md`) göre geliştirilir.
 PRD v0.5'te Bölüm 20–23 ve Bölüm 21 "Nihai karar" sütunu, eski bölümlerle ve `docs/12` ile çelişkide önceliklidir. Yeni PRD sürümleri (v0.5, v0.6 …)
 geldikçe geliştirme bu sürümlere göre devam eder.
 

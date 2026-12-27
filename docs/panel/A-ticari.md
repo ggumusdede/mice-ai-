@@ -1,6 +1,6 @@
 # Komite A — TİCARİ (satış, pazarlama, müşteri, gelir)
 
-Konu: MICE AI Operations OS (PRD v0.4 uygulaması) — ticari açıdan değerlendirme ve v0.5 önerileri
+Konu: World MICE Club (WMC) (PRD v0.4 uygulaması) — ticari açıdan değerlendirme ve v0.5 önerileri
 Kaynak: BRIEF.md (zorunlu), PRD v0.4 §7 Adım 3–4, §9, §12–14 (ilgili bölümler)
 Not: Kişiler kurgusaldır; anekdotlar sektördeki tipik durumları temsil eder.
 

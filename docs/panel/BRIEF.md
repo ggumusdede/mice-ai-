@@ -1,4 +1,4 @@
-# Uzman paneli — ortak brifing (MICE AI Operations OS)
+# Uzman paneli — ortak brifing (World MICE Club (WMC))
 
 ## Ürün
 Kurumsal toplantı, kongre, teşvik gezisi ve etkinlik (MICE) organize eden acentalar için yapay zekâ destekli operasyon sistemi.
