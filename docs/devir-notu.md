@@ -6,7 +6,7 @@
 
 ## 1. Önce okunacaklar (sırayla)
 1. `CLAUDE.md` — **ana çatı** (9 değişmez kural). Çelişen her istek ürün sahibine sorulur; eklemeli değişiklik serbest.
-2. `docs/wmc-roadmap.md` — 42 maddelik roadmap (madde başlıkları henüz yazılmadı, bkz. §4).
+2. `docs/wmc-roadmap.md` — 42 maddelik roadmap (başlık + durum, ürün sahibinin listesiyle aynen).
 3. `docs/12-v05-kararlar.md` — ürün sahibinin bütün kararları (S-01…S-26, D, M, L, B, F, P, V5-Q, K-1, OPS-1, T-1…T-3).
 4. `docs/prd/PRD-v0.5.md` — geçerli PRD (§20–23 önceliklidir).
 5. `docs/README.md` "Uygulama durumu" tablosu — özellik bazında ayrıntılı durum.
@@ -17,11 +17,9 @@
 |---|---|
 | 1–21 | ✅ Tamamlandı |
 | 22–27 | 🔄 Devam ediyor |
-| 28–41 | ⏳ Kalan |
-| 42 | ⏳ Canlı lansman |
+| 28–42 | ⏳ Kalan (42 = canlı lansman) |
 
-Madde bazında eşleştirme yapılamadı: 42 maddenin metni bu oturuma gelmedi. Kodda **biten** başlıca işler (roadmap'e
-eşlenmeyi bekliyor):
+Madde başlıkları `docs/wmc-roadmap.md`'de. Kodda **biten** başlıca işler (bilgi için; roadmap durumunu ürün sahibi belirler):
 - v0.5 çekirdeği: projeler, RFQ/teklif kıyas, müşteri teklifi (yönetici onayı + Face ID), karar kutusu, finans/kapanış, kur,
   marj/markup kuralları, tedarik, ekip/vekil/nöbet, saha, KVKK, AI kapıları (`aiGate`), mobil (Capacitor) sarmalayıcı.
 - Pilot altyapısı: acenta açma komutu, kullanıcı daveti, Docker Compose, günlük yedek + **sürekli yedek (pgBackRest, RPO ≈ 5 dk)**,
@@ -35,8 +33,7 @@ Testler (son tam çalıştırma): domain 379, ai 113, web 84, api 382 (+12 ops),
 ## 3. Açık kararlar (ürün sahibinde)
 | Konu | Durum |
 |---|---|
-| Faz A — kurumsal bilet talebi akışı (`docs/18`) | Tasarım + T-1…T-3 kararları var; **roadmap'te yok → başlanmadı**, kapsam kararı bekleniyor |
-| 42 maddenin metni | Repoya yazılması için yapıştırılması bekleniyor |
+| Faz A — kurumsal bilet talebi akışı (`docs/18`) | **Kapsam dışı** (ürün sahibi, 27.12.2026); tasarım + T-1…T-3 kayıtlı, başlanmadı |
 | Mevcut koddaki teknik adlar | `@mice/*` paket adları, `mice_app` DB rolü, `WEBAUTHN_RP_NAME` varsayılanı ("MICE AI Operations OS") **kodda** duruyor; dokümanlar WMC'ye güncellendi. Kod içi ad değişikliği ayrı iş (karar: yapılsın mı?) |
 | `[Ürün kararı]` / `[Doğrulanmalı]` işaretli maddeler | `docs/12`, `docs/14`, `docs/09` içinde; avukat / mali müşavir teyidi bekleyenler |
 
