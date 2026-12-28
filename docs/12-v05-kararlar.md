@@ -245,3 +245,4 @@ talep alımı yalnız müşteriyi kalan kayda çözer); karşılaştırma ekran�
 | W-2 | Kalıcı hosting (roadmap 33) | **Kendi sunucumuz**: tek VPS + Docker Compose (`docs/15`, `docs/16`; pgBackRest + sağlık kontrolü doğrudan çalışır) |
 | W-3 | AI model seçimi (roadmap 24) | **Denge**: günlük işlerde (taslak, talep çıkarma) hızlı/ucuz model, teklif okuma ve karar özetlerinde güçlü model; görev başına `rules` tablosundan ayarlanır |
 | W-4 | Ekip düzeni | **Ayrı dallar + Pull Request**: her geliştirici kendi dalında; ana dala birleştirme PR + otomatik testlerle |
+| W-5 | Alan adı / DNS hesabı | **Yalnız ürün sahibinde** (GoDaddy); developer'a hesap erişimi verilmez, yalnız sunucu IP'si istenir. Adımlar `docs/19` |

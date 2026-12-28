@@ -40,6 +40,7 @@ Dokümanlar repodaki kod sözleşmesine dayanır:
 | 16 | [Pilot kurulum kontrol listesi](16-pilot-kurulum-kontrol-listesi.md) | Dağıtım, pilot | Kurulum günü için tek sayfa: sahibin getirdikleri, komutlu kurulum adımları, ilk gün doğrulaması, geri dönüş |
 | 17 | [İlk gün kullanıcı rehberi](17-ilk-gun-kullanici-rehberi.md) | Pilot, kullanım | Acenta ekibi için ekran görüntülü kısa rehber (davet, karar kutusu, talep, RFQ, teklif + Face ID, TR/EN, maskeli veri, veri aktarımı); görseller `img/rehber/` |
 | 18 | [Vaka: kurumsal bilet talebi](18-vaka-kurumsal-bilet-talebi.md) | Ürün, tasarım | Tek bilet için 6 kişilik e-posta zinciri (anonim); sıfıra yakın emek akışı, mevcut/yeni parçalar, ana çatıyla çelişen 3 soru (Ç-1…Ç-3) |
+| 19 | [Alan adı kurulumu](19-alan-adi-kurulumu.md) | Altyapı | GoDaddy alan adı: koruma, kurumsal e-posta (SPF/DKIM/DMARC), adres planı; hesap yalnız ürün sahibinde |
 | — | [WMC roadmap](wmc-roadmap.md) · [Devir notu](devir-notu.md) | Yönetim | 42 maddelik roadmap (kaynak) ve yeni oturum için devir notu |
 | — | [Örnek içe aktarım dosyaları](ornek-veri/README.md) | Pilot, veri aktarımı | Uydurma tedarikçi / müşteri / kişi CSV'leri (mükerrer ve hatalı satırlı), önizlemeyi denemek için |
 
