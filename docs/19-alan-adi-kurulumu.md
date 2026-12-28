@@ -15,6 +15,16 @@
 | TXT (SPF) / `_dmarc` | yok | Eklenecek |
 | `app.` | yok | Sunucu gelince |
 
+## Bilinen durum (ürün sahibi, 28.12.2026)
+- **Tanıtım web sitesi:** Mert yazdı, henüz yayında değil; yakında canlıya alınacak → kök adres `worldmiceclub.com` + `www.`
+  Mert'ten yalnız **hedef** istenir (sunucu IP'si ya da barındırma sağlayıcısının verdiği CNAME/A değerleri); kaydı ürün sahibi girer.
+  Barındırma sağlayıcısı "nameserver'ları bize taşıyın" derse **kabul edilmez** (DNS'in tamamı başka hesaba geçer, e-posta kayıtları
+  dahil); A/CNAME ile bağlanır. Uygulama ayrı adreste kalır: `app.worldmiceclub.com`.
+- **Şirket Gmail'i:** `worldmiceclub@gmail.com` (ürün sahibinin açtığı, yalnız WMC için). Rolü: **kurtarma ve yedek yönetici adresi**
+  (GoDaddy, Google Workspace, Apple/Google geliştirici hesaplarının kurtarma e-postası). Müşteriye/tedarikçiye giden yazışma ve
+  uygulamanın gönderdiği e-postalar **alan adlı** adreslerden yapılır (`@worldmiceclub.com`): Gmail adresine SPF/DKIM/DMARC
+  bağlanamaz, kurumsal müşteride güven ve spam filtresi açısından zayıf kalır.
+
 ## Adım 1 — Alan adını korumaya al (GoDaddy, ~5 dk)
 1. GoDaddy → **Hesap ayarları → Giriş ve PIN**: **İki adımlı doğrulama** açık (telefon uygulaması tercih edilir, SMS değil).
 2. **Alan adlarım → ALANADI → Ayarlar**:
