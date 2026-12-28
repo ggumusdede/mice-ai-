@@ -1,0 +1,19 @@
+# GitHub Codespaces demo (canlı inceleme): Node 22 workspace + PostgreSQL 16 (trust auth, demo data only — never production).
+services:
+  app:
+    image: mcr.microsoft.com/devcontainers/javascript-node:1-22-bookworm
+    command: sleep infinity
+    volumes:
+      - ../..:/workspaces:cached
+    network_mode: service:db   # localhost:5432 = the database, like local development
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_HOST_AUTH_METHOD: trust
+      POSTGRES_DB: mice
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+volumes:
+  pgdata:

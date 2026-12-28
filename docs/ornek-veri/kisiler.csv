@@ -1,0 +1,16 @@
+﻿Ad soyad;Görev;Firma / tesis;Firma VKN;Firma türü;E-posta;Telefon;Cep telefonu;Şehir;Not;Kaynak;Hukuki dayanak
+Aylin Demirci;Satış Müdürü;Lale Park Otel;;tedarikçi;aylin.demirci@lalepark.example.com;0216 555 01 01;0532 555 03 01;İstanbul;Grup fiyatları için ilk irtibat;eski CRM;meşru menfaat
+Mert Yıldırım;Grup Satış;Boğaz Manzara Otel;;tedarikçi;mert.yildirim@bogazmanzara.example.com;0212 555 01 02;0533 555 03 02;İstanbul;;kart vizit;meşru menfaat
+Selma Karaca;Etkinlik Koordinatörü;Kızılırmak Kongre Merkezi;;tedarikçi;selma.karaca@kizilirmakkongre.example.com;0312 555 01 03;0534 555 03 03;Ankara;;fuar;meşru menfaat
+Emre Başaran;Rezervasyon;Ege Mavi Resort;;tedarikçi;emre.basaran@egemavi.example.com;0232 555 01 04;0535 555 03 04;İzmir;;eski CRM;meşru menfaat
+Derya Arslan;Pazarlama Müdürü;Örnek Gıda A.Ş.;;müşteri;derya@ornekgida.example.com;0216 555 02 00;0532 555 02 01;İstanbul;Yıllık bayi toplantısı sahibi;eski CRM;sözleşme
+Kerem Uslu;İK Direktörü;Deniz Yazılım Ltd. Şti.;;müşteri;kerem@denizyazilim.example.com;0212 555 02 00;0533 555 02 02;İstanbul;;web sitesi;meşru menfaat
+Melis Tan;Satış Direktörü;Anka İlaç San. ve Tic. A.Ş.;;müşteri;melis@ankailac.example.com;0312 555 02 00;0534 555 02 03;Ankara;;eski CRM;sözleşme
+Ozan Çelik;Genel Müdür Asistanı;Toros Otomotiv A.Ş.;;müşteri;ozan@torosotomotiv.example.com;0232 555 02 00;0535 555 02 04;İzmir;;kart vizit;meşru menfaat
+Nil Güneş;Etkinlik Uzmanı;Mavi Sigorta A.Ş.;;müşteri;nil@mavisigorta.example.com;0212 555 02 10;0536 555 02 05;İstanbul;;eski CRM;meşru menfaat
+Barış Yalçın;Satın Alma;Kuzey Enerji A.Ş.;;müşteri;baris@kuzeyenerji.example.com;0312 555 02 20;0537 555 02 06;Ankara;;fuar;meşru menfaat
+Gökhan Tunç;Operasyon;Şehir Turizm Transfer;;tedarikçi;gokhan.tunc@sehirtransfer.example.com;0212 555 01 07;0538 555 03 11;İstanbul;7/24 ulaşılabilir;kart vizit;meşru menfaat
+Pelin Aksu;Proje Müdürü;Ses ve Işık Teknik;;tedarikçi;pelin.aksu@sesisik.example.com;0216 555 01 08;0539 555 03 12;İstanbul;;fuar;meşru menfaat
+Aylin Demirci Yılmaz;Satış Müdürü;Lale Park Otel;;tedarikçi;aylin.demirci@lalepark.example.com;;0532 555 03 01;İstanbul;;kart vizit;meşru menfaat
+Mert Yıldırım;Grup Satış;Boğaz Manzara Otel;;tedarikçi;mert.yildirim@bogazmanzara.example.com;0212 555 01 02;0533 555 03 02;İstanbul;;kart vizit;meşru menfaat
+;Satış;Lale Park Otel;;tedarikçi;isimsiz@lalepark.example.com;;0532 555 03 99;İstanbul;Ad soyad eksik;eski CRM;meşru menfaat

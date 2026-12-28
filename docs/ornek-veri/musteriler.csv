@@ -1,0 +1,16 @@
+﻿Müşteri adı;Kısa kod;VKN;Vergi dairesi;Fatura adresi;Yetkili;Yetkili e-posta;Yetkili telefon;Şehir;Firma telefonu;Firma e-postası;Web sitesi
+Örnek Gıda A.Ş.;ORNEKGIDA;2000000001;Kozyatağı;Örnek Mah. Gül Sok. No:1 Kadıköy/İstanbul;Derya Arslan;derya@ornekgida.example.com;0532 555 02 01;İstanbul;0216 555 02 00;info@ornekgida.example.com;www.ornekgida.example.com
+Deniz Yazılım Ltd. Şti.;DENIZYAZ;2000000002;Maslak;Ayazağa Mah. Teknoloji Cad. No:5 Sarıyer/İstanbul;Kerem Uslu;kerem@denizyazilim.example.com;0533 555 02 02;İstanbul;0212 555 02 00;info@denizyazilim.example.com;www.denizyazilim.example.com
+Anka İlaç San. ve Tic. A.Ş.;ANKAILAC;2000000003;Çankaya;Kızılay Mah. Sağlık Sok. No:7 Çankaya/Ankara;Melis Tan;melis@ankailac.example.com;0534 555 02 03;Ankara;0312 555 02 00;info@ankailac.example.com;www.ankailac.example.com
+Toros Otomotiv A.Ş.;TOROSOTO;2000000004;Karşıyaka;Sanayi Mah. Motor Cad. No:12 Bayraklı/İzmir;Ozan Çelik;ozan@torosotomotiv.example.com;0535 555 02 04;İzmir;0232 555 02 00;info@torosotomotiv.example.com;www.torosotomotiv.example.com
+Mavi Sigorta A.Ş.;MAVISIGORTA;2000000005;Levent;Büyükdere Cad. No:100 Şişli/İstanbul;Nil Güneş;nil@mavisigorta.example.com;0536 555 02 05;İstanbul;0212 555 02 10;info@mavisigorta.example.com;www.mavisigorta.example.com
+Kuzey Enerji A.Ş.;KUZEYENERJI;2000000006;Ostim;Ostim OSB 1. Cad. No:3 Yenimahalle/Ankara;Barış Yalçın;baris@kuzeyenerji.example.com;0537 555 02 06;Ankara;0312 555 02 20;info@kuzeyenerji.example.com;www.kuzeyenerji.example.com
+Bahar Tekstil San. A.Ş.;BAHARTEKSTIL;2000000007;Bursa;Organize Sanayi 5. Sok. No:9 Nilüfer/Bursa;Ece Doğan;ece@bahartekstil.example.com;0538 555 02 07;Bursa;0224 555 02 00;info@bahartekstil.example.com;www.bahartekstil.example.com
+Gündüz Lojistik Ltd. Şti.;GUNDUZLOJ;2000000008;Tuzla;Liman Yolu No:4 Tuzla/İstanbul;Cem Aksoy;cem@gunduzlojistik.example.com;0539 555 02 08;İstanbul;0216 555 02 30;info@gunduzlojistik.example.com;www.gunduzlojistik.example.com
+Pınar Eğitim Hizmetleri A.Ş.;PINAREGITIM;2000000009;Alsancak;Kordon Boyu No:20 Konak/İzmir;Seda Polat;seda@pinaregitim.example.com;0541 555 02 09;İzmir;0232 555 02 40;info@pinaregitim.example.com;www.pinaregitim.example.com
+Zirve Finans A.Ş.;ZIRVEFINANS;2000000010;Beşiktaş;Barbaros Bulvarı No:8 Beşiktaş/İstanbul;Tolga Er;tolga@zirvefinans.example.com;0542 555 02 10;İstanbul;0212 555 02 50;info@zirvefinans.example.com;www.zirvefinans.example.com
+Ada Medikal San. Tic. A.Ş.;ADAMEDIKAL;2000000011;Kadıköy;Bağdat Cad. No:200 Kadıköy/İstanbul;Gizem Kurt;gizem@adamedikal.example.com;0543 555 02 11;İstanbul;0216 555 02 60;info@adamedikal.example.com;www.adamedikal.example.com
+Rüzgar Turizm A.Ş.;RUZGARTUR;2000000012;Muratpaşa;Lara Cad. No:15 Muratpaşa/Antalya;Hakan Işık;hakan@ruzgarturizm.example.com;0544 555 02 12;Antalya;0242 555 02 70;info@ruzgarturizm.example.com;www.ruzgarturizm.example.com
+Örnek Gıda A.Ş.;ORNEKGIDA;2000000001;Kozyatağı;Örnek Mah. Gül Sok. No:1 Kadıköy/İstanbul;Derya Arslan;derya@ornekgida.example.com;0532 555 02 01;İstanbul;0216 555 02 00;info@ornekgida.example.com;www.ornekgida.example.com
+DENİZ YAZILIM LİMİTED ŞİRKETİ;;;Maslak;;Kerem Uslu;kerem@denizyazilim.example.com;;İstanbul;0212 555 02 00;;
+;HATALI;2000000099;;;Ad Yok;adyok@example.com;0532 555 02 99;İstanbul;;;

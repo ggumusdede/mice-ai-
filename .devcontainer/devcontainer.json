@@ -1,0 +1,16 @@
+{
+  "name": "World MICE Club — canlı demo",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "app",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "hostRequirements": { "cpus": 2, "memory": "4gb" },
+  "postCreateCommand": "bash .devcontainer/setup.sh",
+  "postStartCommand": "bash .devcontainer/start.sh",
+  "forwardPorts": [4173],
+  "portsAttributes": {
+    "4173": { "label": "World MICE Club (demo)", "onAutoForward": "openBrowser" },
+    "5432": { "onAutoForward": "ignore" },
+    "3001": { "onAutoForward": "ignore" }
+  },
+  "otherPortsAttributes": { "onAutoForward": "ignore" }
+}

@@ -1,0 +1,233 @@
+# MICE AI Operations OS — single-host deployment (PostgreSQL 16 + API + web/nginx + optional worker).
+#   cp .env.example .env   # set POSTGRES_PASSWORD, APP_DB_PASSWORD, JWT_SECRET, GUEST_DATA_KEY, … (see README → Dağıtım)
+#   docker compose up -d --build                     # db → migrate (one-shot, owner role) → api (mice_app) → web :8080
+#   docker compose --profile worker up -d            # + follow-up / digest / e-mail retry worker
+#   docker compose run --rm migrate                  # re-run migrations manually
+#   docker compose run --rm bootstrap --agency "…" --admin-email … --admin-name "…"   # production: one agency + first admin
+#   docker compose run --rm api seed --reset         # demo data (NOT in production)
+#   scripts/pitr-backup.sh full                      # pgBackRest base backup (WAL archive / PITR, docs/15 §6.2)
+#   scripts/pitr-restore.sh '2026-12-11 14:30:00+03' # point-in-time copy in the `pitr` service NEXT TO the live db
+#
+# Runtime variables: api + worker read EVERY variable of .env (env_file) — OAuth / SSO / WhatsApp / SMS / IMAP / Web Push /
+# native push / rate limits / JWT_TTL / TZ … reach the containers without listing them here. The block below only overrides
+# values that must differ inside Docker (DATABASE_URL to the db service, NODE_ENV) or need a safe default. The owner
+# password (POSTGRES_PASSWORD) is blanked for api / worker: only migrate / bootstrap get the owner connection.
+#
+# Two database connections (§3.8 RLS):
+#   MIGRATION_DATABASE_URL  postgres://postgres:${POSTGRES_PASSWORD}@db:5432/mice   owner — migrate service ONLY
+#   DATABASE_URL            postgres://mice_app:${APP_DB_PASSWORD}@db:5432/mice     non-superuser, RLS — api + worker
+# The migrate service sets mice_app's password from APP_DB_PASSWORD; the api/worker never receive the owner password.
+name: mice
+
+x-app-env: &app-env
+  NODE_ENV: production
+  TZ: ${TZ:-Europe/Istanbul}
+  DATABASE_URL: postgres://mice_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/mice
+  # never inside the app containers (owner role: migrate / bootstrap only)
+  MIGRATION_DATABASE_URL: ""
+  POSTGRES_PASSWORD: ""
+  JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET}
+  JWT_TTL: ${JWT_TTL:-${JWT_EXPIRES_IN:-8h}}
+  GUEST_DATA_KEY: ${GUEST_DATA_KEY:?set GUEST_DATA_KEY}
+  OUTBOX_DATA_KEY: ${OUTBOX_DATA_KEY:-}
+  PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+  CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+  WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
+  WEBAUTHN_RP_NAME: ${WEBAUTHN_RP_NAME:-MICE AI Operations OS}
+  WEBAUTHN_ORIGIN: ${WEBAUTHN_ORIGIN:-http://localhost:8080}
+  ALLOW_DEV_BIOMETRIC: ${ALLOW_DEV_BIOMETRIC:-}
+  PUBLIC_RATE_LIMIT: ${PUBLIC_RATE_LIMIT:-60}
+  LOGIN_RATE_LIMIT: ${LOGIN_RATE_LIMIT:-20}
+  TRUST_PROXY: ${TRUST_PROXY:-1}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  AI_PROVIDER: ${AI_PROVIDER:-}
+  AI_MODEL: ${AI_MODEL:-}
+  AI_MODEL_FAST: ${AI_MODEL_FAST:-}
+  AI_ALLOW_BINARY_DOCS: ${AI_ALLOW_BINARY_DOCS:-}
+  EMAIL_PROVIDER: ${EMAIL_PROVIDER:-outbox}
+  EMAIL_SEND_MODE: ${EMAIL_SEND_MODE:-immediate}
+  EMAIL_REPLY_ADDRESS: ${EMAIL_REPLY_ADDRESS:-}
+  EMAIL_MESSAGE_ID_DOMAIN: ${EMAIL_MESSAGE_ID_DOMAIN:-}
+  SMTP_HOST: ${SMTP_HOST:-}
+  SMTP_PORT: ${SMTP_PORT:-587}
+  SMTP_SECURE: ${SMTP_SECURE:-}
+  SMTP_USER: ${SMTP_USER:-}
+  SMTP_PASS: ${SMTP_PASS:-}
+  SMTP_ENVELOPE_FROM: ${SMTP_ENVELOPE_FROM:-}
+  MESSAGING_PROVIDER: ${MESSAGING_PROVIDER:-outbox}
+  VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+  VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
+  VAPID_SUBJECT: ${VAPID_SUBJECT:-}
+  # M-1 store app push (docs/13): APNs .p8 / FCM service-account JSON as JSON-in-env or a mounted secret file path
+  APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+  APNS_KEY_ID: ${APNS_KEY_ID:-}
+  APNS_PRIVATE_KEY: ${APNS_PRIVATE_KEY:-}
+  APNS_PRIVATE_KEY_PATH: ${APNS_PRIVATE_KEY_PATH:-}
+  APNS_BUNDLE_ID: ${APNS_BUNDLE_ID:-com.worldmiceclub.app}
+  APNS_ENV: ${APNS_ENV:-}
+  FCM_SERVICE_ACCOUNT_JSON: ${FCM_SERVICE_ACCOUNT_JSON:-}
+  FCM_SERVICE_ACCOUNT_PATH: ${FCM_SERVICE_ACCOUNT_PATH:-}
+  FCM_PROJECT_ID: ${FCM_PROJECT_ID:-}
+  WORKER_INTERVAL_MS: ${WORKER_INTERVAL_MS:-300000}
+  WORKER_STALE_SECONDS: ${WORKER_STALE_SECONDS:-900}
+
+# pgBackRest (WAL archive / point-in-time recovery, docs/15 §6.2) — shared by `db` and the restore service `pitr`.
+# Off-site repository (repo2) only when PITR_S3_BUCKET is set; its credentials + cipher passphrase live ONLY in .env.
+x-pitr-env: &pitr-env
+  PITR_ENABLED: ${PITR_ENABLED:-1}
+  PITR_STANZA: mice
+  PITR_ARCHIVE_TIMEOUT: ${PITR_ARCHIVE_TIMEOUT:-300}
+  PITR_RETENTION_DAYS: ${PITR_RETENTION_DAYS:-35}
+  PITR_ARCHIVE_QUEUE_MAX: ${PITR_ARCHIVE_QUEUE_MAX:-4GiB}
+  PITR_S3_BUCKET: ${PITR_S3_BUCKET:-}
+  PITR_S3_ENDPOINT: ${PITR_S3_ENDPOINT:-}
+  PITR_S3_REGION: ${PITR_S3_REGION:-}
+  PITR_S3_PATH: ${PITR_S3_PATH:-/mice}
+  PITR_S3_URI_STYLE: ${PITR_S3_URI_STYLE:-host}
+  PITR_S3_PORT: ${PITR_S3_PORT:-}
+  PITR_S3_KEY: ${PITR_S3_KEY:-}
+  PITR_S3_KEY_SECRET: ${PITR_S3_KEY_SECRET:-}
+  PITR_S3_CIPHER_PASS: ${PITR_S3_CIPHER_PASS:-}
+
+services:
+  db:
+    # postgres:16.16-alpine3.25 + pgBackRest 2.60.1 (docker/db/Dockerfile). With PITR_ENABLED=1 the entrypoint adds
+    # archive_mode=on, archive_command=pgbackrest archive-push, archive_timeout=PITR_ARCHIVE_TIMEOUT (300 s → RPO ≤ 5 min).
+    build: { context: docker/db }
+    image: mice-db:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment:
+      <<: *pitr-env
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_DB: mice
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # pgBackRest repository (base backups + WAL). Default: the named volume `pgbackrest`; PITR_REPO=/var/backups/mice-pitr
+      # puts it on a host path instead (another disk is better). Must NOT be inside the pgdata volume.
+      - ${PITR_REPO:-pgbackrest}:/var/lib/pgbackrest
+    stop_grace_period: 60s
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d mice"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    # not published: only the containers on this network reach the database
+    # ports: ["127.0.0.1:5432:5432"]
+
+  migrate:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    image: mice-api:${IMAGE_TAG:-local}
+    command: ["migrate"]
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/mice
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+    depends_on:
+      db: { condition: service_healthy }
+
+  # production bootstrap (one-shot, docs/15 §5.3): docker compose run --rm bootstrap --agency "…" --admin-email … --admin-name "…"
+  # The owner connection is used ONLY to insert the tenants row; rules / admin / setup link go through mice_app (RLS).
+  bootstrap:
+    image: mice-api:${IMAGE_TAG:-local}
+    profiles: [tools]
+    entrypoint: ["/usr/bin/tini", "--", "/usr/local/bin/api-entrypoint", "bootstrap"]
+    command: []
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      TZ: ${TZ:-Europe/Istanbul}
+      MIGRATION_DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@db:5432/mice
+      DATABASE_URL: postgres://mice_app:${APP_DB_PASSWORD:?set APP_DB_PASSWORD}@db:5432/mice
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-http://localhost:8080}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  api:
+    image: mice-api:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    command: ["serve"]
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    stop_grace_period: 20s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  worker:
+    image: mice-api:${IMAGE_TAG:-local}
+    profiles: [worker]
+    restart: unless-stopped
+    command: ["worker"]
+    env_file:
+      - path: .env
+        required: false
+    environment: *app-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+    # the worker touches /tmp/worker-heartbeat at the start and end of every tick; stale → unhealthy
+    # (the API also reports it: GET /api/health/worker → 503, /api/ready → worker.stale)
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/api-entrypoint", "worker-health"]
+      interval: 60s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+    stop_grace_period: 40s
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: [ALL]
+
+  web:
+    build: { context: ., dockerfile: apps/web/Dockerfile }
+    image: mice-web:${IMAGE_TAG:-local}
+    restart: unless-stopped
+    environment:
+      API_UPSTREAM: api:3001
+    # loopback only: the public entry is Caddy / nginx on 443 on the same host (docs/15 §4). Set WEB_BIND=0.0.0.0 only when
+    # nothing else terminates TLS (local trials).
+    ports:
+      - "${WEB_BIND:-127.0.0.1}:${WEB_PORT:-8080}:8080"
+    depends_on:
+      api: { condition: service_healthy }
+    security_opt: ["no-new-privileges:true"]
+
+  # point-in-time restore target (profile pitr, docs/15 §6.2) — driven by scripts/pitr-restore.sh / backup-verify.sh:
+  #   run --rm pitr pitr-restore '<YYYY-mm-dd HH:MM:SS+03>|latest'  → pgBackRest restore into the EMPTY volume
+  #   up -d pitr                                                     → starts that copy (archive_mode=off, recovery → promote)
+  # Its own volume (PITR_RESTORE_VOLUME, default mice_pitr_restore), the repository read-only, no published port; the live
+  # `db` service and its pgdata volume are never touched.
+  pitr:
+    image: mice-db:${IMAGE_TAG:-local}
+    profiles: [pitr]
+    restart: "no"
+    environment:
+      <<: *pitr-env
+      MICE_DB_MODE: restore
+    volumes:
+      - pitr_data:/var/lib/postgresql/data
+      - ${PITR_REPO:-pgbackrest}:/var/lib/pgbackrest:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 3s
+      retries: 360
+    stop_grace_period: 60s
+
+volumes:
+  pgdata:
+  pgbackrest:
+  pitr_data:
+    name: ${PITR_RESTORE_VOLUME:-mice_pitr_restore}
