@@ -2,7 +2,8 @@
 
 > Kural (ürün sahibi, 28.12.2026): alan adı ve DNS hesabı **yalnız ürün sahibinde** kalır; developer'a hesap erişimi verilmez.
 > Sunucu kurulunca developer'dan yalnız sunucunun **IP adresi** istenir; kaydı ürün sahibi girer.
-> Alan adı: `worldmiceclub.com` [Doğrulanmalı — ürün sahibi teyit edecek]. Aşağıda `ALANADI` yazan yere bu yazılır.
+> Alan adı: **`worldmiceclub.com`** (ürün sahibi teyidi 28.12.2026). Aşağıda `ALANADI` = `worldmiceclub.com`.
+> E-posta sağlayıcısı: **Google Workspace** (ürün sahibi kararı 28.12.2026) — §2a uygulanır, §2b yalnız bilgi için.
 
 ## Adım 1 — Alan adını korumaya al (GoDaddy, ~5 dk)
 1. GoDaddy → **Hesap ayarları → Giriş ve PIN**: **İki adımlı doğrulama** açık (telefon uygulaması tercih edilir, SMS değil).
